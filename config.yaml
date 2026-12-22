@@ -1,0 +1,39 @@
+# Valores iniciales del proyecto. Todo número ajustable vive aquí.
+
+rutas:
+  musica: musica
+  biblioteca: biblioteca
+  salidas: salidas
+  modelos: modelos
+
+audio:
+  extensiones: [.mp3, .wav, .flac, .m4a, .aac, .ogg, .opus, .wma, .aiff, .aif]
+  frecuencia: 44100
+  duracion_minima_s: 20
+
+perfil: auto            # auto | potente | medio | basico
+perfiles:
+  potente: {modelo_beats: final0, dispositivo: cuda, hilos: 0}
+  medio: {modelo_beats: final0, dispositivo: cuda, hilos: 0}
+  basico: {modelo_beats: final0, dispositivo: cpu, hilos: 4}
+deteccion_perfil:
+  vram_potente_gb: 7.5
+  vram_medio_gb: 3.5
+
+beats:
+  confianza_minima: 0.6       # por debajo: solo cortes y efectos
+  # Un intervalo se considera irregular si se aleja más de esto de la mediana local
+  tolerancia_intervalo: 0.12
+  ventana_local_beats: 16
+  tiempos_por_compas: 4
+
+clics:
+  frecuencia_beat_hz: 1000
+  frecuencia_uno_hz: 2000
+  duracion_ms: 30
+  volumen_clic: 0.5
+  volumen_musica: 0.6
+
+metas_basico:
+  analisis_max_s_por_4_min: 300
+  ram_max_gb: 4

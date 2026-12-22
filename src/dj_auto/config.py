@@ -1,0 +1,62 @@
+"""Configuración, rutas y perfil del equipo."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+RAIZ = Path(__file__).resolve().parents[2]
+
+
+def cargar(ruta: Path | None = None) -> dict:
+    with open(ruta or RAIZ / "config.yaml", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def carpeta(cfg: dict, nombre: str) -> Path:
+    ruta = Path(cfg["rutas"][nombre])
+    return ruta if ruta.is_absolute() else RAIZ / ruta
+
+
+@dataclass(frozen=True)
+class Perfil:
+    nombre: str
+    modelo_beats: str
+    dispositivo: str
+    hilos: int
+
+
+def elegir_perfil(cfg: dict, pedido: str | None = None) -> Perfil:
+    """Usa el perfil pedido, el de la configuración o, con 'auto', el que detecte."""
+    import torch
+
+    nombre = pedido or cfg["perfil"]
+    if nombre == "auto":
+        nombre = "basico"
+        if torch.cuda.is_available():
+            vram = torch.cuda.get_device_properties(0).total_memory / 1024**3
+            limites = cfg["deteccion_perfil"]
+            if vram >= limites["vram_potente_gb"]:
+                nombre = "potente"
+            elif vram >= limites["vram_medio_gb"]:
+                nombre = "medio"
+    if nombre not in cfg["perfiles"]:
+        raise ValueError(f"Perfil desconocido: {nombre}")
+    datos = dict(cfg["perfiles"][nombre])
+    if datos["dispositivo"] == "cuda" and not torch.cuda.is_available():
+        datos["dispositivo"] = "cpu"  # CUDA nunca es obligatorio
+    return Perfil(nombre=nombre, **datos)
+
+
+def limitar_equipo(perfil: Perfil) -> None:
+    """Limita hilos y núcleos para aproximar un equipo más modesto."""
+    if perfil.hilos <= 0:
+        return
+    import psutil
+    import torch
+
+    torch.set_num_threads(perfil.hilos)
+    proceso = psutil.Process()
+    proceso.cpu_affinity(proceso.cpu_affinity()[: perfil.hilos])

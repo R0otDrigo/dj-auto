@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Revisar beats</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #15171a; color: #eceef0; }
+  body { margin: 0; display: grid; grid-template-columns: minmax(220px, 320px) 1fr; height: 100vh; }
+  nav { overflow: auto; border-right: 1px solid #33373d; }
+  nav button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #262a2f; border-radius: 0; background: none; }
+  nav button[aria-current=true] { background: #2b3947; }
+  main { padding: 24px; overflow: auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; overflow-wrap: anywhere; } h2 { font-size: 16px; margin: 24px 0 8px; }
+  small, .gris { color: #a9b0b8; }
+  button { font: inherit; color: inherit; background: #2a2e34; border: 1px solid #454b53; border-radius: 6px; padding: 10px 14px; cursor: pointer; }
+  button:hover { background: #363c44; } button:disabled { opacity: .45; cursor: default; }
+  .fila { display: flex; flex-wrap: wrap; gap: 8px; }
+  audio { width: 100%; margin: 16px 0; }
+  #cuenta { display: flex; gap: 10px; margin: 8px 0; }
+  #cuenta i { width: 44px; height: 44px; border-radius: 50%; background: #2a2e34; display: grid; place-items: center; font-style: normal; }
+  #cuenta i.on { background: #5fb3f0; color: #08131c; } #cuenta i.on:first-child { background: #ffc44d; }
+  #aviso { min-height: 24px; color: #ffc44d; }
+  @media (max-width: 700px) { body { grid-template-columns: 1fr; grid-template-rows: 35vh 1fr; } nav { border-right: 0; } }
+</style>
+<nav id="lista" aria-label="Canciones"></nav>
+<main>
+  <p id="total" class="gris"></p>
+  <div id="vacio">No hay canciones analizadas. Pon música en la carpeta musica y ejecuta el análisis.</div>
+  <div id="panel" hidden>
+    <h1 id="nombre"></h1><small id="datos"></small>
+    <audio id="audio" controls></audio>
+    <div id="cuenta" aria-hidden="true"><i>1</i><i>2</i><i>3</i><i>4</i></div>
+    <p class="gris">El clic agudo debe caer en el 1. Revisa el inicio, la mitad y el final.</p>
+    <h2>¿El análisis automático está bien?</h2>
+    <div class="fila"><button id="bien">Sí, está bien</button><button id="mal">No, está mal</button></div>
+    <h2>Corregir el primer tiempo</h2>
+    <div class="fila">
+      <button data-op='{"tipo":"mover_uno","beats":-1}'>Un beat antes</button>
+      <button data-op='{"tipo":"mover_uno","beats":1}'>Un beat después</button>
+      <button id="uno">El 1 es aquí</button>
+      <button id="unodesde">El 1 es aquí, solo desde este punto</button>
+    </div>
+    <h2>Corregir los beats</h2>
+    <div class="fila">
+      <button data-op='{"tipo":"desfase","ms":-10}'>Adelantar 10 ms</button>
+      <button data-op='{"tipo":"desfase","ms":10}'>Atrasar 10 ms</button>
+      <button data-op='{"tipo":"mitad"}'>La mitad de clics</button>
+      <button data-op='{"tipo":"doble"}'>El doble de clics</button>
+    </div>
+    <h2>Marcar el ritmo a mano</h2>
+    <p class="gris">Para tempo constante. Con la canción sonando, empieza en un 1 y pulsa la tecla T en cada beat, al menos 8 veces.</p>
+    <div class="fila"><button id="toque">Marcar beat (T)</button><button id="usar" disabled>Usar 0 toques</button><button id="borrar">Borrar toques</button></div>
+    <h2>Deshacer</h2>
+    <button id="deshacer">Deshacer la última corrección</button>
+    <p id="aviso" role="status"></p>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id), audio = $('audio');
+let canciones = [], actual = null, toques = [], ocupado = false;
+
+function pintar() {
+  const bien = canciones.filter(c => c.veredicto === 'bien').length, mal = canciones.filter(c => c.veredicto === 'mal').length;
+  $('total').textContent = `${canciones.length} canciones: ${bien} bien, ${mal} mal, ${canciones.length - bien - mal} sin revisar`;
+  $('lista').replaceChildren(...canciones.map(c => {
+    const b = document.createElement('button'), s = document.createElement('small');
+    b.textContent = c.nombre;
+    s.textContent = [c.veredicto || 'sin revisar', c.dudosa && 'dudosa', c.correcciones && 'corregida'].filter(Boolean).join(', ');
+    b.append(document.createElement('br'), s);
+    b.setAttribute('aria-current', c === actual);
+    b.onclick = () => abrir(c);
+    return b;
+  }));
+  $('vacio').hidden = canciones.length > 0; $('panel').hidden = !actual;
+  if (!actual) return;
+  $('nombre').textContent = actual.nombre;
+  $('datos').textContent = `${actual.bpm} BPM detectados, confianza ${actual.confianza}, correcciones: ${actual.correcciones}`;
+  $('deshacer').disabled = !actual.correcciones; $('bien').disabled = actual.correcciones > 0;
+  $('usar').disabled = toques.length < 8; $('usar').textContent = `Usar ${toques.length} toques`;
+}
+function abrir(c) { actual = c; toques = []; $('aviso').textContent = ''; audio.src = `/audio/${c.id}?${Date.now()}`; pintar(); }
+
+async function enviar(datos) {
+  if (ocupado || !actual) return;
+  ocupado = true; $('aviso').textContent = 'Guardando...';
+  const c = actual, t = audio.currentTime, sonaba = !audio.paused;
+  try {
+    // Windows no deja reescribir el WAV mientras se lee
+    if (datos.accion !== 'votar') { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    const r = await fetch('/api/cambiar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, ...datos }) });
+    const j = await r.json();
+    if (!r.ok) throw Error(j.error);
+    Object.assign(c, j); $('aviso').textContent = 'Guardado';
+    if (datos.accion !== 'votar') toques = [];
+  } catch (e) { $('aviso').textContent = e.message; }
+  if (datos.accion !== 'votar' && actual === c) {
+    audio.src = `/audio/${c.id}?${Date.now()}`;
+    audio.addEventListener('loadedmetadata', () => { audio.currentTime = t; if (sonaba) audio.play(); }, { once: true });
+  }
+  ocupado = false; pintar();
+}
+const corregir = operacion => enviar({ accion: 'corregir', operacion });
+document.querySelectorAll('[data-op]').forEach(b => b.onclick = () => corregir(JSON.parse(b.dataset.op)));
+$('uno').onclick = () => corregir({ tipo: 'uno', t: audio.currentTime });
+$('unodesde').onclick = () => corregir({ tipo: 'uno', t: audio.currentTime, solo_desde: true });
+$('bien').onclick = () => enviar({ accion: 'votar', veredicto: 'bien' });
+$('mal').onclick = () => enviar({ accion: 'votar', veredicto: 'mal' });
+$('deshacer').onclick = () => enviar({ accion: 'deshacer' });
+$('usar').onclick = () => corregir({ tipo: 'toques', tiempos: toques });
+$('borrar').onclick = () => { toques = []; pintar(); };
+$('toque').onclick = () => { if (!audio.paused) { toques.push(audio.currentTime); pintar(); } };
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 't' && !e.repeat && !e.ctrlKey && !e.metaKey) $('toque').click(); });
+
+(function cuadro() {
+  if (actual) {
+    const t = audio.currentTime, T = actual.tiempos;
+    let a = 0, b = T.length;
+    while (a < b) { const m = (a + b) >> 1; T[m] <= t ? a = m + 1 : b = m; }
+    let k = a - 1, n = 0;
+    while (k - n >= 0 && !actual.unos[k - n]) n++;
+    [...$('cuenta').children].forEach((x, i) => x.classList.toggle('on', k >= n && k >= 0 && i === n));
+  }
+  requestAnimationFrame(cuadro);
+})();
+fetch('/api/canciones').then(r => r.json()).then(j => { canciones = j; j.length ? abrir(j[0]) : pintar(); });
+</script>
+</html>

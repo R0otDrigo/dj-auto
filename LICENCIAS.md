@@ -1,0 +1,20 @@
+# Licencias
+
+Revisado el 2026-12-22 en las páginas oficiales. Esto es un registro técnico, no una opinión legal.
+
+| Pieza | Código | Pesos | Uso comercial |
+| --- | --- | --- | --- |
+| Beat This! | MIT | MIT, según su README | Permitido por la licencia. El README avisa que parte del material de entrenamiento tiene derechos de autor y que cada usuario debe evaluarlo |
+| Demucs 4.1.0 (`adefossez/demucs`) | MIT | **Sin licencia clara.** El README dice que MusDB contiene datos solo para investigación | **Riesgo sin resolver.** Usar solo en desarrollo hasta decidir |
+| PyTorch y torchaudio | BSD y otras permisivas | no aplica | Permitido |
+| Signalsmith Stretch | MIT | no aplica | Permitido |
+| python-stretch 0.3.1 (enlace de terceros) | MIT | no aplica | Permitido. Sin versiones nuevas desde febrero de 2025 |
+| FFmpeg, paquete `Gyan.FFmpeg.Shared` 9.1 | GPL-3.0 en este paquete | no aplica | Vale para desarrollo. Para distribuir hay que cambiar a un paquete LGPL o cumplir la GPL |
+| uv | Apache-2.0 o MIT | no aplica | Solo desarrollo |
+| Git | GPL-2.0 | no aplica | Solo desarrollo |
+
+Leídas de los paquetes instalados: NumPy, SciPy, scikit-learn, psutil y soundfile (BSD), librosa (ISC),
+PyYAML y einops (MIT), soxr (**LGPL-2.1 o posterior**: se puede vender, pero hay que cumplir sus condiciones al distribuir).
+
+Pendientes de revisar antes de usarlas o distribuirlas: libsndfile (viene dentro de soundfile), librerías de CUDA
+incluidas en PyTorch, Rubber Band, Whisper, ONNX Runtime y OpenVINO.

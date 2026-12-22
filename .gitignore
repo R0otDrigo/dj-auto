@@ -1,0 +1,20 @@
+# Música, audio generado y modelos: nunca van al repositorio
+musica/
+biblioteca/
+salidas/
+modelos/
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.onnx
+*.ckpt
+*.pt
+*.safetensors
+
+# Entorno
+.python/
+.venv/
+__pycache__/
+.pytest_cache/
+.claude/settings.local.json
