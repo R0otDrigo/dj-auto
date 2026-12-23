@@ -22,3 +22,5 @@
 | 2026-12-22 | Salir y entrar solo cada 4 compases de una sección | Dos de las tres mezclas votadas malas entraban a mitad de frase | Dejarlo como un puntaje |
 | 2026-12-22 | Correr la rejilla al golpe real de la batería | Una medida independiente bajó de 2-12 ms a 0-6 ms de desfase en 9 mezclas | Usar los beats del detector sin corregir |
 | 2026-12-22 | Una sesión con opiniones no se pisa, se crea `__v2` | Las mezclas nuevas heredaban los votos de las viejas | Sobrescribir |
+| 2026-12-23 | Si el anticipo abre a mitad de una frase de B, ese resto se calla | El usuario marcó la voz cortada; pasaba en varios loops | Descartar la mezcla |
+| 2026-12-23 | Probar cada cambio en los 6 géneros | El usuario quiere que sirva para cualquier música; así salió el fallo de One More Time | Afinar solo con reggaetón |

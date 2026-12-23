@@ -9,7 +9,7 @@ from dj_auto.analisis.volumen import lufs, ponderar
 from dj_auto.huella import secciones, voz
 
 PASOS = 4  # divisiones por beat (semicorcheas)
-VERSION = 4
+VERSION = 5
 
 # Patrones de un compás en semicorcheas: golpe grave, golpe medio y agudos
 PLANTILLAS = {
@@ -49,16 +49,16 @@ def desfase_golpes(bateria: np.ndarray, t: np.ndarray) -> float:
     # El ataque es donde la energía de los 12 ms siguientes más supera a la de los 12 anteriores
     ataque[i] = np.log((suma[i + 12] - suma[i]) / 12 + piso) - np.log((suma[i] - suma[i - 12]) / 12 + piso)
     centros = np.round(t * FS / ms).astype(int)  # cada paso son 44 muestras, no 1 ms exacto
-    centros = centros[(centros > 50) & (centros < len(ataque) - 50)]
+    centros = centros[(centros > 70) & (centros < len(ataque) - 70)]
     if len(centros) < 16:
         return 0.0
-    v = ataque[centros[:, None] + np.arange(-45, 46)]
+    v = ataque[centros[:, None] + np.arange(-60, 61)]
     fuerza = v.max(1)
-    d = v.argmax(1)[fuerza > np.percentile(fuerza, 40)] - 45
+    d = v.argmax(1)[fuerza > np.percentile(fuerza, 40)] - 60
     medio = np.median(d)
     cerca = d[np.abs(d - medio) <= 12]
     # Si los golpes no coinciden entre sí, no hay un desfase que corregir
-    return float(cerca.mean() / 1000) if len(cerca) >= 0.6 * len(d) and abs(medio) <= 30 else 0.0
+    return float(cerca.mean() / 1000) if len(cerca) >= 0.6 * len(d) and abs(medio) <= 45 else 0.0
 
 
 def tono(croma: np.ndarray) -> tuple[int, bool, float]:

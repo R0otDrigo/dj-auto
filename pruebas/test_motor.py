@@ -63,7 +63,8 @@ def test_desfase_de_golpes():
     from dj_auto.huella.calcular import desfase_golpes
 
     x, t = cancion_sintetica([0.6] * 60)
-    assert desfase_golpes(x, t - 0.012) - desfase_golpes(x, t) == pytest.approx(0.012, abs=0.002)
+    for d in (0.012, -0.034):  # -34 ms es un caso real: One More Time
+        assert desfase_golpes(x, t - d) - desfase_golpes(x, t) == pytest.approx(d, abs=0.002)
 
 
 def falsa(nombre, bpm, silencios, semilla):

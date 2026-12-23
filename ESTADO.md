@@ -1,6 +1,6 @@
 # Estado
 
-**Fase actual:** 1, motor básico. **Esperando que el usuario escuche la segunda tanda de 5 mezclas.**
+**Fase actual:** 1, motor básico. **Esperando que el usuario escuche una pareja de cada género.**
 La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revisor`.
 
 ## Funciona
@@ -8,14 +8,30 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revis
 - Capas con Demucs y huella por fragmento de 8 beats. Listas las 18 canciones de reggaetón y cumbia.
 - Matriz de compatibilidad, 5 técnicas, reglas duras medidas sobre el audio, puntaje y sorteo con semilla.
 - `dj-auto mezclar A B` entrega 5 WAV y `reporte.json`. `dj-auto escuchar` abre la página de opinión y de prueba a ciegas.
-- 39 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
+- 40 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
 
 ## Mezclas Rakata → Dile, semilla 1
 
 - **Primera tanda** (55 candidatas, 6 de 15 rechazadas): el usuario votó buenas "voz sobre ritmo" y "eco y salida"; malas "cambio de bajo", "corte" y "loop".
   Su comentario: B tiene que oírse unos segundos antes del cambio. Era cierto: en corte, loop y eco B no sonaba nada antes, y en las otras dos su voz tampoco.
 - **Segunda tanda** (`__v2`; 51 candidatas, 9 de 15 rechazadas): la voz de B canta de 10 a 26 beats sobre A antes del cambio, sin pisar su voz,
-  y todo entra y sale en límites de frase. "Eco y salida" no salió: sus 3 intentos rompieron reglas. Hay dos loops. **Falta que el usuario la escuche.**
+  y todo entra y sale en límites de frase. "Eco y salida" no salió: sus 3 intentos rompieron reglas. Hay dos loops.
+  El usuario votó 4 buenas y 1 mala (loop 2:30 → 0:30, "corta la voz al entrar"). Causa: el anticipo abría a mitad de una frase de B. Corregido.
+
+## Una pareja por género, semilla 1
+
+| Género | Pareja | Rechazadas de 15 | Mezclas |
+| --- | --- | --- | --- |
+| Reggaetón | Gasolina → Dile | 8 | 5 |
+| Cumbia | Motor y Motivo → Cariñito | 9 | 5 |
+| Salsa | Vivir Mi Vida → La Vida Es Un Carnaval | 0 | 5 |
+| Merengue | La Bilirrubina → El Tiburón | 4 | 5 |
+| Bachata | Obsesión → Darte un Beso | 6 | 5 |
+| Electrónica | One More Time → Wake Me Up | 12 | 3 |
+
+La electrónica se rehízo: un tope interno de 30 ms dejaba sin alinear One More Time (34 ms).
+Los golpes pasaron de 22-38 ms a 2-12 ms de separación. **Falta que el usuario las escuche.**
+Estas parejas y Rakata → Dile ya se usaron para diseñar: no pueden entrar en las 20 de prueba.
 
 ## Medido
 
@@ -31,9 +47,9 @@ En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 
 ## Falta
 
-- Opinión del usuario sobre la segunda tanda.
+- Opinión del usuario sobre las parejas por género.
 - La regla de separación usa el detector de beats, que tiene un sesgo propio por canción. En 9 mezclas dio de 5 a 10 ms
-  donde los golpes de batería quedaban de 0 a 6 ms. Rechaza de más. No se cambió: falta que el usuario decida.
+  donde los golpes de batería quedaban de 0 a 6 ms. Rechaza de más: en electrónica rechazó 6 de 10 con golpes a 12 ms o menos. Propuesta: medir con golpes de batería y dejar el límite en 20 ms. Falta que el usuario decida.
 - Repetir la medida del perfil `basico` con el anticipo de B.
 - Mezclas de VirtualDJ para la prueba a ciegas (pasa con 60 de 100) y fijar las 20 parejas de prueba.
 - El 30 de 30 de la fase 0 es sobre canciones con las que también se diseñó el decodificador: falta probar con nuevas.
