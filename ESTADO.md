@@ -43,6 +43,8 @@ En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 
 ## Pedido del usuario para más adelante
 
+- **Debe funcionar con cualquier música, no solo con las canciones de prueba, y entrenarse con estilos variados.**
+  Probar cada cambio con varias parejas y géneros, y comprobar con canciones que no se usaron para diseñar. El usuario pone las canciones.
 - Fase 3: pantalla llamativa tipo rocola, con las canciones a la vista. Usar la skill de diseño.
 - Motor: análisis matemático avanzado, no trucos simples.
 

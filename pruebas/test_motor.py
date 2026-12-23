@@ -256,3 +256,32 @@ def test_no_pisa_una_sesion_con_opiniones(tmp_path):
     votos.write_text('{"sesion": "x"}\n{"sesion": "x__v2"}\n', "utf-8")
     assert carpeta_libre(tmp_path / "x", votos).name == "x__v3"
     assert carpeta_libre(tmp_path / "y", votos).name == "y"
+
+
+def test_el_anticipo_no_abre_a_mitad_de_una_frase(pareja):
+    """Error que marcó el usuario: la voz de B entraba cortada."""
+    from dj_auto.tecnicas import base
+
+    a, b = pareja
+    candidatas, _, m = mezclar.generar(a, b, CFG)
+    for c in candidatas:
+        k, kb = int(a.huella["frag"][c.i]), int(b.huella["frag"][c.j])
+        n = base.beats_anticipo(a, b, c.i, c.j, k, m, CFG)
+        if n >= 8:
+            break
+    assert n >= 8
+    origen = base.muestras_beats(a.huella)[k - n] - FS
+    total = int(base.muestras_beats(a.huella)[k] - origen) + FS
+    t0, antes = b.huella["tiempos"][kb - n], b.huella["frases"]
+    try:
+        b.huella["frases"] = np.zeros((0, 2))
+        libre = base.colocar_b(a, b, c.i, c.j, k, 0, origen, total, m, CFG)
+        b.huella["frases"] = np.array([[t0 - 1.0, t0 + 1.0]])
+        cortada = base.colocar_b(a, b, c.i, c.j, k, 0, origen, total, m, CFG)
+    finally:
+        b.huella["frases"] = antes
+    resto = slice(0, libre.desde + int(0.9 * FS))
+    despues = slice(libre.desde + int(1.2 * FS), None)
+    assert np.abs(cortada.cruda[base.VOZ, resto]).max() == 0
+    assert np.array_equal(cortada.cruda[base.VOZ, despues], libre.cruda[base.VOZ, despues])
+    assert np.array_equal(cortada.cruda[:3], libre.cruda[:3])

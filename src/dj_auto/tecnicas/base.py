@@ -209,6 +209,13 @@ def colocar_b(a, b, i: int, j: int, k: int, juntas: int, origen: float, total: i
     n, kb = beats_anticipo(a, b, i, j, k, m, cfg), int(b.huella["frag"][j])
     rejilla = muestras_beats(a.huella)[k - n: k + juntas + 1] - origen
     x = tramo_b(b, kb - n, rejilla, total, cfg) * igualar(a, b)
+    if n:
+        # Si el anticipo abre a mitad de una frase cantada, ese resto se calla: B empieza en su frase siguiente
+        tb = b.huella["tiempos"][kb - n: kb + 1]
+        for p, q in b.huella["frases"]:
+            if p + 0.03 < tb[0] < q:
+                fin = int(np.interp(q + 0.03, tb, rejilla[: n + 1]))
+                x[VOZ] *= cambio(total, fin, True)
     return Entrada(x, int(round(rejilla[0])), n)
 
 
