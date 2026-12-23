@@ -8,7 +8,7 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revis
 - Capas con Demucs y huella por fragmento de 8 beats. Listas las 18 canciones de reggaetón y cumbia.
 - Matriz de compatibilidad, 5 técnicas, reglas duras medidas sobre el audio, puntaje y sorteo con semilla.
 - `dj-auto mezclar A B` entrega 5 WAV y `reporte.json`. `dj-auto escuchar` abre la página de opinión y de prueba a ciegas.
-- 40 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
+- 41 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
 
 ## Mezclas Rakata → Dile, semilla 1
 

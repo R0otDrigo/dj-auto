@@ -191,3 +191,29 @@ def test_reanalizar_conserva_correcciones(servidor):
     b.guardar("abc123", "Mi canción.wav", 25, "otro", Beats(T, U, 0.8, 0.8), 1)
     f = b.leer("abc123")
     assert f["correcciones"] == [{"tipo": "mitad"}] and f["veredicto"] is None
+
+
+def test_audio_con_tildes_y_sin_salir_de_la_carpeta(tmp_path):
+    import threading
+    import urllib.error
+    import urllib.request
+    from urllib.parse import quote
+
+    from dj_auto.app import evaluar
+
+    cfg = {"rutas": {k: str(tmp_path / k) for k in ("evaluacion", "salidas")}}
+    sesion = tmp_path / "salidas" / "mezclas" / "Cariñito__Tiburón"
+    sesion.mkdir(parents=True)
+    (sesion / "1.wav").write_bytes(b"hola")
+    (tmp_path / "salidas" / "secreto.wav").write_bytes(b"no")
+    s = evaluar.crear_servidor(cfg, 0)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{s.server_port}/audio/mezcla/"
+    try:
+        assert urllib.request.urlopen(base + quote("Cariñito__Tiburón/1.wav")).read() == b"hola"
+        for mala in ("%2E%2E/secreto.wav", "..%2Fsecreto.wav", "..%5Csecreto.wav/1.wav"):
+            with pytest.raises(urllib.error.HTTPError):
+                urllib.request.urlopen(base + mala)
+    finally:
+        s.shutdown()
+        s.server_close()

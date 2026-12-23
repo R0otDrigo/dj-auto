@@ -8,6 +8,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
+from urllib.parse import unquote
 
 
 def crear(puerto: int, pagina: Path, leer: Callable[[str], object], audio: Callable[[str], Path | None],
@@ -52,7 +53,7 @@ def crear(puerto: int, pagina: Path, leer: Callable[[str], object], audio: Calla
             elif ruta == "/":
                 self._enviar(200, pagina.read_bytes(), "text/html; charset=utf-8")
             elif ruta.startswith("/audio/"):
-                archivo = audio(ruta.removeprefix("/audio/"))
+                archivo = audio(unquote(ruta.removeprefix("/audio/")))  # tildes y ñ
                 if archivo and archivo.is_file():
                     self._audio(archivo)
                 else:
