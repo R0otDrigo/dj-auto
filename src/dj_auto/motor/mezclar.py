@@ -7,10 +7,11 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from dj_auto import tecnicas
+from dj_auto.huella import ganchos
 from dj_auto.motor import medir
 from dj_auto.motor.matriz import comparar, zonas
 
-FACTORES = ("ritmo", "armonia", "frase", "energia", "voz")
+FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit")
 
 
 @dataclass
@@ -52,6 +53,9 @@ def generar(a, b, cfg: dict) -> tuple[list[Candidata], dict, object]:
                 descartes[f"{t.nombre}: {regla}"] = descartes.get(f"{t.nombre}: {regla}", 0) + int(falla.sum())
                 vale &= mascara
             f = {k: np.broadcast_to(x, vale.shape) for k, x in t.factores(ha, hb, m, largo).items()}
+            # A sale con su momento hit completo y B queda al frente en el suyo, o justo antes
+            sale, entra = t.cruce(largo)
+            f["hit"] = 0.5 * ganchos.al_salir(ha, sale)[:, None] + 0.5 * ganchos.al_entrar(hb, entra)[None]
             mapas.append((t, largo, f, np.where(vale, _suma(f, mc["pesos"]), -np.inf)))
     if not mapas:
         return [], descartes, m
@@ -135,7 +139,7 @@ def tiempo(c, k: int) -> str:
 
 def explicar(c: Candidata, puesto: int, de: int) -> str:
     nombres = {"ritmo": "ritmos parecidos", "armonia": "notas compatibles", "frase": "cae en un cambio de frase",
-               "energia": "energía adecuada", "voz": "las voces no se estorban", "limpieza": "medidas lejos de los límites",
+               "energia": "energía adecuada", "voz": "las voces no se estorban", "hit": "respeta el momento hit de las dos", "limpieza": "medidas lejos de los límites",
                "variedad": "técnica no usada hace poco"}
     orden = sorted(c.factores.items(), key=lambda x: -x[1])
     return (f"A favor: {', '.join(nombres[k] for k, _ in orden[:3])}. Más débil: {orden[-1][0]} ({orden[-1][1]:.2f}). "

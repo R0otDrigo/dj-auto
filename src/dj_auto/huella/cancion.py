@@ -15,6 +15,7 @@ from dj_auto import audio as au
 from dj_auto.analisis import capas as modulo_capas
 from dj_auto.analisis import correccion
 from dj_auto.config import carpeta
+from dj_auto.huella import ganchos
 from dj_auto.huella.calcular import VERSION, calcular
 
 
@@ -57,4 +58,5 @@ def preparar(cfg: dict, ficha: dict, perfil, separador=None, ajuste: list[dict] 
     else:
         cancion.huella = calcular(cancion.capas, t, u, cfg)
         archivo.write_bytes(pickle.dumps(cancion.huella))
+    cancion.huella |= ganchos.encontrar(cancion.huella)  # se rehace siempre: es inmediato y la caché puede ser anterior
     return cancion, separador

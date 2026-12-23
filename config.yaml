@@ -77,13 +77,15 @@ motor:
   anticipo_melodia: 0.7       # volumen máximo de la melodía de B en el anticipo
   relevo_solape_beats: 1.5    # la voz de B puede empezar esto antes de que A termine su frase
   relevo_minimo_beats: 3      # con menos voz de B no vale la pena callar a A
+  soltar_beats: 8             # la percusión y la melodía de A se apagan bajo B en este tiempo
+  cuerpo_max_db: 4            # refuerzo máximo de graves de B al entrar, para que no caiga la fuerza
   frase_minima: 0.75          # 0.75 = solo se sale y se entra cada 4 compases de una sección
   despues_beats: 48
   rampa_beats: 32             # B vuelve a su tempo en este tiempo
   error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento
   volumen_lufs: -14
   pico_maximo: 0.97
-  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, limpieza: 0.1, variedad: 0.1}
+  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.25, limpieza: 0.1, variedad: 0.1}
 
 # Reglas duras del plan. No se ajustan para que una mezcla pase.
 reglas:

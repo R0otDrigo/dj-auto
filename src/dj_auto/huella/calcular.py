@@ -6,7 +6,7 @@ import numpy as np
 
 from dj_auto.analisis.capas import CAPAS, FS
 from dj_auto.analisis.volumen import lufs, ponderar
-from dj_auto.huella import secciones, voz
+from dj_auto.huella import ganchos, secciones, voz
 
 PASOS = 4  # divisiones por beat (semicorcheas)
 VERSION = 5
@@ -209,7 +209,7 @@ def calcular(capas: np.ndarray, tiempos: np.ndarray, unos: np.ndarray, cfg: dict
             micro_f = np.nan_to_num(np.nanmedian(np.abs(micro[idx] - np.nanmedian(micro)), 1))
             rango = np.nan_to_num(np.stack([np.nanmin(alt, 1), np.nanmax(alt, 1)], 1))
     coros = [compases[s["desde"]] for s in lista if s["nombre"] == "coro"]
-    return {
+    h = {
         "version": VERSION, "desfase": desfase, "duracion": duracion, "lufs": lufs(mezcla, FS),
         "tiempos": t, "unos": u, "bpm": 60 / np.median(np.diff(t)),
         "tono": np.array([k_tono, int(mayor)]), "confianza_tono": c_tono,
@@ -227,3 +227,4 @@ def calcular(capas: np.ndarray, tiempos: np.ndarray, unos: np.ndarray, cfg: dict
         "f_tendencia": np.array([np.polyfit(np.arange(8), energia[i: i + 8], 1)[0] for i in frag]),
         "f_al_coro": np.array([min([c - i for c in coros if c >= i], default=999) for i in frag]),
     }
+    return h | ganchos.encontrar(h)

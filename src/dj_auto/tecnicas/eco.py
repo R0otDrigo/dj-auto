@@ -26,7 +26,8 @@ class Eco(t.Tecnica):
 
         total, ini, ent, origen, paso = t.preparar_salida(a, i, 0, cfg)
         cruda = t.tramo_a(a, origen, total)
-        e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]), 0, origen, total, m, cfg)
+        suelta = cfg["motor"]["soltar_beats"] if t.beats_anticipo(a, b, i, j, int(a.huella["frag"][i]), m, cfg) else 0
+        e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]), suelta, origen, total, m, cfg)
         ya = cruda * t.cambio(total, ent, False)
         # La palabra es el último beat cantado; cada repetición cae en un beat y pierde brillo
         # A tiene que cantar la última palabra: B solo se asoma en sus silencios
@@ -44,5 +45,7 @@ class Eco(t.Tecnica):
             p = ent + int(round((k - 1) * paso_b))
             q = min(total, p + n)
             ya[t.VOZ, p:q] += y[: q - p].astype(np.float32)
+        fin = t.soltar(ya, cruda, ent, paso, m.armonia[i, j], cfg) if suelta else ent + int(4 * paso_b)
+        db = t.dar_cuerpo(yb, cruda, ent, paso, cfg)
         return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=ent,
-                        fin=ent + int(4 * paso_b), beat=paso, juntas=(e.desde, ent) if e.beats else None, uniones=[ent], notas=t.nota_anticipo(e))
+                        fin=fin, beat=paso, juntas=(e.desde, fin) if e.beats else None, uniones=[ent], notas=t.nota_anticipo(e) + t.nota_cuerpo(db))

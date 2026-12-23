@@ -12,6 +12,9 @@ class Loop(t.Tecnica):
     descripcion = "Un tramo de A se repite cada vez más corto, pierde graves y cae B"
     largos = (16,)
 
+    def cruce(self, largo):
+        return 0, 0  # A termina su frase antes del loop y B cae en su fragmento
+
     def requisitos(self, a, b, m, largo, reglas):
         n = a["frag"][:, None] + np.arange(4)
         bateria = a["db"][n, t.BATERIA].mean(1) > np.percentile(a["db"][:, t.BATERIA], 30)
@@ -49,6 +52,7 @@ class Loop(t.Tecnica):
         # La voz de A ya salió: la de B puede oírse sobre el loop antes de caer
         e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]) + largo, 0, origen, total, m, cfg)
         yb = t.anticipar(a, b, ya, e, ent, m.armonia[i, j], paso, cfg)
+        db = t.dar_cuerpo(yb, cruda, ent, paso, cfg)
         return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=min(ini, e.desde), entrada=ent, fin=ent,
                         beat=paso, juntas=(e.desde, ent) if e.beats else None, uniones=uniones, salto_intencional=True,
-                        notas=["El volumen baja en el loop y sube al caer B a propósito", *t.nota_anticipo(e)])
+                        notas=["El volumen baja en el loop y sube al caer B a propósito", *t.nota_anticipo(e), *t.nota_cuerpo(db)])

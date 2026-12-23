@@ -12,6 +12,9 @@ class VozSobreRitmo(t.Tecnica):
     largos = (16, 32)
     mezcla_larga = True
 
+    def cruce(self, largo):
+        return largo, largo
+
     def requisitos(self, a, b, m, largo, reglas):
         return {
             "tempo demasiado distinto": np.abs(m.tempo) <= reglas["tempo_max"],
@@ -33,6 +36,7 @@ class VozSobreRitmo(t.Tecnica):
         e = t.colocar_b(a, b, i, j, k, largo, origen, total, m, cfg)
         ya = cruda.copy()
         ya[:3] *= t.cambio(total, ini, False)
+        t.soltar(ya, cruda, ini, paso, m.armonia[i, j], cfg)
         semitonos = int(m.semitonos[i, j])
         if semitonos:
             voz = ya[t.VOZ].T
@@ -47,6 +51,7 @@ class VozSobreRitmo(t.Tecnica):
         sale, entra, e.canta = t.relevo(a, b, ya[t.VOZ], e.cruda[t.VOZ], fin - int(16 * paso), fin, paso, cfg)
         ya[t.VOZ] *= sale
         yb[t.VOZ] = e.cruda[t.VOZ] * entra
+        db = t.dar_cuerpo(yb, cruda, ini, paso, cfg)
         return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=fin, fin=fin,
                         beat=paso, juntas=(e.desde, fin), uniones=[ini, fin],
-                        notas=t.nota_anticipo(e) + ([f"Voz de A transpuesta {semitonos:+d} semitonos"] if semitonos else []))
+                        notas=t.nota_anticipo(e) + t.nota_cuerpo(db) + ([f"Voz de A transpuesta {semitonos:+d} semitonos"] if semitonos else []))

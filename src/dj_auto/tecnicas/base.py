@@ -40,6 +40,10 @@ class Tecnica(ABC):
     largos: tuple[int, ...] = (0,)
     mezcla_larga = False          # suenan los dos ritmos juntos o B cambia de tempo
 
+    def cruce(self, largo: int) -> tuple[int, int]:
+        """Beats desde el inicio del fragmento hasta que A deja el frente y hasta que B lo toma."""
+        return 0, 0
+
     @abstractmethod
     def requisitos(self, a: dict, b: dict, m, largo: int, reglas: dict) -> dict[str, np.ndarray]:
         """Máscaras (fragmentos de A, fragmentos de B) que deben cumplirse, con el nombre de cada regla."""
@@ -293,6 +297,34 @@ def anticipar(a, b, ya: np.ndarray, e: Entrada, hasta: int, armonia: float, beat
     else:
         yb[VOZ] *= voz_en_huecos(a, b, ya[VOZ], e.cruda[VOZ], e.desde if voz == "huecos" else hasta, hasta, beat, cfg)
     return yb
+
+
+def soltar(ya: np.ndarray, cruda: np.ndarray, en: int, beat: float, armonia: float, cfg: dict) -> int:
+    """A no se corta en seco: su percusión sin graves y su melodía se apagan bajo B. Devuelve dónde termina."""
+    total, fin = ya.shape[1], int(en + cfg["motor"]["soltar_beats"] * beat)
+    entra = cambio(total, en, True)
+    ya[BATERIA] += sin_graves(cruda[BATERIA], 300) * entra * curva(total, [(en, 0.6), (fin, 0.0)])
+    # Si las notas chocan con las de B, la melodía se va antes y más baja
+    tope = 0.6 * float(np.clip((armonia - 0.3) / 0.4, 0.15, 1))
+    ya[MELODIA] += sin_graves(cruda[MELODIA], 200) * entra * curva(total, [(en, tope), ((en + fin) / 2, 0.35 * tope), (fin, 0.0)])
+    return fin
+
+
+def dar_cuerpo(yb: np.ndarray, cruda: np.ndarray, en: int, beat: float, cfg: dict) -> float:
+    """Si B entra con menos graves que los que tenía A, los sube un rato. Devuelve los dB añadidos."""
+    total, n = yb.shape[1], int(16 * beat)
+    nivel = lambda x: 10 * np.log10(1e-9 + float((x[:2] ** 2).sum(0).mean()))
+    falta = nivel(cruda[:, max(0, en - n): en]) - nivel(yb[:, en: en + n])
+    db = float(np.clip(falta, 0, cfg["motor"]["cuerpo_max_db"]))
+    if db < 0.5 or nivel(yb[:, en: en + n]) < -45:  # B sin base ahí: no hay nada que subir
+        return 0.0
+    g = curva(total, [(en - 1, 0), (en, db), (en + n, db), (en + 2.5 * n, 0)])
+    yb[:2] *= 10 ** (g / 20)
+    return db
+
+
+def nota_cuerpo(db: float) -> list[str]:
+    return [f"Graves de B reforzados {db:.1f} dB al entrar"] if db else []
 
 
 def nota_anticipo(e: Entrada) -> list[str]:

@@ -11,6 +11,9 @@ class CambioBajo(t.Tecnica):
     largos = (16, 32)
     mezcla_larga = True
 
+    def cruce(self, largo):
+        return largo // 2, largo // 2
+
     def requisitos(self, a, b, m, largo, reglas):
         medio = largo // 2
         return {
@@ -50,5 +53,6 @@ class CambioBajo(t.Tecnica):
         sale, entra, e.canta = t.relevo(a, b, ya[t.VOZ], e.cruda[t.VOZ], e.desde, medio, paso, cfg)
         ya[t.VOZ] *= sale
         yb[t.VOZ] = e.cruda[t.VOZ] * np.maximum(vb, 0.8) * entra
+        db = t.dar_cuerpo(yb, cruda, medio, paso, cfg)
         return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=medio, fin=fin,
-                        beat=paso, juntas=(e.desde, fin), uniones=[ini, medio, fin], notas=t.nota_anticipo(e))
+                        beat=paso, juntas=(e.desde, fin), uniones=[ini, medio, fin], notas=t.nota_anticipo(e) + t.nota_cuerpo(db))

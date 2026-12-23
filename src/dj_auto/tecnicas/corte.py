@@ -24,10 +24,14 @@ class Corte(t.Tecnica):
     def render(self, a, b, i, j, largo, m, cfg):
         total, ini, ent, origen, paso = t.preparar_salida(a, i, 0, cfg)
         cruda = t.tramo_a(a, origen, total)
-        e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]), 0, origen, total, m, cfg)
+        n = cfg["motor"]["soltar_beats"] if t.beats_anticipo(a, b, i, j, int(a.huella["frag"][i]), m, cfg) else 0
+        e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]), n, origen, total, m, cfg)
         ya = cruda * t.cambio(total, ent, False)
         yb = t.anticipar(a, b, ya, e, ent, m.armonia[i, j], paso, cfg)
+        # Solo si las dos van al mismo tempo; si no, la cola de A quedaría fuera de ritmo
+        fin = t.soltar(ya, cruda, ent, paso, m.armonia[i, j], cfg) if n else ent
+        db = t.dar_cuerpo(yb, cruda, ent, paso, cfg)
         return t.Mezcla(
-            a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=ent, fin=ent,
-            beat=paso, juntas=(e.desde, ent) if e.beats else None, uniones=[ent], notas=t.nota_anticipo(e),
+            a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=ent, fin=fin,
+            beat=paso, juntas=(e.desde, fin) if e.beats else None, uniones=[ent], notas=t.nota_anticipo(e) + t.nota_cuerpo(db),
         )

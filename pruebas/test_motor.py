@@ -286,3 +286,45 @@ def test_el_anticipo_no_abre_a_mitad_de_una_frase(pareja):
     assert np.abs(cortada.cruda[base.VOZ, resto]).max() == 0
     assert np.array_equal(cortada.cruda[base.VOZ, despues], libre.cruda[base.VOZ, despues])
     assert np.array_equal(cortada.cruda[:3], libre.cruda[:3])
+
+
+def test_momento_hit():
+    """Un coro más fuerte que se repite debe salir como momento hit, y el motor debe respetarlo."""
+    from dj_auto.huella import ganchos
+
+    azar, n = np.random.default_rng(3), 72
+    coro = azar.random((32, 12))
+    croma_voz, energia = azar.random((n * 4, 12)), np.full(n * 4, -16.0) + azar.normal(0, 0.3, n * 4)
+    silabas = azar.random(n * 16)
+    ritmo = azar.random(128)
+    for c in (16, 40):
+        croma_voz[c * 4: c * 4 + 32] = coro
+        silabas[c * 16: c * 16 + 128] = ritmo
+        energia[c * 4: c * 4 + 32] += 5
+    h = {"compases": np.arange(n) * 4, "voz_beat": np.ones(n * 4), "voz_pasos": silabas, "croma_voz": croma_voz,
+         "croma": azar.random((n * 4, 12)), "db": azar.random((n * 4, 4)), "energia": energia,
+         "en_seccion": np.arange(n) % 8, "frag_compas": np.arange(n - 2)}
+    h |= ganchos.encontrar(h)
+    assert {16, 40} <= {int(a) for a, _, _ in h["hits"]}
+    entra, sale = ganchos.al_entrar(h, 0), ganchos.al_salir(h, 0)
+    assert entra[16] > 0.8 and entra[16] > entra[12] > entra[14]
+    assert sale[24] > 0.8 and sale[20] < 0.1  # salir al terminar el coro, nunca a la mitad
+    assert np.array_equal(ganchos.al_entrar(h, 16)[:60], ganchos.al_entrar(h, 0)[4:64])
+
+
+def test_a_se_apaga_poco_a_poco_y_b_entra_con_cuerpo():
+    from dj_auto.tecnicas import base
+
+    beat, en = FS // 2, 10 * FS
+    cruda = np.random.default_rng(1).normal(0, 0.1, (4, 20 * FS, 2)).astype(np.float32)
+    ya = cruda * base.cambio(20 * FS, en, False)
+    fin = base.soltar(ya, cruda, en, beat, 0.8, CFG)
+    db = lambda x: 10 * np.log10(1e-12 + float((x ** 2).mean()))
+    niveles = [db(ya[base.BATERIA, en + k * beat: en + (k + 1) * beat]) for k in range(8)]
+    assert all(x > y for x, y in zip(niveles, niveles[1:])) and niveles[0] > -35
+    assert np.abs(ya[:, fin:]).max() == 0
+    assert np.abs(ya[[base.BAJO, base.VOZ], en:]).max() == 0  # no choca con el bajo ni la voz de B
+    yb = cruda * 0.7 * base.cambio(20 * FS, en, True)
+    assert base.dar_cuerpo(yb, cruda, en, beat, CFG) == pytest.approx(3.1, abs=0.2)
+    yb = cruda * 0.01
+    assert base.dar_cuerpo(yb, cruda, en, beat, CFG) <= CFG["motor"]["cuerpo_max_db"]
