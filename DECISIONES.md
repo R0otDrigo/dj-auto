@@ -12,3 +12,9 @@
 | 2026-12-22 | Demucs sin instalar por ahora | Se necesita desde la fase 1 y sus pesos no tienen licencia comercial clara | Instalarlo ya |
 | 2026-12-22 | Decodificar beats y compases sobre toda la canción | El modelo solo marcaba "unos" cada 2 beats y duplicaba el pulso por tramos | Usar los picos del modelo tal cual |
 | 2026-12-22 | La confianza pasa a ser el acuerdo (F1) entre modelo y decodificación | La anterior medía la regularidad, que la decodificación ya impone. Los valores no se comparan con los anteriores; el umbral 0,6 no cambió | Mantener la fórmula vieja |
+| 2026-12-22 | Demucs `htdemucs` solo para desarrollo | La fase 1 necesita capas; la licencia de sus pesos sigue sin resolver | Esperar un modelo con licencia clara |
+| 2026-12-22 | Lo que Demucs no asigna va a la capa de melodía | La suma de capas es idéntica al original y no hay cambio de sonido al unir | Alternar entre capas y original |
+| 2026-12-22 | Estirar por tramos con error máximo de 5 ms por beat | Sirve para tempo en vivo y para que B vuelva a su tempo; con tempo fijo queda un solo tramo | Una sola velocidad para todo |
+| 2026-12-22 | Renderizar por turnos de técnica | Si no, los renders se gastan en variantes de lo mismo | Solo las de mayor puntaje |
+| 2026-12-22 | 15 renders en `potente` en vez de 10 | Con 5 técnicas da 3 intentos a cada una | 10, como sugería el plan |
+| 2026-12-22 | Frases cantadas con umbral de 18 dB y silencio de 0,2 s | Con 26 dB y 0,3 s salían frases de 30 s | Los valores anteriores |

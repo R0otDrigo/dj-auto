@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Escuchar mezclas</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #15171a; color: #eceef0; }
+  body { max-width: 860px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 24px; margin: 0 0 16px; } h2 { font-size: 18px; margin: 32px 0 4px; } h3 { font-size: 17px; margin: 0; }
+  .gris { color: #a9b0b8; } p { margin: 6px 0; line-height: 1.5; }
+  button, input { font: inherit; color: inherit; background: #2a2e34; border: 1px solid #454b53; border-radius: 6px; padding: 9px 14px; }
+  button { cursor: pointer; } button:hover { background: #363c44; } button[aria-pressed=true] { background: #5fb3f0; border-color: #5fb3f0; color: #08131c; }
+  button:disabled { opacity: .45; cursor: default; }
+  .fila { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
+  .mezcla { border-top: 1px solid #33373d; padding: 18px 0; }
+  audio { width: 100%; margin: 10px 0 4px; } input { flex: 1 1 220px; min-width: 0; box-sizing: border-box; }
+  .aviso { min-height: 1.5em; color: #ffc44d; } li { margin: 4px 0; } details { margin-top: 6px; }
+</style>
+<h1>Escuchar mezclas</h1>
+<div class="fila" role="group" aria-label="Modo">
+  <button id="m1" aria-pressed="true">Nuestras mezclas</button><button id="m2" aria-pressed="false">Prueba a ciegas</button>
+</div>
+<div id="nuestras"></div>
+<div id="ciega" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+const el = (t, p = {}, ...h) => { const e = Object.assign(document.createElement(t), p); e.append(...h); return e; };
+const hora = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+async function api(ruta, datos) {
+  const r = await fetch(ruta, datos && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+  const j = await r.json(); if (!r.ok) throw Error(j.error); return j;
+}
+// Solo suena un audio a la vez
+document.addEventListener('play', e => document.querySelectorAll('audio').forEach(a => a !== e.target && a.pause()), true);
+
+function marcador(audios, lista) {
+  const ul = el('ul');
+  const pintar = () => ul.replaceChildren(...lista.map((x, i) => {
+    const n = el('input', { value: x.nota, placeholder: '¿Qué suena mal? (opcional)' }); n.oninput = () => x.nota = n.value;
+    const q = el('button', { textContent: 'Quitar' }); q.onclick = () => { lista.splice(i, 1); pintar(); };
+    return el('li', {}, el('div', { className: 'fila' }, el('span', { textContent: (audios.length > 1 ? `Mezcla ${x.cual + 1}, ` : '') + hora(x.segundo) }), n, q));
+  }));
+  pintar();
+  const botones = audios.map((a, i) => {
+    const b = el('button', { textContent: audios.length > 1 ? `Error aquí en la ${i + 1}` : 'Marcar error aquí' });
+    b.onclick = () => { lista.push({ segundo: a.currentTime, nota: '', ...(audios.length > 1 && { cual: i }) }); pintar(); };
+    return b;
+  });
+  return [el('div', { className: 'fila' }, ...botones), ul];
+}
+
+function tarjeta(s, m, n) {
+  const audio = el('audio', { controls: true, preload: 'metadata', src: `/audio/mezcla/${encodeURIComponent(s.sesion)}/${encodeURIComponent(m.archivo)}` });
+  audio.volume = m.volumen;
+  const errores = m.opinion?.errores?.slice() || [], aviso = el('p', { className: 'aviso', role: 'status' });
+  const saltar = el('button', { textContent: 'Ir a la transición' });
+  saltar.onclick = () => { audio.currentTime = Math.max(0, m.medidas.inicio_s - 8); audio.play(); };
+  const comentario = el('input', { placeholder: 'Comentario (opcional)', value: m.opinion?.comentario || '' });
+  const votos = ['buena', 'mala'].map(nota => {
+    const b = el('button', { textContent: nota === 'buena' ? 'Buena' : 'Mala' }); b.setAttribute('aria-pressed', m.opinion?.nota === nota);
+    b.onclick = async () => {
+      try {
+        m.opinion = await api('/api/opinar', { sesion: s.sesion, archivo: m.archivo, nota, comentario: comentario.value, errores });
+        votos.forEach(v => v.setAttribute('aria-pressed', v === b)); aviso.textContent = 'Guardado';
+      } catch (e) { aviso.textContent = e.message; }
+    };
+    return b;
+  });
+  const med = m.medidas;
+  const detalle = el('details', {}, el('summary', { textContent: 'Por qué la eligió y qué se midió' }),
+    el('p', { textContent: m.motivo }), ...med.notas.map(t => el('p', { textContent: t })),
+    el('p', { className: 'gris', textContent: `Puntaje ${m.puntaje}. Beats separados ${med.separacion_ms} ms, voces juntas ${med.voces_juntas_beats} beats, bajos juntos ${med.bajos_juntos_beats} beats, salto de volumen ${med.salto_db} dB.` }));
+  return el('section', { className: 'mezcla' }, el('h3', { textContent: `${n}. ${m.tecnica[0].toUpperCase()}${m.tecnica.slice(1)}` }),
+    el('p', { textContent: `${m.descripcion}.` }),
+    el('p', { className: 'gris', textContent: `Sale en ${m.sale_a} y entra en ${m.entra_b}. La transición va de ${hora(med.inicio_s)} a ${hora(med.fin_s)} de este audio.` }),
+    audio, el('div', { className: 'fila' }, saltar), ...marcador([audio], errores), comentario, el('div', { className: 'fila' }, ...votos), aviso, detalle);
+}
+async function nuestras() {
+  const l = await api('/api/sesiones');
+  $('nuestras').replaceChildren(...(l.length ? l.flatMap(s => [el('h2', { textContent: `${s.a} → ${s.b}` }), ...s.mezclas.map((m, i) => tarjeta(s, m, i + 1))])
+    : [el('p', { textContent: 'Todavía no hay mezclas. Crea una con dj-auto mezclar.' })]));
+}
+
+let oyente = '';
+async function ciega() {
+  const { parejas } = await api('/api/parejas'), caja = $('ciega');
+  if (!parejas) return caja.replaceChildren(el('p', { textContent: 'Todavía no hay parejas para comparar. Faltan las mezclas de VirtualDJ.' }));
+  if (!oyente) {
+    const n = el('input', { placeholder: 'Tu nombre o apodo' }), b = el('button', { textContent: 'Empezar' });
+    b.onclick = () => { oyente = n.value.trim(); if (oyente) siguiente(); };
+    return caja.replaceChildren(el('p', { textContent: 'Escucharás dos mezclas de las mismas canciones. Elige la que suena mejor.' }), el('div', { className: 'fila' }, n, b));
+  }
+  siguiente();
+}
+async function siguiente() {
+  const t = await api('/api/turno', { oyente }), caja = $('ciega');
+  if (!t.quedan) return caja.replaceChildren(el('p', { textContent: 'Terminaste. Gracias por escuchar.' }));
+  const errores = [], aviso = el('p', { className: 'aviso', role: 'status' }), oidas = new Set();
+  const audios = t.audios.map((a, i) => { const x = el('audio', { controls: true, src: `/audio/${a}` }); x.volume = t.volumen[i]; return x; });
+  const votos = audios.map((_, i) => {
+    const b = el('button', { textContent: `Suena mejor la ${i + 1}`, disabled: true });
+    b.onclick = async () => { try { await api('/api/votar', { clave: t.clave, gana: i, errores }); siguiente(); } catch (e) { aviso.textContent = e.message; } };
+    return b;
+  });
+  audios.forEach((a, i) => a.addEventListener('timeupdate', () => { if (a.currentTime > 10) { oidas.add(i); votos.forEach(b => b.disabled = oidas.size < 2); } }));
+  caja.replaceChildren(el('p', { textContent: `Te faltan ${t.quedan} parejas. Escucha las dos antes de votar.` }),
+    ...audios.flatMap((a, i) => [el('h3', { textContent: `Mezcla ${i + 1}` }), a]), ...marcador(audios, errores), el('div', { className: 'fila' }, ...votos), aviso);
+}
+function modo(ciego) {
+  document.querySelectorAll('audio').forEach(a => a.pause());
+  $('nuestras').hidden = ciego; $('ciega').hidden = !ciego; $('m1').setAttribute('aria-pressed', !ciego); $('m2').setAttribute('aria-pressed', ciego);
+  (ciego ? ciega : nuestras)().catch(e => $(ciego ? 'ciega' : 'nuestras').textContent = e.message);
+}
+$('m1').onclick = () => modo(false); $('m2').onclick = () => modo(true); modo(false);
+</script>
+</html>

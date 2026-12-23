@@ -19,8 +19,11 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 .venv\Scripts\dj-auto.exe analizar --max 10      # analiza lo nuevo de musica/
 .venv\Scripts\dj-auto.exe analizar --perfil basico --repetir   # sin GPU y con 4 núcleos
 .venv\Scripts\dj-auto.exe revisar                # página para escuchar, votar y corregir
+.venv\Scripts\dj-auto.exe mezclar Rakata "Don Omar - Dile"   # 5 transiciones con reporte
+.venv\Scripts\dj-auto.exe escuchar               # página para opinar y prueba a ciegas
+.venv\Scripts\dj-auto.exe resultados             # resultado a ciegas
 .venv\Scripts\dj-auto.exe estado                 # cuenta de veredictos
-.venv\Scripts\python.exe -X utf8 -m pytest pruebas -q -n 4
+.venv\Scripts\python.exe -X utf8 -m pytest pruebas -q -n 5 --dist loadfile
 ```
 
 Instalar dependencias: definir `$env:UV_PYTHON_INSTALL_DIR = "$PWD\.python"` y ejecutar `uv sync`.
@@ -34,3 +37,8 @@ Python vive en `.python/` porque en AppData la app de Claude lo deja en una carp
 - `analisis/clics.py`: WAV de control. `ficha.py`: SQLite. `proceso.py`: une los pasos.
 - `revision.py` y `revision.html`: página local de revisión.
 - Las correcciones se guardan aparte del análisis automático y no se pierden al volver a analizar.
+- `analisis/capas.py`: Demucs. `huella/`: rasgos por fragmento, voz y secciones. `huella/cancion.py` guarda todo en caché.
+- `motor/`: `matriz.py` compara, `mezclar.py` elige, `estirar.py` ajusta tempo, `medir.py` aplica reglas duras, `sesion.py` escribe.
+- `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo.
+- `app/evaluar.py`: página de escucha. `servidor.py`: servidor local común.
+- Cierra las páginas abiertas antes de `uv sync`: bloquean `dj-auto.exe`.

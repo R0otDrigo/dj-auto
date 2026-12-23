@@ -1,0 +1,219 @@
+"""Motor con canciones sintéticas: posiciones exactas, reglas duras y repetición con semilla."""
+
+import json
+import threading
+import urllib.error
+import urllib.request
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import soundfile as sf
+import torch
+from conftest import FS, cancion_sintetica
+
+from dj_auto import config, tecnicas
+from dj_auto.analisis.beats import DetectorBeats
+from dj_auto.analisis.volumen import lufs
+from dj_auto.app.evaluar import crear_servidor, resultados
+from dj_auto.huella.calcular import calcular, tono
+from dj_auto.huella.cancion import Cancion
+from dj_auto.motor import medir, mezclar
+from dj_auto.motor.estirar import deformar, segmentar
+
+CFG = config.cargar()
+
+
+def test_volumen_conocido():
+    t = np.arange(FS * 5) / FS
+    x = np.stack([np.sin(2 * np.pi * 997 * t)] * 2, 1)
+    assert lufs(x * 10 ** (-20 / 20), FS) == pytest.approx(-20, abs=0.2)  # referencia de BS.1770: -23 LUFS a -23 dBFS
+
+
+def test_tono_conocido():
+    do_mayor = np.isin(np.arange(12), [0, 2, 4, 5, 7, 9, 11]) * 1.0 + np.isin(np.arange(12), [0, 4, 7]) * 1.0
+    assert tono(do_mayor)[:2] == (0, True) and tono(np.roll(do_mayor, 5))[:2] == (5, True)
+
+
+@pytest.mark.parametrize("bpm_nuevo", [100, 104, 94])
+def test_deformar_pone_cada_golpe_en_su_sitio(bpm_nuevo):
+    origen = (0.5 + np.arange(33) * 0.6) * FS
+    x = np.zeros((2, int(22 * FS)), np.float32)
+    golpe = np.sin(2 * np.pi * 900 * np.arange(1500) / FS) * np.exp(-np.arange(1500) / 200)
+    for p in origen.astype(int):
+        x[:, p: p + 1500] += golpe
+    destino = 1000 + np.arange(33) * 60 / bpm_nuevo * FS
+    y = deformar(x, origen, destino, 5)
+    assert y.shape[1] == round(destino[-1]) - 1000
+    for d in destino[1:-1]:
+        i = int(d) - 1000
+        zona = np.abs(y[0, i - 2000: i + 2000])
+        assert abs(np.flatnonzero(zona > 0.3 * zona.max())[0] - 2000) / FS < 0.004
+
+
+def test_segmentar_respeta_el_error():
+    origen = np.arange(65) * 26000.0
+    vivo = np.cumsum(np.r_[0, 26000 + 900 * np.sin(np.arange(64) / 5)])
+    assert segmentar(origen, origen * 1.03, 200) == [(0, 64)]
+    for i, j in segmentar(origen, vivo, 200):
+        assert np.abs(np.interp(origen[i:j + 1], [origen[i], origen[j]], [vivo[i], vivo[j]]) - vivo[i:j + 1]).max() <= 200
+
+
+def falsa(nombre, bpm, silencios, semilla):
+    """Canción de 4 capas con frases cantadas de 6 beats y 2 de silencio."""
+    beat = 60 / bpm
+    x, tiempos = cancion_sintetica([beat] * 263, inicio=0.4)
+    n, azar = len(x), np.random.default_rng(semilla)
+    voz, bajo = np.zeros(n), np.zeros(n)
+    for k in range(0, 256, 8):
+        if (k // 8) % 8 in silencios:
+            continue
+        a, b = int(tiempos[k + 1] * FS), int(tiempos[k + 7] * FS)
+        s = np.arange(b - a) / FS
+        voz[a:b] = 0.25 * sum(np.sin(2 * np.pi * 220 * h * s) / h for h in (1, 2, 3)) * np.minimum(1, np.minimum(s, s[::-1]) * 50)
+    for k, t in enumerate(tiempos[:-1]):
+        a, b = int(t * FS), int(tiempos[k + 1] * FS)
+        s = np.arange(b - a) / FS
+        bajo[a:b] = 0.2 * np.sin(2 * np.pi * 55 * s) * np.minimum(1, np.minimum(s, s[::-1]) * 100)
+    dos = lambda y: np.stack([y, y], 1).astype(np.float32)
+    capas = np.stack([x * 0.5, dos(bajo), dos(azar.normal(size=n) * 0.002), dos(voz)])
+    unos = np.arange(len(tiempos)) % 4 == 0
+    c = Cancion(nombre, nombre, "x", True, calcular(capas, tiempos, unos, CFG), None)
+    c.__dict__["capas"] = capas
+    return c
+
+
+@pytest.fixture(scope="module")
+def pareja():
+    return falsa("a", 96, (3,), 1), falsa("b", 100, (0, 2, 4, 6), 2)
+
+
+@pytest.fixture(scope="module")
+def detector():
+    perfil = config.elegir_perfil(CFG, "potente" if torch.cuda.is_available() else "basico")
+    return DetectorBeats(perfil, config.carpeta(CFG, "modelos"), CFG["beats"])
+
+
+def test_huella_recupera_lo_conocido(pareja):
+    h = pareja[0].huella
+    assert h["bpm"] == pytest.approx(96, abs=0.2)
+    assert len(h["frases"]) == 28  # 32 bloques menos 4 en silencio
+    esperado = h["tiempos"][1]
+    assert abs(h["frases"][0, 0] - esperado) < 0.06
+
+
+def test_las_cinco_tecnicas_cumplen_las_reglas(pareja, detector):
+    a, b = pareja
+    candidatas, _, m = mezclar.generar(a, b, CFG)
+    vistas = {}
+    for c in candidatas:
+        vistas.setdefault((c.tecnica.nombre, c.largo), c)
+    assert {n for n, _ in vistas} == {t.nombre for t in tecnicas.todas()} and len(tecnicas.todas()) >= 5
+    for (nombre, _), c in vistas.items():
+        r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
+        med = medir.medir(r, a, b, detector, CFG)
+        assert not [x for x in medir.reglas_rotas(med, r, CFG["reglas"]) if "salto" not in x], (nombre, med)
+        # Unión exacta: antes de la transición la salida es A, muestra por muestra
+        inicio = int(round(a.huella["tiempos"][max(0, a.huella["frag"][c.i] - 32)] * FS))
+        limite = r.inicio - 500
+        original = a.capas[:, inicio: inicio + limite].sum(0)
+        assert np.abs(med["audio"][:limite] / med["ganancia"] - original).max() < 1e-4, nombre
+        # Después de la rampa solo queda B
+        assert np.abs(r.a[:, r.fin + 5 * int(r.beat):]).max() == 0
+
+
+def _corte(pareja):
+    a, b = pareja
+    candidatas, _, m = mezclar.generar(a, b, CFG)
+    c = next(c for c in candidatas if c.tecnica.nombre == "corte en el uno")
+    return c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
+
+
+def test_las_reglas_detectan_cada_fallo(pareja, detector):
+    """Rompe a propósito una mezcla buena, un fallo cada vez."""
+    a, b = pareja
+    rotas = lambda r: " ".join(medir.reglas_rotas(medir.medir(r, a, b, detector, CFG), r, CFG["reglas"]))
+    base = rotas(_corte(pareja))
+    for palabra in ("voces", "bajos", "separados", "clic", "saturación"):
+        assert palabra not in base
+    n = int(4 * FS)
+
+    r = _corte(pareja)
+    s = np.arange(n) / FS
+    tono_ = np.stack([0.3 * np.sin(2 * np.pi * 300 * s)] * 2, 1)
+    r.a[3, r.entrada: r.entrada + n] = tono_
+    r.b[3, r.entrada: r.entrada + n] = tono_
+    assert "voces" in rotas(r)
+
+    r = _corte(pareja)
+    r.a[1, r.entrada: r.entrada + n] = np.roll(a.capas[1], 0, 0)[FS: FS + n]
+    assert "bajos" in rotas(r)
+
+    r = _corte(pareja)
+    r.b_cruda = np.roll(r.b_cruda, int(0.045 * FS), 0)
+    assert "separados" in rotas(r)
+
+    r = _corte(pareja)
+    r.b[2, r.entrada:r.entrada + 1] += 0.9
+    assert "clic" in rotas(r)
+
+    r = _corte(pareja)
+    r.b *= 2.5
+    assert "salto" in rotas(r)
+
+
+def test_misma_semilla_mismo_resultado(pareja, detector):
+    corre = lambda s: mezclar.mezclar(*pareja, CFG, detector, "basico", s, cuantas=3)
+    x, y = corre(7), corre(7)
+    assert [(c.tecnica.nombre, c.i, c.j) for c in x["elegidas"]] == [(c.tecnica.nombre, c.i, c.j) for c in y["elegidas"]]
+    assert all(np.array_equal(p.medidas["audio"], q.medidas["audio"]) for p, q in zip(x["elegidas"], y["elegidas"]))
+
+
+def test_beat_poco_confiable_solo_permite_cortes_y_efectos(pareja):
+    a, b = pareja
+    dudosa = Cancion("a", "a", "x", False, a.huella, None)
+    nombres = {c.tecnica.nombre for c in mezclar.generar(dudosa, b, CFG)[0]}
+    assert nombres and not nombres & {"cambio de bajo", "voz sobre ritmo"}
+
+
+def test_variedad_baja_al_repetir():
+    c = SimpleNamespace(tecnica=SimpleNamespace(nombre="x"), factores={"ritmo": 1.0, "limpieza": 1.0})
+    assert mezclar.puntuar(c, ["x"], CFG)[0] < mezclar.puntuar(c, ["y"], CFG)[0]
+    assert mezclar.puntuar(c, ["x", *"abcde"], CFG)[0] == mezclar.puntuar(c, [], CFG)[0]
+
+
+def test_prueba_a_ciegas(cfg, tmp_path):
+    cfg["rutas"]["evaluacion"] = str(tmp_path / "ev")
+    p = tmp_path / "ev" / "parejas" / "01"
+    p.mkdir(parents=True)
+    t = np.arange(FS * 2) / FS
+    sf.write(p / "nuestra.wav", 0.1 * np.sin(2 * np.pi * 500 * t), FS)
+    sf.write(p / "rival.wav", 0.4 * np.sin(2 * np.pi * 500 * t), FS)
+    s = crear_servidor(cfg, 0)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{s.server_port}"
+
+    def post(ruta, d):
+        r = urllib.request.Request(url + ruta, json.dumps(d).encode(), {"Content-Type": "application/json"})
+        return urllib.request.urlopen(r).read().decode()
+
+    try:
+        texto = post("/api/turno", {"oyente": "Ana"})
+        assert "nuestra" not in texto and "rival" not in texto and "01" not in json.loads(texto)["audios"]
+        turno = json.loads(texto)
+        # El más fuerte se baja 12 dB para igualar el volumen
+        assert min(turno["volumen"]) == pytest.approx(0.25, abs=0.01) and max(turno["volumen"]) == 1
+        cual = turno["volumen"].index(1.0)
+        assert urllib.request.urlopen(f"{url}/audio/{turno['audios'][cual]}").read() == (p / "nuestra.wav").read_bytes()
+        post("/api/votar", {"clave": turno["clave"], "gana": cual, "errores": [{"cual": cual, "segundo": 1.234}]})
+        voto = json.loads((tmp_path / "ev" / "votos.jsonl").read_text("utf-8"))
+        assert voto["gana"] == "nuestra" and voto["errores"][0] == {"segundo": 1.23, "nota": "", "cual": "nuestra"}
+        assert json.loads(post("/api/turno", {"oyente": "Ana"})) == {"quedan": 0}
+        assert "1 de 1" in resultados(cfg)
+        with pytest.raises(urllib.error.HTTPError):
+            post("/api/votar", {"clave": turno["clave"], "gana": 0})
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(url + "/audio/mezcla/../votos.jsonl")
+    finally:
+        s.shutdown()
+        s.server_close()

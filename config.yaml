@@ -5,6 +5,7 @@ rutas:
   biblioteca: biblioteca
   salidas: salidas
   modelos: modelos
+  evaluacion: evaluacion
 
 audio:
   extensiones: [.mp3, .wav, .flac, .m4a, .aac, .ogg, .opus, .wma, .aiff, .aif]
@@ -46,3 +47,44 @@ clics:
 metas_basico:
   analisis_max_s_por_4_min: 300
   ram_max_gb: 4
+
+capas:
+  modelo: htdemucs
+  solape: 0.25
+
+huella:
+  frecuencia: 22050
+  salto: 256
+  voz_bajo_pico_db: 18        # la voz cuenta como activa hasta este nivel bajo su parte fuerte
+  voz_minimo_db: -50
+  voz_unir_huecos_s: 0.12     # huecos menores son parte de la misma palabra
+  voz_minima_s: 0.08
+  frase_silencio_s: 0.2       # silencio que separa dos frases cantadas
+
+motor:
+  uniones: 16
+  uniones_por_tecnica: 4      # además de las mejores, para que toda técnica tenga opciones
+  zona_compases: 4            # dos uniones más cercanas que esto son la misma zona
+  sorteo_entre: 3
+  mezclas: 5
+  memoria_variedad: 5
+  renders: {potente: 15, medio: 10, basico: 5}
+  salida_a: [0.3, 0.95]       # parte de la canción A donde se permite salir
+  entrada_b: [0.0, 0.5]
+  resto_b_s: 60
+  antes_beats: 32
+  despues_beats: 48
+  rampa_beats: 32             # B vuelve a su tempo en este tiempo
+  error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento
+  volumen_lufs: -14
+  pico_maximo: 0.97
+  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, limpieza: 0.1, variedad: 0.1}
+
+# Reglas duras del plan. No se ajustan para que una mezcla pase.
+reglas:
+  voces_juntas_beats: 2
+  bajos_juntos_beats: 0.5     # tolerancia de medición en el cambio
+  separacion_ms: 20
+  tempo_max: 0.08
+  semitonos_max: 2
+  salto_db: 3

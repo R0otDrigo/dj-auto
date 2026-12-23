@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import json
-import re
 import threading
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from dj_auto import servidor
 from dj_auto.analisis import correccion
 from dj_auto.config import carpeta, prueba_fase0
 from dj_auto.ficha import Biblioteca, genero
@@ -59,91 +57,17 @@ def crear_servidor(cfg: dict, puerto: int) -> ThreadingHTTPServer:
                 raise ValueError("Acción desconocida")
             return resumen(biblioteca.leer(f["id"]))
 
-    class Manejador(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
+    def leer(ruta: str):
+        if ruta != "/api/canciones":
+            raise LookupError(ruta)
+        return [resumen(f) for f in biblioteca.todas()]
 
-        def log_message(self, *_):
-            pass
+    def audio(id: str) -> Path | None:
+        f = biblioteca.leer(id)
+        return ruta_clics(cfg, f) if f else None
 
-        def _local(self) -> bool:
-            # Evita que otra página web use este servidor
-            return self.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost")
-
-        def _enviar(self, codigo: int, cuerpo: bytes, tipo: str) -> None:
-            self.send_response(codigo)
-            self.send_header("Content-Type", tipo)
-            self.send_header("Content-Length", str(len(cuerpo)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(cuerpo)
-
-        def _json(self, codigo: int, datos) -> None:
-            self._enviar(codigo, json.dumps(datos).encode(), "application/json")
-
-        def do_GET(self):
-            ruta = self.path.split("?")[0]
-            if not self._local():
-                self._json(403, {"error": "solo local"})
-            elif ruta == "/":
-                self._enviar(200, PAGINA.read_bytes(), "text/html; charset=utf-8")
-            elif ruta == "/api/canciones":
-                self._json(200, [resumen(f) for f in biblioteca.todas()])
-            elif ruta.startswith("/audio/"):
-                f = biblioteca.leer(ruta.removeprefix("/audio/"))
-                self._audio(ruta_clics(cfg, f)) if f else self._json(404, {"error": "no existe"})
-            else:
-                self._json(404, {"error": "no existe"})
-
-        def _audio(self, archivo: Path) -> None:
-            """Entrega el WAV por partes para poder saltar a cualquier segundo."""
-            if not archivo.exists():
-                return self._json(404, {"error": "falta el WAV; vuelve a analizar"})
-            total = archivo.stat().st_size
-            pedido = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
-            inicio = int(pedido[1]) if pedido else 0
-            fin = min(int(pedido[2]) if pedido and pedido[2] else total - 1, total - 1)
-            if inicio > fin:
-                return self._json(416, {"error": "rango inválido"})
-            self.send_response(206 if pedido else 200)
-            self.send_header("Content-Type", "audio/wav")
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(fin - inicio + 1))
-            if pedido:
-                self.send_header("Content-Range", f"bytes {inicio}-{fin}/{total}")
-            self.end_headers()
-            try:
-                with open(archivo, "rb") as f:
-                    f.seek(inicio)
-                    falta = fin - inicio + 1
-                    while falta > 0 and (parte := f.read(min(262144, falta))):
-                        self.wfile.write(parte)
-                        falta -= len(parte)
-            except ConnectionError:
-                self.close_connection = True  # el navegador saltó a otro punto
-
-        def do_POST(self):
-            largo = int(self.headers.get("Content-Length", 0))
-            cuerpo = self.rfile.read(min(largo, 1_000_000))
-            if not self._local() or self.headers.get("Content-Type") != "application/json":
-                return self._json(403, {"error": "solo local"})
-            try:
-                self._json(200, cambiar(json.loads(cuerpo)))
-            except (ValueError, KeyError, TypeError) as e:
-                self._json(400, {"error": str(e)})
-            except Exception as e:  # la página debe mostrar el fallo, no quedarse muda
-                self._json(500, {"error": f"No se pudo guardar: {e}"})
-
-    return ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
+    return servidor.crear(puerto, PAGINA, leer, audio, lambda _, datos: cambiar(datos))
 
 
 def servir(cfg: dict, puerto: int, abrir: bool = True) -> None:
-    servidor = crear_servidor(cfg, puerto)
-    direccion = f"http://127.0.0.1:{puerto}"
-    print(f"Página lista en {direccion}. Cierra con Ctrl+C.", flush=True)
-    if abrir:
-        webbrowser.open(direccion)
-    try:
-        servidor.serve_forever()
-    except KeyboardInterrupt:
-        pass
+    servidor.servir(crear_servidor(cfg, puerto), abrir)

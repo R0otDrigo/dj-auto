@@ -1,0 +1,52 @@
+"""Loop que se acorta: un tramo de A se repite cada vez más corto y cae B."""
+
+import numpy as np
+
+from dj_auto.tecnicas import base as t
+
+PATRON = (4, 4, 2, 2, 1, 1, 0.5, 0.5, 0.25, 0.25, 0.25, 0.25)  # suma 16 beats
+
+
+class Loop(t.Tecnica):
+    nombre = "loop que se acorta"
+    descripcion = "Un tramo de A se repite cada vez más corto, pierde graves y cae B"
+    largos = (16,)
+
+    def requisitos(self, a, b, m, largo, reglas):
+        n = a["frag"][:, None] + np.arange(4)
+        bateria = a["db"][n, t.BATERIA].mean(1) > np.percentile(a["db"][:, t.BATERIA], 30)
+        return {
+            "A sale en medio de una frase cantada": t.salida_limpia(a)[:, None],
+            "el tramo de A no tiene batería para el loop": bateria[:, None],
+            "no hay beats suficientes": t.cabe(a, 16, largo + 8)[:, None] & t.cabe(b, 0, 32)[None],
+        }
+
+    def factores(self, a, b, m, largo):
+        # El loop prepara una caída: conviene que B entre con energía y en un inicio de sección
+        fuerte = np.clip((b["f_energia"] - np.median(b["f_energia"])) / 6 + 0.6, 0, 1)[None]
+        entrada = np.where(t.salida_limpia(b), 1.0, 0.3)[None]
+        return {"ritmo": m.ritmo, "armonia": 0.5 + 0.5 * m.armonia, "frase": m.frase,
+                "energia": np.broadcast_to(fuerte, m.ritmo.shape), "voz": np.broadcast_to(entrada, m.ritmo.shape)}
+
+    def render(self, a, b, i, j, largo, m, cfg):
+        total, ini, ent, origen, paso = t.preparar_salida(a, i, largo, cfg)
+        cruda = t.tramo_a(a, origen, total)
+        ya = cruda * t.cambio(total, ini, False)
+        borde = int(0.004 * t.FS)
+        posicion, uniones, beat = ini, [ini], (ent - ini) / largo
+        beats = 0.0
+        for n, dura in enumerate(PATRON):
+            beats += dura
+            fin = ini + int(round(beats * beat))
+            q = fin - posicion
+            trozo = cruda[:3, ini: ini + q].copy()
+            if n >= 2:  # sube el filtro a medida que se acorta
+                trozo = np.stack([t.sin_graves(c, 80 * 1.35 ** n) for c in trozo])
+            rampa = np.minimum(1, np.minimum(np.arange(q), np.arange(q)[::-1]) / borde)[None, :, None]
+            ya[:3, posicion:fin] = trozo * rampa.astype(np.float32)
+            posicion = fin
+            uniones.append(fin)
+        xb = t.tramo_b(b, int(b.huella["frag"][j]), np.array([ent]), total, cfg) * t.igualar(a, b)
+        return t.Mezcla(a=ya, b=xb, a_cruda=cruda[:3].sum(0), b_cruda=xb[:3].sum(0), inicio=ini, entrada=ent, fin=ent,
+                        beat=paso, uniones=uniones, salto_intencional=True,
+                        notas=["El volumen baja en el loop y sube al caer B a propósito"])

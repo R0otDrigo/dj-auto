@@ -1,0 +1,138 @@
+"""Motor: genera candidatas, descarta, renderiza, mide y sortea entre las mejores."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from dj_auto import tecnicas
+from dj_auto.motor import medir
+from dj_auto.motor.matriz import comparar, zonas
+
+FACTORES = ("ritmo", "armonia", "frase", "energia", "voz")
+
+
+@dataclass
+class Candidata:
+    tecnica: object
+    i: int
+    j: int
+    largo: int
+    factores: dict
+    previo: float
+    medidas: dict = field(default_factory=dict)
+    rotas: list = field(default_factory=list)
+    puntaje: float = 0.0
+    motivo: str = ""
+
+
+def _suma(factores: dict, pesos: dict):
+    """Promedio ponderado solo con los factores ya conocidos."""
+    return sum(pesos[k] * v for k, v in factores.items()) / sum(pesos[k] for k in factores)
+
+
+def generar(a, b, cfg: dict) -> tuple[list[Candidata], dict, object]:
+    """Uniones de la matriz cruzadas con las técnicas. Descarta sin renderizar lo que rompe una regla."""
+    ha, hb, m, mc, reglas = a.huella, b.huella, comparar(a.huella, b.huella, cfg), cfg["motor"], cfg["reglas"]
+    descartes: dict[str, int] = {}
+    mapas = []
+    for t in tecnicas.todas():
+        for largo in t.largos:
+            if t.mezcla_larga and not (a.confiable and b.confiable):
+                descartes[f"{t.nombre}: beat o compás poco seguro"] = 1
+                continue
+            vale = m.permitido.copy()
+            for regla, mascara in t.requisitos(ha, hb, m, largo, reglas).items():
+                falla = vale & ~mascara
+                descartes[f"{t.nombre}: {regla}"] = descartes.get(f"{t.nombre}: {regla}", 0) + int(falla.sum())
+                vale &= mascara
+            f = {k: np.broadcast_to(x, vale.shape) for k, x in t.factores(ha, hb, m, largo).items()}
+            mapas.append((t, largo, f, np.where(vale, _suma(f, mc["pesos"]), -np.inf)))
+    if not mapas:
+        return [], descartes, m
+
+    ca, cb = ha["frag_compas"], hb["frag_compas"]
+    comunes = zonas(np.max([p for *_, p in mapas], 0), ca, cb, mc["uniones"], mc["zona_compases"])
+    salida = []
+    for t, largo, f, p in mapas:
+        propias = zonas(p, ca, cb, mc["uniones_por_tecnica"], mc["zona_compases"])
+        for i, j in dict.fromkeys(comunes + propias):
+            if np.isfinite(p[i, j]):
+                salida.append(Candidata(t, i, j, largo, {k: float(x[i, j]) for k, x in f.items()}, float(p[i, j])))
+    return sorted(salida, key=lambda c: -c.previo), descartes, m
+
+
+def repartir(candidatas: list[Candidata], cuantas: int) -> list[Candidata]:
+    """Toma las mejores por turnos de técnica, para no renderizar diez veces lo mismo."""
+    grupos: dict[str, list] = {}
+    for c in candidatas:
+        grupos.setdefault(c.tecnica.nombre, []).append(c)
+    salida, vuelta = [], 0
+    while len(salida) < cuantas and any(vuelta < len(g) for g in grupos.values()):
+        ronda = [g[vuelta] for g in grupos.values() if vuelta < len(g)]
+        salida += sorted(ronda, key=lambda c: -c.previo)[: cuantas - len(salida)]
+        vuelta += 1
+    return salida
+
+
+def puntuar(c: Candidata, historial: list[str], cfg: dict) -> tuple[float, dict]:
+    memoria = historial[-cfg["motor"]["memoria_variedad"]:]
+    usos = memoria.count(c.tecnica.nombre)
+    f = {**c.factores, "variedad": 1 / (1 + 2 * usos)}
+    return float(_suma(f, cfg["motor"]["pesos"])), f
+
+
+def mezclar(a, b, cfg: dict, detector, perfil: str, semilla: int, historial: list[str] | None = None,
+            cuantas: int | None = None, distintas: bool = True, avisar=lambda *_: None) -> dict:
+    """Devuelve las mezclas elegidas con su audio, el desglose y lo que se descartó."""
+    azar, historial = np.random.default_rng(semilla), list(historial or [])
+    mc, reglas = cfg["motor"], cfg["reglas"]
+    candidatas, descartes, m = generar(a, b, cfg)
+    validas, rechazadas = [], []
+    for c in repartir(candidatas, mc["renders"][perfil]):
+        r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg)
+        c.medidas = medir.medir(r, a, b, detector, cfg)
+        c.rotas = medir.reglas_rotas(c.medidas, r, reglas)
+        c.medidas |= {"inicio_s": round(r.inicio / medir.FS, 2), "entrada_s": round(r.entrada / medir.FS, 2),
+                      "fin_s": round(r.fin / medir.FS, 2), "notas": r.notas}
+        c.factores["limpieza"] = medir.limpieza(c.medidas, r, reglas) if not c.rotas else 0.0
+        (rechazadas if c.rotas else validas).append(c)
+        if c.rotas:
+            c.medidas.pop("audio")
+        avisar(f"  {c.tecnica.nombre} {c.largo} beats, A {tiempo(a, c.i)} B {tiempo(b, c.j)}: "
+               f"{'RECHAZADA, ' + '; '.join(c.rotas) if c.rotas else 'válida'}")
+
+    elegidas = []
+    for _ in range(cuantas or mc["mezclas"]):
+        quedan = [c for c in validas if c not in elegidas]
+        if distintas:
+            usadas = {c.tecnica.nombre for c in elegidas}
+            quedan = [c for c in quedan if c.tecnica.nombre not in usadas] or quedan
+        if not quedan:
+            break
+        orden = sorted(((puntuar(c, historial, cfg), c) for c in quedan), key=lambda x: -x[0][0])[: mc["sorteo_entre"]]
+        puntos = np.array([p for (p, _), _ in orden])
+        prob = np.exp((puntos - puntos.max()) / 0.05)
+        k = int(azar.choice(len(orden), p=prob / prob.sum()))
+        (puntaje, factores), c = orden[k]
+        c.puntaje, c.factores = puntaje, factores
+        c.motivo = explicar(c, k, len(orden))
+        historial.append(c.tecnica.nombre)
+        elegidas.append(c)
+    return {"elegidas": elegidas, "rechazadas": rechazadas, "descartes": descartes, "generadas": len(candidatas),
+            "renderizadas": len(validas) + len(rechazadas), "semilla": semilla}
+
+
+def tiempo(c, k: int) -> str:
+    s = float(c.huella["tiempos"][c.huella["frag"][k]])
+    return f"{int(s // 60)}:{int(s % 60):02d}"
+
+
+def explicar(c: Candidata, puesto: int, de: int) -> str:
+    nombres = {"ritmo": "ritmos parecidos", "armonia": "notas compatibles", "frase": "cae en un cambio de frase",
+               "energia": "energía adecuada", "voz": "las voces no se estorban", "limpieza": "medidas lejos de los límites",
+               "variedad": "técnica no usada hace poco"}
+    orden = sorted(c.factores.items(), key=lambda x: -x[1])
+    return (f"A favor: {', '.join(nombres[k] for k, _ in orden[:3])}. Más débil: {orden[-1][0]} ({orden[-1][1]:.2f}). "
+            f"Sorteada en el puesto {puesto + 1} de {de}.")

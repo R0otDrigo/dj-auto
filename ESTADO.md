@@ -1,30 +1,38 @@
 # Estado
 
-**Fase actual:** 1, motor básico. La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`).
+**Fase actual:** 1, motor básico. **En PARA: el usuario debe escuchar las primeras 5 mezclas antes de ajustar nada.**
+La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revisor`.
 
 ## Funciona
 
-- 36 canciones analizadas sin errores, con WAV de clics en `salidas/clics/`.
-- Prueba de 30, fijada antes de ver resultados: reggaetón 10, cumbia 8, salsa 8, merengue 4. Las otras 6 son extra.
-- Decodificación de toda la canción (`analisis/decodificar.py`): evita clics dobles y el "uno" cada dos beats.
-- Página de revisión con voto, correcciones y deshacer. 22 pruebas automáticas pasan.
+- Capas con Demucs y huella por fragmento de 8 beats. Listas las 18 canciones de reggaetón y cumbia.
+- Matriz de compatibilidad, 5 técnicas, reglas duras medidas sobre el audio, puntaje y sorteo con semilla.
+- `dj-auto mezclar A B` entrega 5 WAV y `reporte.json`. `dj-auto escuchar` abre la página de opinión y de prueba a ciegas.
+- 36 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
 
-## Medido con música real
+## Primeras 5 mezclas: Rakata → Dile, semilla 1
 
-- `potente`: de 1,4 a 4,3 s por canción. `basico` aproximado (4 núcleos, sin GPU): de 12 a 22 s en 5 canciones.
-- Solo incluye beats, y falta medir en una i5 o i7 real.
-- La confianza mide cuánto coinciden el modelo y la decodificación. No está comprobada de oído.
+55 candidatas, 15 renderizadas, 6 rechazadas por reglas duras. La más justa es "eco y salida": beats a 18,1 ms, con límite de 20.
 
-## Por escuchar con más cuidado
+## Medido
 
-- Primer tiempo menos seguro: Llorarás (0,53), El Cantante, Pedro Navaja, Noche de Sexo, Ya Se Ha Muerto Mi Abuelo,
-  Elsa, Vivir Mi Vida.
-- Idilio salió a 188 BPM; las demás salsas, cerca de 100. Es el doble de velocidad.
+| Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
+| --- | --- | --- | --- |
+| Comparar una pareja en la matriz | 5 ms | no medido | |
+| Capas y huella, por 4 min de canción | 20 a 54 s con 3 procesos a la vez | 185 s, más unos 15 s de beats | menos de 300 s |
+| RAM pico al analizar | no medido | 4,0 GB | menos de 4 GB en la fiesta, no al analizar |
+| Generar mezclas | 44 s con 15 renders | 26 s con 5 renders | menos de 30 s por transición |
+
+Es un Core Ultra 9 limitado: una i5 real será más lenta y puede no llegar a las metas.
+En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 
 ## Falta
 
-- El 30 de 30 es sobre canciones con las que también se diseñó el decodificador: falta comprobarlo con canciones nuevas.
-- Frases, secciones, capas, voz, tono y energía: con la huella, en la fase 1.
+- Opinión del usuario sobre las 5 mezclas.
+- Mezclas de VirtualDJ para la prueba a ciegas (pasa con 60 de 100) y fijar las 20 parejas de prueba.
+- El 30 de 30 de la fase 0 es sobre canciones con las que también se diseñó el decodificador: falta probar con nuevas.
+- Las secciones (coro, verso...) son una estimación sin comprobar.
+- La medición de "dos voces juntas" usa las capas de cada canción, no una separación de la mezcla final.
 - Decidir qué hacer con la licencia de los pesos de Demucs antes de vender.
 
 ## Pedido del usuario para más adelante
@@ -34,4 +42,4 @@
 
 ## Siguiente paso
 
-`dj-auto revisar`, votar las 30 y leer el resultado con `dj-auto estado`.
+Leer `evaluacion/escuchas.jsonl` y ajustar según los errores que marcó el usuario.

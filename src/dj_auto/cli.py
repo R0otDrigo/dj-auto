@@ -1,4 +1,4 @@
-"""Comandos: dj-auto analizar | revisar | estado"""
+"""Comandos: analizar, revisar, mezclar, escuchar, resultados y estado"""
 
 from __future__ import annotations
 
@@ -19,6 +19,15 @@ def main() -> None:
     r = sub.add_parser("revisar", help="abre la página para escuchar y corregir")
     r.add_argument("--puerto", type=int, default=8765)
     r.add_argument("--sin-abrir", action="store_true")
+    m = sub.add_parser("mezclar", help="dos canciones: 5 transiciones con reporte")
+    m.add_argument("a", help="parte del nombre de la canción que sale")
+    m.add_argument("b", help="parte del nombre de la canción que entra")
+    m.add_argument("--semilla", type=int, default=1)
+    m.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
+    e = sub.add_parser("escuchar", help="página para opinar de las mezclas y hacer la prueba a ciegas")
+    e.add_argument("--puerto", type=int, default=8766)
+    e.add_argument("--sin-abrir", action="store_true")
+    sub.add_parser("resultados", help="resultado de la prueba a ciegas")
     sub.add_parser("estado", help="cuenta canciones y veredictos")
     args = p.parse_args()
     cfg = config.cargar()
@@ -32,6 +41,22 @@ def main() -> None:
         from dj_auto.revision import servir
 
         servir(cfg, args.puerto, not args.sin_abrir)
+    elif args.orden == "mezclar":
+        from dj_auto.motor.sesion import probar
+
+        try:
+            probar(cfg, args.a, args.b, args.perfil, args.semilla)
+        except ValueError as e:
+            sys.exit(str(e))
+    elif args.orden == "escuchar":
+        from dj_auto import servidor
+        from dj_auto.app.evaluar import crear_servidor
+
+        servidor.servir(crear_servidor(cfg, args.puerto), not args.sin_abrir)
+    elif args.orden == "resultados":
+        from dj_auto.app.evaluar import resultados
+
+        print(resultados(cfg))
     else:
         from dj_auto.ficha import Biblioteca
 
