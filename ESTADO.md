@@ -1,6 +1,6 @@
 # Estado
 
-**Fase actual:** 1, motor básico. **Esperando que el usuario escuche una pareja de cada género.**
+**Fase actual:** 1, motor básico. **El usuario ya votó una pareja de cada género. Falta aplicar lo que dijo.**
 La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revisor`.
 
 ## Funciona
@@ -30,7 +30,8 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revis
 | Electrónica | One More Time → Wake Me Up | 12 | 3 |
 
 La electrónica se rehízo: un tope interno de 30 ms dejaba sin alinear One More Time (34 ms).
-Los golpes pasaron de 22-38 ms a 2-12 ms de separación. **Falta que el usuario las escuche.**
+Los golpes pasaron de 22-38 ms a 2-12 ms de separación. 
+**Votos: 17 buenas y 11 malas de 28.** Por técnica (buenas de total): loop 5 de 6, cambio de bajo 4 de 5, eco 3 de 5, corte 2 de 3, voz sobre ritmo 3 de 9.
 Estas parejas y Rakata → Dile ya se usaron para diseñar: no pueden entrar en las 20 de prueba.
 
 ## Medido
@@ -47,7 +48,6 @@ En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 
 ## Falta
 
-- Opinión del usuario sobre las parejas por género.
 - La regla de separación usa el detector de beats, que tiene un sesgo propio por canción. En 9 mezclas dio de 5 a 10 ms
   donde los golpes de batería quedaban de 0 a 6 ms. Rechaza de más: en electrónica rechazó 6 de 10 con golpes a 12 ms o menos. Propuesta: medir con golpes de batería y dejar el límite en 20 ms. Falta que el usuario decida.
 - Repetir la medida del perfil `basico` con el anticipo de B.
@@ -66,4 +66,11 @@ En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 
 ## Siguiente paso
 
-Leer `evaluacion/escuchas.jsonl` y ajustar según los errores que marcó el usuario.
+Con los votos de `evaluacion/escuchas.jsonl`, en este orden:
+
+1. **Momento hit:** es lo que más repitió el usuario. Encontrar la parte que la gente espera de cada canción, no cortarla en A y usarla al entrar B.
+2. **Voz sobre ritmo:** la técnica más floja. Buscar la causa.
+3. **Cortes secos** en salsa y merengue (La Bilirrubina → El Tiburón, cambio de bajo, segundo 8,4).
+4. **B entra sin cuerpo:** en cumbia pidió una base o más graves.
+
+Pendiente de que el usuario decida: medir la separación con golpes de batería, con el mismo límite de 20 ms.
