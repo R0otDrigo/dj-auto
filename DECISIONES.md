@@ -18,3 +18,7 @@
 | 2026-12-22 | Renderizar por turnos de técnica | Si no, los renders se gastan en variantes de lo mismo | Solo las de mayor puntaje |
 | 2026-12-22 | 15 renders en `potente` en vez de 10 | Con 5 técnicas da 3 intentos a cada una | 10, como sugería el plan |
 | 2026-12-22 | Frases cantadas con umbral de 18 dB y silencio de 0,2 s | Con 26 dB y 0,3 s salían frases de 30 s | Los valores anteriores |
+| 2026-12-22 | La voz de B releva a la de A antes del cambio, cuando A termina una frase | Lo pidió el usuario al escuchar la primera tanda | Solo asomar la melodía: medía unos 40 dB por debajo de A en varios casos y no se oía |
+| 2026-12-22 | Salir y entrar solo cada 4 compases de una sección | Dos de las tres mezclas votadas malas entraban a mitad de frase | Dejarlo como un puntaje |
+| 2026-12-22 | Correr la rejilla al golpe real de la batería | Una medida independiente bajó de 2-12 ms a 0-6 ms de desfase en 9 mezclas | Usar los beats del detector sin corregir |
+| 2026-12-22 | Una sesión con opiniones no se pisa, se crea `__v2` | Las mezclas nuevas heredaban los votos de las viejas | Sobrescribir |

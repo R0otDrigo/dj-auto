@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
+from dj_auto.huella import voz as v
 from dj_auto.huella.voz import en_frase
 from dj_auto.motor.estirar import FS, deformar
 
@@ -81,6 +82,29 @@ def compas_regular(h: dict, beats: int) -> np.ndarray:
     u, k = h["unos"], h["frag"][:, None] + np.arange(0, beats + 1, 4)
     k = np.minimum(k, len(u) - 1)
     return u[k].all(1)
+
+
+def valor_relevo(a: dict, b: dict, entra_a: int, entra_b: int, beats: int = 16) -> np.ndarray:
+    """De 0 a 1: cuánto puede cantar B antes de `entra` si A calla al terminar una frase."""
+    def filas(h, mas):
+        return h["frag"][:, None] + mas - beats + np.arange(beats)
+
+    ka, kb = filas(a, entra_a), filas(b, entra_b)
+    ta, tb = a["tiempos"], b["tiempos"]
+    libre = ~en_frase(a["frases"], ta[np.clip(ka, 0, len(ta) - 1)].ravel()).reshape(ka.shape) & (ka >= 0)
+    # Voz de B en frases que empiezan desde cada beat en adelante
+    canta = np.where(kb >= 0, b["voz_beat"][np.clip(kb, 0, len(tb) - 1)], 0)
+    if len(b["frases"]) == 0:
+        return np.zeros((len(ka), len(kb)))
+    n = np.searchsorted(b["frases"][:, 0], tb[np.clip(kb, 0, len(tb) - 1)] - 0.1)
+    empieza = np.where(n < len(b["frases"]), b["frases"][np.minimum(n, len(b["frases"]) - 1), 0], np.inf)
+    inicio = np.searchsorted(tb, empieza.ravel(), side="right").reshape(kb.shape) - 1 - kb[:, :1]
+    resto = np.concatenate([np.cumsum(canta[:, ::-1], 1)[:, ::-1], np.zeros((len(kb), 1))], 1)
+    canta_desde = np.take_along_axis(resto, np.clip(inicio, 0, beats), 1)
+    mejor = np.zeros((len(ka), len(kb)))
+    for s in range(beats):
+        mejor = np.maximum(mejor, libre[:, s, None] * canta_desde[None, :, s])
+    return np.minimum(1, mejor / (beats / 2))  # medio pasaje cantado ya basta para reconocerla
 
 
 # --- Render ---
@@ -157,3 +181,116 @@ def preparar_salida(a, i: int, largo: int, cfg: dict) -> tuple[int, int, int, fl
     inicio, entrada = int(round(beats[k] - origen)), int(round(beats[k + largo] - origen))
     total = entrada + int((m["despues_beats"]) * paso)
     return total, inicio, entrada, origen, paso
+
+
+@dataclass
+class Entrada:
+    """B colocada sobre la rejilla de A, con su anticipo."""
+
+    cruda: np.ndarray      # capas de B igualadas de volumen, sin automatizar
+    desde: int             # muestra donde empieza a oírse
+    beats: int             # beats de anticipo; 0 si no se puede hacer
+    canta: float = 0.0     # beats que la voz de B suena antes de entrar
+
+
+def beats_anticipo(a, b, i: int, j: int, k: int, m, cfg: dict) -> int:
+    """Beats de anticipo posibles antes del beat `k` de A, o 0 si no conviene."""
+    kb = int(b.huella["frag"][j])
+    if not (a.confiable and b.confiable) or abs(m.tempo[i, j]) > cfg["reglas"]["tempo_max"]:
+        return 0
+    n = min(cfg["motor"]["anticipo_beats"], kb, k) // 4 * 4
+    while n and not (a.huella["unos"][k - n: k + 1: 4].all() and b.huella["unos"][kb - n: kb + 1: 4].all()):
+        n -= 4
+    return n
+
+
+def colocar_b(a, b, i: int, j: int, k: int, juntas: int, origen: float, total: int, m, cfg: dict) -> Entrada:
+    """Pone el fragmento j de B en el beat `k` de A. Siguen el mismo tempo durante `juntas` beats más."""
+    n, kb = beats_anticipo(a, b, i, j, k, m, cfg), int(b.huella["frag"][j])
+    rejilla = muestras_beats(a.huella)[k - n: k + juntas + 1] - origen
+    x = tramo_b(b, kb - n, rejilla, total, cfg) * igualar(a, b)
+    return Entrada(x, int(round(rejilla[0])), n)
+
+
+def voz_en_huecos(a, b, voz_a: np.ndarray, voz_b: np.ndarray, desde: int, hasta: int, beat: float, cfg: dict) -> np.ndarray:
+    """Volumen para la voz de B: entre `desde` y `hasta` solo pasan frases enteras que no pisan a A."""
+    total, h, paso = len(voz_b), cfg["huella"], int(v.CUADRO_S * FS)
+    g = curva(total, [(hasta - int(0.008 * FS), 0.0), (hasta, 1.0)])
+    if b.huella["voz_umbral"] >= 0 or hasta <= desde:
+        return g
+    canta_a = v.limpiar(v.nivel_db(voz_a, FS) > a.huella["voz_umbral"], h) if a.huella["voz_umbral"] < 0 else np.zeros(total // paso + 1, bool)
+    canta_b = v.limpiar(v.nivel_db(voz_b, FS) > b.huella["voz_umbral"] + 20 * np.log10(igualar(a, b)), h)
+    borde = int(0.03 * FS)
+    for x, y in v.frases(canta_b, h):
+        p, q = int(x * FS), int(y * FS)
+        if q <= desde or p >= hasta:
+            continue
+        choque = canta_a[p // paso: q // paso + 1].sum() * paso
+        if p >= desde - borde and choque <= 0.25 * beat:
+            g = np.maximum(g, curva(total, [(p - 2 * borde, 0), (p - borde, 1), (q + borde, 1), (q + 3 * borde, 0)]))
+        elif hasta < q <= hasta + 2 * beat:
+            g *= cambio(total, q + borde, True)  # solo quedaría la cola de una frase: se calla entera
+    return g
+
+
+def relevo(a, b, voz_a: np.ndarray, voz_b: np.ndarray, desde: int, hasta: int, beat: float, cfg: dict):
+    """Cambio de cantante antes de `hasta`: A calla al terminar una frase y B empieza una suya.
+
+    Devuelve los volúmenes de las dos voces y los beats que canta B. Si no hay buen lugar, A sigue hasta el final.
+    """
+    total, h, mc = len(voz_b), cfg["huella"], cfg["motor"]
+    corto = int(0.03 * FS)
+    nada = cambio(total, hasta, False), voz_en_huecos(a, b, voz_a, voz_b, desde, hasta, beat, cfg), 0.0
+    if hasta - desde < 4 * beat or b.huella["voz_umbral"] >= 0:
+        return nada
+
+    def frases(voz, umbral):
+        if umbral >= 0:
+            return np.zeros((0, 2))
+        return v.frases(v.limpiar(v.nivel_db(voz, FS) > umbral, h), h) * FS
+
+    fa = frases(voz_a, a.huella["voz_umbral"])
+    fb = frases(voz_b, b.huella["voz_umbral"] + 20 * np.log10(igualar(a, b)))
+    fb = fb[(fb[:, 0] >= desde - corto) & (fb[:, 0] < hasta)]
+    lugares = [float(q) for _, q in fa if desde <= q < hasta]
+    if not any(p < desde < q for p, q in fa):
+        lugares.append(float(desde))
+    mejor = (0.0, 0.0, 0.0)
+    for t in lugares:
+        siguen = fb[fb[:, 0] >= t - mc["relevo_solape_beats"] * beat]
+        if len(siguen):
+            canta = float((np.minimum(siguen[:, 1], hasta) - siguen[:, 0]).sum()) / beat
+            mejor = max(mejor, (canta, t, float(siguen[0, 0])))
+    canta, t, p = mejor
+    if canta < mc["relevo_minimo_beats"]:
+        return nada
+    return (curva(total, [(t + corto, 1), (t + 3 * corto, 0)]), curva(total, [(p - 2 * corto, 0), (p - corto, 1)]), canta)
+
+
+def anticipar(a, b, ya: np.ndarray, e: Entrada, hasta: int, armonia: float, beat: float, cfg: dict, voz: str = "relevo") -> np.ndarray:
+    """B antes de entrar, sin batería ni bajo: su melodía crece y su voz toma el lugar de la de A.
+
+    `voz`: "relevo" calla a A en `ya`, "huecos" respeta a A y "nada" deja muda a B hasta la entrada.
+    """
+    total, yb = e.cruda.shape[1], e.cruda.copy()
+    entra = cambio(total, hasta, True)
+    for capa in (BATERIA, BAJO):
+        yb[capa] *= entra
+    tope = cfg["motor"]["anticipo_melodia"] * float(np.clip((armonia - 0.3) / 0.4, 0, 1)) if e.beats else 0.0
+    sube = curva(total, [(e.desde, 0.0), ((e.desde + hasta) / 2, tope), (hasta, tope)]) if e.beats else np.zeros((total, 1), np.float32)
+    yb[MELODIA] = sin_graves(yb[MELODIA], 200) * sube * (1 - entra) + yb[MELODIA] * entra
+    if voz == "relevo":
+        va, vb, e.canta = relevo(a, b, ya[VOZ], e.cruda[VOZ], e.desde, hasta, beat, cfg)
+        ya[VOZ] *= va
+        yb[VOZ] *= vb
+    else:
+        yb[VOZ] *= voz_en_huecos(a, b, ya[VOZ], e.cruda[VOZ], e.desde if voz == "huecos" else hasta, hasta, beat, cfg)
+    return yb
+
+
+def nota_anticipo(e: Entrada) -> list[str]:
+    if e.canta:
+        return [f"La voz de B canta {e.canta:.0f} beats sobre A antes del cambio"]
+    if e.beats:
+        return [f"La melodía de B se asoma {e.beats} beats antes; su voz espera porque A no deja un buen lugar"]
+    return ["Sin anticipo de B: no había espacio o el tempo es muy distinto"]

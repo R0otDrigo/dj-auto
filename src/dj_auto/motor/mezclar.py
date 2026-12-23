@@ -36,6 +36,10 @@ def generar(a, b, cfg: dict) -> tuple[list[Candidata], dict, object]:
     """Uniones de la matriz cruzadas con las técnicas. Descarta sin renderizar lo que rompe una regla."""
     ha, hb, m, mc, reglas = a.huella, b.huella, comparar(a.huella, b.huella, cfg), cfg["motor"], cfg["reglas"]
     descartes: dict[str, int] = {}
+    comunes_reglas = {
+        "A sale a mitad de una frase musical": (m.extra["frase_a"] >= mc["frase_minima"])[:, None],
+        "B entra a mitad de una frase musical": (m.extra["frase_b"] >= mc["frase_minima"])[None],
+    }
     mapas = []
     for t in tecnicas.todas():
         for largo in t.largos:
@@ -43,7 +47,7 @@ def generar(a, b, cfg: dict) -> tuple[list[Candidata], dict, object]:
                 descartes[f"{t.nombre}: beat o compás poco seguro"] = 1
                 continue
             vale = m.permitido.copy()
-            for regla, mascara in t.requisitos(ha, hb, m, largo, reglas).items():
+            for regla, mascara in (comunes_reglas | t.requisitos(ha, hb, m, largo, reglas)).items():
                 falla = vale & ~mascara
                 descartes[f"{t.nombre}: {regla}"] = descartes.get(f"{t.nombre}: {regla}", 0) + int(falla.sum())
                 vale &= mascara

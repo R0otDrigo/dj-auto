@@ -9,7 +9,7 @@ from dj_auto.analisis.volumen import lufs, ponderar
 from dj_auto.huella import secciones, voz
 
 PASOS = 4  # divisiones por beat (semicorcheas)
-VERSION = 2
+VERSION = 4
 
 # Patrones de un compás en semicorcheas: golpe grave, golpe medio y agudos
 PLANTILLAS = {
@@ -35,6 +35,30 @@ def suavizar(t: np.ndarray, ventana: int = 8) -> np.ndarray:
         if abs(p[1] - t[i]) < 0.03:
             salida[i] = p[1]
     return salida
+
+
+def desfase_golpes(bateria: np.ndarray, t: np.ndarray) -> float:
+    """Segundos entre la rejilla y el ataque real de la batería, mediana de los beats con golpe claro."""
+    ms = FS // 1000
+    x = bateria.mean(1)
+    x = (x[: len(x) // ms * ms].reshape(-1, ms) ** 2).mean(1)      # energía cada 1 ms
+    suma = np.concatenate([[0.0], np.cumsum(x, dtype=np.float64)])
+    i = np.arange(12, len(x) - 12)
+    piso = 0.02 * x.mean() + 1e-12
+    ataque = np.zeros(len(x))
+    # El ataque es donde la energía de los 12 ms siguientes más supera a la de los 12 anteriores
+    ataque[i] = np.log((suma[i + 12] - suma[i]) / 12 + piso) - np.log((suma[i] - suma[i - 12]) / 12 + piso)
+    centros = np.round(t * FS / ms).astype(int)  # cada paso son 44 muestras, no 1 ms exacto
+    centros = centros[(centros > 50) & (centros < len(ataque) - 50)]
+    if len(centros) < 16:
+        return 0.0
+    v = ataque[centros[:, None] + np.arange(-45, 46)]
+    fuerza = v.max(1)
+    d = v.argmax(1)[fuerza > np.percentile(fuerza, 40)] - 45
+    medio = np.median(d)
+    cerca = d[np.abs(d - medio) <= 12]
+    # Si los golpes no coinciden entre sí, no hay un desfase que corregir
+    return float(cerca.mean() / 1000) if len(cerca) >= 0.6 * len(d) and abs(medio) <= 30 else 0.0
 
 
 def tono(croma: np.ndarray) -> tuple[int, bool, float]:
@@ -66,6 +90,8 @@ def calcular(capas: np.ndarray, tiempos: np.ndarray, unos: np.ndarray, cfg: dict
     h = cfg["huella"]
     fs, salto, cuadros_s = h["frecuencia"], h["salto"], h["frecuencia"] / h["salto"]
     t, u = suavizar(tiempos), np.asarray(unos, bool)
+    desfase = desfase_golpes(capas[CAPAS.index("bateria")], t)
+    t = np.maximum(0, t + desfase)
     duracion = capas.shape[1] / FS
     paso_final = t[-1] + np.median(np.diff(t[-9:]))
     bordes_beat = np.append(t, paso_final)
@@ -184,7 +210,7 @@ def calcular(capas: np.ndarray, tiempos: np.ndarray, unos: np.ndarray, cfg: dict
             rango = np.nan_to_num(np.stack([np.nanmin(alt, 1), np.nanmax(alt, 1)], 1))
     coros = [compases[s["desde"]] for s in lista if s["nombre"] == "coro"]
     return {
-        "version": VERSION, "duracion": duracion, "lufs": lufs(mezcla, FS),
+        "version": VERSION, "desfase": desfase, "duracion": duracion, "lufs": lufs(mezcla, FS),
         "tiempos": t, "unos": u, "bpm": 60 / np.median(np.diff(t)),
         "tono": np.array([k_tono, int(mayor)]), "confianza_tono": c_tono,
         "acorde": acorde, "confianza_acorde": c_acorde,

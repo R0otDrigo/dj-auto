@@ -45,6 +45,17 @@ def cargar_pareja(cfg: dict, texto_a: str, texto_b: str, perfil):
     return a, b
 
 
+def carpeta_libre(destino: Path, escuchas: Path) -> Path:
+    """Una sesión con opiniones no se pisa: la siguiente se guarda como __v2, __v3..."""
+    lineas = escuchas.read_text("utf-8").splitlines() if escuchas.exists() else []
+    opinadas = {json.loads(x)["sesion"] for x in lineas if x.strip()}
+    base, n = destino, 1
+    while destino.name in opinadas:
+        n += 1
+        destino = base.with_name(f"{base.name}__v{n}")
+    return destino
+
+
 def probar(cfg: dict, texto_a: str, texto_b: str, perfil_pedido=None, semilla: int = 1, avisar=print) -> Path:
     from dj_auto.analisis.beats import DetectorBeats
 
@@ -62,6 +73,7 @@ def probar(cfg: dict, texto_a: str, texto_b: str, perfil_pedido=None, semilla: i
     destino = carpeta(cfg, "salidas") / "mezclas" / f"{limpio(a.nombre)}__{limpio(b.nombre)}__s{semilla}"
     if perfil_pedido:
         destino = destino.with_name(destino.name + f"__{perfil.nombre}")
+    destino = carpeta_libre(destino, carpeta(cfg, "evaluacion") / "escuchas.jsonl")
     destino.mkdir(parents=True, exist_ok=True)
     for viejo in destino.glob("*.wav"):
         viejo.unlink()

@@ -59,6 +59,13 @@ def test_segmentar_respeta_el_error():
         assert np.abs(np.interp(origen[i:j + 1], [origen[i], origen[j]], [vivo[i], vivo[j]]) - vivo[i:j + 1]).max() <= 200
 
 
+def test_desfase_de_golpes():
+    from dj_auto.huella.calcular import desfase_golpes
+
+    x, t = cancion_sintetica([0.6] * 60)
+    assert desfase_golpes(x, t - 0.012) - desfase_golpes(x, t) == pytest.approx(0.012, abs=0.002)
+
+
 def falsa(nombre, bpm, silencios, semilla):
     """Canción de 4 capas con frases cantadas de 6 beats y 2 de silencio."""
     beat = 60 / bpm
@@ -116,10 +123,32 @@ def test_las_cinco_tecnicas_cumplen_las_reglas(pareja, detector):
         # Unión exacta: antes de la transición la salida es A, muestra por muestra
         inicio = int(round(a.huella["tiempos"][max(0, a.huella["frag"][c.i] - 32)] * FS))
         limite = r.inicio - 500
+        assert limite > 0
         original = a.capas[:, inicio: inicio + limite].sum(0)
         assert np.abs(med["audio"][:limite] / med["ganancia"] - original).max() < 1e-4, nombre
         # Después de la rampa solo queda B
         assert np.abs(r.a[:, r.fin + 5 * int(r.beat):]).max() == 0
+
+
+def test_b_se_oye_antes_de_entrar_y_en_su_frase(pareja):
+    """Lo que pidió el usuario: B suena antes del cambio, sin batería ni bajo y sin pisar la voz de A."""
+    a, b = pareja
+    candidatas, _, m = mezclar.generar(a, b, CFG)
+    assert all(m.extra["frase_a"][c.i] >= 0.75 and m.extra["frase_b"][c.j] >= 0.75 for c in candidatas)
+    hechas = relevos = 0
+    for c in {x.tecnica.nombre: x for x in candidatas if b.huella["frag"][x.j] >= 16}.values():
+        r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
+        # No basta con que exista: debe oírse. La voz de B suena al menos 3 beats antes de entrar
+        antes = slice(r.inicio, r.entrada)
+        nivel = medir._db(r.b[3, antes]) > b.huella["voz_umbral"]
+        if c.tecnica.nombre != "eco y salida" and any("canta" in x for x in r.notas):
+            assert nivel.sum() * 0.01 * FS / r.beat >= 3, c.tecnica.nombre
+            relevos += 1
+        if c.tecnica.nombre not in ("cambio de bajo", "voz sobre ritmo"):
+            assert np.abs(r.b[:2, r.inicio: r.entrada - 500]).max() == 0
+            assert r.entrada - r.inicio >= 15 * r.beat
+        hechas += 1
+    assert hechas >= 4 and relevos >= 3
 
 
 def _corte(pareja):
@@ -217,3 +246,13 @@ def test_prueba_a_ciegas(cfg, tmp_path):
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_no_pisa_una_sesion_con_opiniones(tmp_path):
+    from dj_auto.motor.sesion import carpeta_libre
+
+    votos = tmp_path / "escuchas.jsonl"
+    assert carpeta_libre(tmp_path / "x", votos).name == "x"
+    votos.write_text('{"sesion": "x"}\n{"sesion": "x__v2"}\n', "utf-8")
+    assert carpeta_libre(tmp_path / "x", votos).name == "x__v3"
+    assert carpeta_libre(tmp_path / "y", votos).name == "y"

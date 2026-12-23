@@ -26,7 +26,7 @@ class Loop(t.Tecnica):
         fuerte = np.clip((b["f_energia"] - np.median(b["f_energia"])) / 6 + 0.6, 0, 1)[None]
         entrada = np.where(t.salida_limpia(b), 1.0, 0.3)[None]
         return {"ritmo": m.ritmo, "armonia": 0.5 + 0.5 * m.armonia, "frase": m.frase,
-                "energia": np.broadcast_to(fuerte, m.ritmo.shape), "voz": np.broadcast_to(entrada, m.ritmo.shape)}
+                "energia": np.broadcast_to(fuerte, m.ritmo.shape), "voz": 0.3 * entrada + 0.7 * np.minimum(1, t.voz_media(b, -16, 0) * 2)[None]}
 
     def render(self, a, b, i, j, largo, m, cfg):
         total, ini, ent, origen, paso = t.preparar_salida(a, i, largo, cfg)
@@ -46,7 +46,9 @@ class Loop(t.Tecnica):
             ya[:3, posicion:fin] = trozo * rampa.astype(np.float32)
             posicion = fin
             uniones.append(fin)
-        xb = t.tramo_b(b, int(b.huella["frag"][j]), np.array([ent]), total, cfg) * t.igualar(a, b)
-        return t.Mezcla(a=ya, b=xb, a_cruda=cruda[:3].sum(0), b_cruda=xb[:3].sum(0), inicio=ini, entrada=ent, fin=ent,
-                        beat=paso, uniones=uniones, salto_intencional=True,
-                        notas=["El volumen baja en el loop y sube al caer B a propósito"])
+        # La voz de A ya salió: la de B puede oírse sobre el loop antes de caer
+        e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]) + largo, 0, origen, total, m, cfg)
+        yb = t.anticipar(a, b, ya, e, ent, m.armonia[i, j], paso, cfg)
+        return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=min(ini, e.desde), entrada=ent, fin=ent,
+                        beat=paso, juntas=(e.desde, ent) if e.beats else None, uniones=uniones, salto_intencional=True,
+                        notas=["El volumen baja en el loop y sube al caer B a propósito", *t.nota_anticipo(e)])

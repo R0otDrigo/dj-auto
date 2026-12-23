@@ -19,13 +19,15 @@ class Corte(t.Tecnica):
         # Si B ya venía cantando justo antes, el corte se come el inicio de su frase
         entrada = np.where(t.salida_limpia(b), 1.0, 0.3)[None]
         return {"ritmo": m.ritmo, "armonia": 0.4 + 0.6 * m.armonia, "frase": m.frase,
-                "energia": m.energia, "voz": np.broadcast_to(entrada, m.ritmo.shape)}
+                "energia": m.energia, "voz": 0.3 * entrada + 0.7 * t.valor_relevo(a, b, 0, 0)}
 
     def render(self, a, b, i, j, largo, m, cfg):
         total, ini, ent, origen, paso = t.preparar_salida(a, i, 0, cfg)
         cruda = t.tramo_a(a, origen, total)
-        xb = t.tramo_b(b, int(b.huella["frag"][j]), np.array([ent]), total, cfg) * t.igualar(a, b)
+        e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]), 0, origen, total, m, cfg)
+        ya = cruda * t.cambio(total, ent, False)
+        yb = t.anticipar(a, b, ya, e, ent, m.armonia[i, j], paso, cfg)
         return t.Mezcla(
-            a=cruda * t.cambio(total, ent, False), b=xb, a_cruda=cruda[:3].sum(0), b_cruda=xb[:3].sum(0),
-            inicio=ini, entrada=ent, fin=ent, beat=paso, uniones=[ent],
+            a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=ent, fin=ent,
+            beat=paso, juntas=(e.desde, ent) if e.beats else None, uniones=[ent], notas=t.nota_anticipo(e),
         )

@@ -26,10 +26,13 @@ class Eco(t.Tecnica):
 
         total, ini, ent, origen, paso = t.preparar_salida(a, i, 0, cfg)
         cruda = t.tramo_a(a, origen, total)
-        xb = t.tramo_b(b, int(b.huella["frag"][j]), np.array([ent]), total, cfg) * t.igualar(a, b)
+        e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]), 0, origen, total, m, cfg)
         ya = cruda * t.cambio(total, ent, False)
         # La palabra es el último beat cantado; cada repetición cae en un beat y pierde brillo
-        paso_b = float(np.mean(np.diff(t.muestras_beats(b.huella)[int(b.huella["frag"][j]):][:9])))
+        # A tiene que cantar la última palabra: B solo se asoma en sus silencios
+        yb = t.anticipar(a, b, ya, e, ent, m.armonia[i, j], paso, cfg, voz="huecos")
+        propio = float(np.mean(np.diff(t.muestras_beats(b.huella)[int(b.huella["frag"][j]):][:9])))
+        paso_b = paso if e.beats else propio  # con anticipo, B entra al tempo de A
         n = int(paso)
         palabra = cruda[t.VOZ, ent - n: ent].copy()
         borde = np.minimum(1, np.minimum(np.arange(n), np.arange(n)[::-1]) / (0.01 * t.FS))[:, None]
@@ -41,5 +44,5 @@ class Eco(t.Tecnica):
             p = ent + int(round((k - 1) * paso_b))
             q = min(total, p + n)
             ya[t.VOZ, p:q] += y[: q - p].astype(np.float32)
-        return t.Mezcla(a=ya, b=xb, a_cruda=cruda[:3].sum(0), b_cruda=xb[:3].sum(0), inicio=ini, entrada=ent,
-                        fin=ent + int(4 * paso_b), beat=paso, uniones=[ent])
+        return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=ent,
+                        fin=ent + int(4 * paso_b), beat=paso, juntas=(e.desde, ent) if e.beats else None, uniones=[ent], notas=t.nota_anticipo(e))

@@ -73,6 +73,11 @@ motor:
   entrada_b: [0.0, 0.5]
   resto_b_s: 60
   antes_beats: 32
+  anticipo_beats: 16          # B se oye sobre A desde aquí, antes de entrar
+  anticipo_melodia: 0.7       # volumen máximo de la melodía de B en el anticipo
+  relevo_solape_beats: 1.5    # la voz de B puede empezar esto antes de que A termine su frase
+  relevo_minimo_beats: 3      # con menos voz de B no vale la pena callar a A
+  frase_minima: 0.75          # 0.75 = solo se sale y se entra cada 4 compases de una sección
   despues_beats: 48
   rampa_beats: 32             # B vuelve a su tempo en este tiempo
   error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento

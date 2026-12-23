@@ -71,6 +71,7 @@ def comparar(a: dict, b: dict, cfg: dict) -> Matriz:
         ritmo=ritmo, tempo=tempo, armonia=armonia,
         armonia_voz=np.clip(np.take_along_axis(puntos, mejor[None], 0)[0], 0, 1), semitonos=giros[mejor],
         frase=0.5 * _posicion(a)[:, None] + 0.5 * _posicion(b)[None], energia=energia, voz=voz,
+        extra={"frase_a": _posicion(a), "frase_b": _posicion(b)},
         permitido=fa[:, None] & fb[None] & np.ones((nA, nB), bool),
     )
 

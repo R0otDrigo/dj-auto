@@ -22,17 +22,16 @@ class VozSobreRitmo(t.Tecnica):
         }
 
     def factores(self, a, b, m, largo):
-        entra = np.where(t.salida_limpia(b, largo), 1.0, 0.4)[None] * (1 - 0.4 * t.voz_media(b, 0, largo))[None]
+        entra = t.valor_relevo(a, b, largo, largo)
         return {"ritmo": m.ritmo, "armonia": m.armonia_voz, "frase": m.frase, "energia": m.energia,
                 "voz": 0.5 * np.minimum(1, t.voz_media(a, 0, largo) + 0.2)[:, None] + 0.5 * entra}
 
     def render(self, a, b, i, j, largo, m, cfg):
         total, ini, fin, origen, paso = t.preparar_salida(a, i, largo, cfg)
         k = int(a.huella["frag"][i])
-        rejilla = t.muestras_beats(a.huella)[k: k + largo + 1] - origen
         cruda = t.tramo_a(a, origen, total)
-        xb = t.tramo_b(b, int(b.huella["frag"][j]), rejilla, total, cfg) * t.igualar(a, b)
-        ya, yb = cruda.copy(), xb.copy()
+        e = t.colocar_b(a, b, i, j, k, largo, origen, total, m, cfg)
+        ya = cruda.copy()
         ya[:3] *= t.cambio(total, ini, False)
         semitonos = int(m.semitonos[i, j])
         if semitonos:
@@ -42,7 +41,12 @@ class VozSobreRitmo(t.Tecnica):
             ya[t.VOZ] *= 1 - cruce
             ya[t.VOZ, ini:fin] += nueva.T * cruce[ini:fin]
         ya[t.VOZ] *= t.cambio(total, fin, False)
-        yb[t.VOZ] *= t.cambio(total, fin, True)
-        return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=xb[:3].sum(0), inicio=ini, entrada=fin, fin=fin,
-                        beat=paso, juntas=(ini, fin), uniones=[ini, fin],
-                        notas=[f"Voz de A transpuesta {semitonos:+d} semitonos"] if semitonos else [])
+        # La voz de A manda en este pasaje: del anticipo solo se oye la melodía de B
+        yb = t.anticipar(a, b, ya, e, ini, m.armonia[i, j], paso, cfg, voz="nada")
+        # Al final, la voz de B releva a la de A en cuanto esta termina una frase
+        sale, entra, e.canta = t.relevo(a, b, ya[t.VOZ], e.cruda[t.VOZ], fin - int(16 * paso), fin, paso, cfg)
+        ya[t.VOZ] *= sale
+        yb[t.VOZ] = e.cruda[t.VOZ] * entra
+        return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=fin, fin=fin,
+                        beat=paso, juntas=(e.desde, fin), uniones=[ini, fin],
+                        notas=t.nota_anticipo(e) + ([f"Voz de A transpuesta {semitonos:+d} semitonos"] if semitonos else []))
