@@ -96,3 +96,4 @@ reglas:
   tempo_max: 0.08
   semitonos_max: 2
   salto_db: 3
+  salto_intencional_db: 8     # tope para el loop, que baja a propósito; más que esto es un hueco

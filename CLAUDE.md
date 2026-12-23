@@ -37,7 +37,7 @@ Python vive en `.python/` porque en AppData la app de Claude lo deja en una carp
 - `analisis/clics.py`: WAV de control. `ficha.py`: SQLite. `proceso.py`: une los pasos.
 - `revision.py` y `revision.html`: página local de revisión.
 - Las correcciones se guardan aparte del análisis automático y no se pierden al volver a analizar.
-- `analisis/capas.py`: Demucs. `huella/`: rasgos por fragmento, voz y secciones. `huella/cancion.py` guarda todo en caché.
+- `analisis/capas.py`: Demucs. `huella/`: rasgos por fragmento, voz y secciones. `huella/cancion.py` guarda todo en caché. `huella/ganchos.py`: momento hit.
 - `motor/`: `matriz.py` compara, `mezclar.py` elige, `estirar.py` ajusta tempo, `medir.py` aplica reglas duras, `sesion.py` escribe.
 - `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo.
 - `app/evaluar.py`: página de escucha. `servidor.py`: servidor local común.

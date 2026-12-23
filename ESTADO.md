@@ -1,6 +1,6 @@
 # Estado
 
-**Fase actual:** 1, motor básico. **El usuario ya votó una pareja de cada género. Falta aplicar lo que dijo.**
+**Fase actual:** 1, motor básico. **Ya se aplicó lo que dijo el usuario en su votación por género. Falta que escuche la tercera tanda.**
 La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revisor`.
 
 ## Funciona
@@ -8,7 +8,7 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revis
 - Capas con Demucs y huella por fragmento de 8 beats. Listas las 18 canciones de reggaetón y cumbia.
 - Matriz de compatibilidad, 5 técnicas, reglas duras medidas sobre el audio, puntaje y sorteo con semilla.
 - `dj-auto mezclar A B` entrega 5 WAV y `reporte.json`. `dj-auto escuchar` abre la página de opinión y de prueba a ciegas.
-- 41 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
+- 45 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
 
 ## Mezclas Rakata → Dile, semilla 1
 
@@ -33,6 +33,21 @@ La electrónica se rehízo: un tope interno de 30 ms dejaba sin alinear One More
 Los golpes pasaron de 22-38 ms a 2-12 ms de separación. 
 **Votos: 17 buenas y 11 malas de 28.** Por técnica (buenas de total): loop 5 de 6, cambio de bajo 4 de 5, eco 3 de 5, corte 2 de 3, voz sobre ritmo 3 de 9.
 Estas parejas y Rakata → Dile ya se usaron para diseñar: no pueden entrar en las 20 de prueba.
+
+## Tercera tanda: momento hit y cortes suaves
+
+- `huella/ganchos.py` estima el momento hit con repetición de la voz, fuerza, subida y canto. No está comprobado con tiempos marcados a mano.
+- Indicio con 38 votos: B entraba en su hit o hasta 8 compases antes en 12 mezclas, 10 buenas. En las otras 26, 13 buenas.
+- A ya no se corta en seco, los graves de B se igualan y se puede salir aunque la frase siguiente apenas haya arrancado.
+
+| Pareja | Rechazadas de 15 | Mezclas |
+| --- | --- | --- |
+| TQG → Hawái (nueva) | 10 | 5 |
+| 17 Años → Nunca Es Suficiente (nueva) | 12 | 3 |
+| Wake Me Up → Titanium (nueva) | 1 | 5 |
+| Vivir Mi Vida → La Vida Es Un Carnaval | 5 | 5 |
+| La Bilirrubina → El Tiburón | 2 | 5 |
+| Obsesión → Darte un Beso | 4 | 5 |
 
 ## Medido
 
@@ -66,11 +81,7 @@ En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 
 ## Siguiente paso
 
-Con los votos de `evaluacion/escuchas.jsonl`, en este orden:
-
-1. **Momento hit:** es lo que más repitió el usuario. Encontrar la parte que la gente espera de cada canción, no cortarla en A y usarla al entrar B.
-2. **Voz sobre ritmo:** la técnica más floja. Buscar la causa.
-3. **Cortes secos** en salsa y merengue (La Bilirrubina → El Tiburón, cambio de bajo, segundo 8,4).
-4. **B entra sin cuerpo:** en cumbia pidió una base o más graves.
-
-Pendiente de que el usuario decida: medir la separación con golpes de batería, con el mismo límite de 20 ms.
+1. Leer los votos de la tercera tanda y ver si las mezclas con más `hit` gustan más.
+2. Comprobar los momentos hit con los minutos que diga el usuario.
+3. Decidir con el usuario si la separación se mide con golpes de batería, con el mismo límite de 20 ms.
+4. Fijar las 20 parejas de prueba y pedir las mezclas de VirtualDJ.

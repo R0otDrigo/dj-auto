@@ -24,3 +24,7 @@
 | 2026-12-22 | Una sesión con opiniones no se pisa, se crea `__v2` | Las mezclas nuevas heredaban los votos de las viejas | Sobrescribir |
 | 2026-12-23 | Si el anticipo abre a mitad de una frase de B, ese resto se calla | El usuario marcó la voz cortada; pasaba en varios loops | Descartar la mezcla |
 | 2026-12-23 | Probar cada cambio en los 6 géneros | El usuario quiere que sirva para cualquier música; así salió el fallo de One More Time | Afinar solo con reggaetón |
+| 2026-12-23 | Momento hit propio, sin modelo descargado | Lo pidió el usuario en 5 comentarios; usa datos que ya estaban en la huella | Modelo de secciones externo |
+| 2026-12-23 | La percusión y la melodía de A se apagan bajo B en 8 beats | El usuario marcó cortes secos en salsa y merengue | Corte instantáneo |
+| 2026-12-23 | Con golpes poco claros, el desfase se acerca al valor típico (-7 ms) | Corregir una sola canción de la pareja las separaba | Aceptar o descartar la medida |
+| 2026-12-23 | Tope de 8 dB también para el loop | Salió un loop con un hueco de 22 dB; el loop de 8,5 dB fue votado malo | Dejarlo exento |

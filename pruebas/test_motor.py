@@ -343,3 +343,13 @@ def test_se_puede_salir_cuando_la_frase_siguiente_apenas_arranca():
     base.callar_arranque(SimpleNamespace(huella=h), ya, 8 * FS, 0.0, 0.5 * FS, CFG)
     assert ya[base.VOZ, : int(7.4 * FS)].min() == 1 and ya[base.VOZ, int(7.5 * FS):].max() == 0
     assert ya[:3].min() == 1
+
+
+def test_el_loop_tampoco_puede_dejar_un_hueco():
+    from types import SimpleNamespace
+
+    med = {"voces_juntas_beats": 0, "bajos_juntos_beats": 0, "separacion_ms": 5, "pico": 0.9, "clics_en": []}
+    loop, normal = SimpleNamespace(salto_intencional=True), SimpleNamespace(salto_intencional=False)
+    rotas = lambda db, m: medir.reglas_rotas(med | {"salto_db": db}, m, CFG["reglas"])
+    assert rotas(22.3, loop) and not rotas(5, loop)
+    assert rotas(5, normal) and not rotas(2, normal)

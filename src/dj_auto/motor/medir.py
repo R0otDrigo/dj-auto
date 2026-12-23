@@ -106,7 +106,7 @@ def reglas_rotas(med: dict, m: Mezcla, reglas: dict) -> list[str]:
         r.append(f"dos bajos juntos {med['bajos_juntos_beats']} beats")
     if not med["separacion_ms"] <= reglas["separacion_ms"]:  # también rechaza lo que no se pudo medir
         r.append(f"beats separados {med['separacion_ms']} ms")
-    if abs(med["salto_db"]) > reglas["salto_db"] and not m.salto_intencional:
+    if abs(med["salto_db"]) > reglas["salto_intencional_db" if m.salto_intencional else "salto_db"]:
         r.append(f"salto de volumen de {med['salto_db']} dB")
     if med["pico"] >= 1:
         r.append("saturación")
