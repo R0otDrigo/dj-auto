@@ -33,13 +33,13 @@ def main() -> None:
 
         servir(cfg, args.puerto, not args.sin_abrir)
     else:
-        from dj_auto.ficha import Biblioteca, genero
+        from dj_auto.ficha import Biblioteca
 
-        prueba = cfg["prueba_fase0"]
+        de_prueba, minimo = config.prueba_fase0(cfg)
         todas = Biblioteca(config.carpeta(cfg, "biblioteca")).todas()
-        fichas = [f for f in todas if genero(f) in prueba["carpetas"]]
+        fichas = [f for f in todas if f["id"] in de_prueba]
         cuenta = {v: sum(f["veredicto"] == v for f in fichas) for v in ("bien", "mal", None)}
-        print(f"{len(todas)} analizadas. Prueba de {len(fichas)} (mínimo {prueba['aciertos_minimos']} bien): {cuenta['bien']} bien, {cuenta['mal']} mal, {cuenta[None]} sin revisar")
+        print(f"{len(todas)} analizadas. Prueba de {len(fichas)} (mínimo {minimo} bien): {cuenta['bien']} bien, {cuenta['mal']} mal, {cuenta[None]} sin revisar")
 
 
 if __name__ == "__main__":

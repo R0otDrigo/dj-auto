@@ -1,6 +1,6 @@
 # Estado
 
-**Fase actual:** 0, preparación y análisis. **En PARA: el usuario debe escuchar los clics.**
+**Fase actual:** 1, motor básico. La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`).
 
 ## Funciona
 
@@ -23,10 +23,9 @@
 
 ## Falta
 
-- El veredicto del usuario: pasa con 27 de 30.
+- El 30 de 30 es sobre canciones con las que también se diseñó el decodificador: falta comprobarlo con canciones nuevas.
 - Frases, secciones, capas, voz, tono y energía: con la huella, en la fase 1.
 - Decidir qué hacer con la licencia de los pesos de Demucs antes de vender.
-- `revisor` debe revisar la fase 0 antes de cerrarla.
 
 ## Pedido del usuario para más adelante
 

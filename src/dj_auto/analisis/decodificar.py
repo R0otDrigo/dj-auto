@@ -107,5 +107,10 @@ def decodificar(logits_beat, logits_uno, picos_beat, picos_uno, fps: int, cfg: d
     unos = compases(vecinos.max(0), cfg["tiempos_por_compas"], cfg["prob_salto_compas"],
                     cfg["limite_evidencia"]) == 0
     c_beat = acuerdo(beats, picos_beat, 2)
-    c_uno = acuerdo(beats[unos], picos_uno, 2)
+    # Si otro beat del compás recibe tanta evidencia como el elegido, el "uno" es casi un sorteo
+    n = cfg["tiempos_por_compas"]
+    lugar = np.arange(len(beats)) - np.maximum.accumulate(np.where(unos, np.arange(len(beats)), -1))
+    medias = [vecinos.max(0)[lugar == k].mean() if (lugar == k).any() else 0.0 for k in range(n)]
+    claridad = 1 - 0.5 * min(1.0, max(medias[1:]) / max(medias[0], 1e-9))
+    c_uno = min(acuerdo(beats[unos], picos_uno, 2), claridad)
     return beats, unos, c_beat, min(c_uno, c_beat)

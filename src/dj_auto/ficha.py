@@ -48,7 +48,13 @@ class Biblioteca:
         return c
 
     def guardar(self, id: str, ruta: str, duracion: float, modelo: str, beats, segundos: float) -> None:
-        """Un análisis nuevo conserva las correcciones y borra el veredicto anterior."""
+        """Conserva las correcciones. El veredicto solo se conserva si los beats no cambiaron."""
+        previa = self.leer(id)
+        iguales = bool(
+            previa and len(previa["tiempos"]) == len(beats.tiempos)
+            and np.allclose(previa["tiempos"], beats.tiempos, atol=0.002)
+            and np.array_equal(np.array(previa["unos"], bool), beats.unos)
+        )
         with closing(self._abrir()) as c, c:
             c.execute(
                 """INSERT INTO canciones (id, ruta, duracion, modelo, bpm, confianza_beat, confianza_uno,
@@ -58,13 +64,13 @@ class Biblioteca:
                        modelo=excluded.modelo, bpm=excluded.bpm, confianza_beat=excluded.confianza_beat,
                        confianza_uno=excluded.confianza_uno, tiempos=excluded.tiempos, unos=excluded.unos,
                        mapa_tempo=excluded.mapa_tempo, segundos_analisis=excluded.segundos_analisis,
-                       veredicto=NULL""",
+                       veredicto=CASE WHEN ? THEN veredicto ELSE NULL END""",
                 (
                     id, ruta, duracion, modelo, beats.bpm, beats.confianza_beat, beats.confianza_uno,
                     json.dumps(np.round(beats.tiempos, 5).tolist()),
                     json.dumps(np.asarray(beats.unos, dtype=int).tolist()),
                     json.dumps(np.round(beats.mapa_tempo(), 2).tolist()),
-                    segundos,
+                    segundos, iguales,
                 ),
             )
 

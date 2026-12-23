@@ -1,0 +1,187 @@
+{
+ "fecha": "2026-12-22",
+ "minimo": 27,
+ "nota": "Lista fija. Votos del usuario sobre el análisis automático. El decodificador se diseñó mirando estas mismas canciones.",
+ "canciones": [
+  {
+   "id": "ff7f35b465218cd7",
+   "ruta": "Cumbia/01 - Grupo 5 - Motor y Motivo.mp3",
+   "veredicto": "bien",
+   "bpm": 98.0
+  },
+  {
+   "id": "df040167cb9bc99c",
+   "ruta": "Cumbia/02 - Corazón Serrano - Vete.mp3",
+   "veredicto": "bien",
+   "bpm": 129.0
+  },
+  {
+   "id": "b60d52bd6f7be313",
+   "ruta": "Cumbia/03 - Los Hijos del Sol - Cariñito.mp3",
+   "veredicto": "bien",
+   "bpm": 98.2
+  },
+  {
+   "id": "b413fae60c578ab1",
+   "ruta": "Cumbia/04 - Chacalón y La Nueva Crema - Muchacho Provinciano.mp3",
+   "veredicto": "bien",
+   "bpm": 111.1
+  },
+  {
+   "id": "30d44d40a1592c3a",
+   "ruta": "Cumbia/05 - Juaneco y Su Combo - Ya Se Ha Muerto Mi Abuelo.mp3",
+   "veredicto": "bien",
+   "bpm": 113.7
+  },
+  {
+   "id": "3d6c3d047ef04f10",
+   "ruta": "Cumbia/06 - Los Destellos - Elsa.mp3",
+   "veredicto": "bien",
+   "bpm": 101.9
+  },
+  {
+   "id": "29985b0422513e3b",
+   "ruta": "Cumbia/07 - Los Ángeles Azules - 17 Años.mp3",
+   "veredicto": "bien",
+   "bpm": 90.3
+  },
+  {
+   "id": "9df7ab5ef5136a62",
+   "ruta": "Cumbia/08 - Los Ángeles Azules ft. Natalia Lafourcade - Nunca Es Suficiente.mp3",
+   "veredicto": "bien",
+   "bpm": 94.0
+  },
+  {
+   "id": "5e17713397c71244",
+   "ruta": "Merengue/01 - Elvis Crespo - Suavemente.mp3",
+   "veredicto": "bien",
+   "bpm": 123.9
+  },
+  {
+   "id": "e599460f8706f5fa",
+   "ruta": "Merengue/02 - Juan Luis Guerra - La Bilirrubina.mp3",
+   "veredicto": "bien",
+   "bpm": 130.0
+  },
+  {
+   "id": "e37153a29003201a",
+   "ruta": "Merengue/03 - Proyecto Uno - El Tiburón.mp3",
+   "veredicto": "bien",
+   "bpm": 130.2
+  },
+  {
+   "id": "2631defb37bbb555",
+   "ruta": "Merengue/04 - Wilfrido Vargas - Abusadora.mp3",
+   "veredicto": "bien",
+   "bpm": 155.2
+  },
+  {
+   "id": "2b62783bd27b5fd0",
+   "ruta": "Reggaetón/01 - Daddy Yankee - Gasolina.mp3",
+   "veredicto": "bien",
+   "bpm": 96.0
+  },
+  {
+   "id": "512e1846a4ba124a",
+   "ruta": "Reggaetón/02 - Wisin & Yandel - Rakata.mp3",
+   "veredicto": "bien",
+   "bpm": 96.0
+  },
+  {
+   "id": "b1717a39ebf86618",
+   "ruta": "Reggaetón/03 - Wisin & Yandel ft. Aventura - Noche de Sexo.mp3",
+   "veredicto": "bien",
+   "bpm": 94.0
+  },
+  {
+   "id": "64e201775a108686",
+   "ruta": "Reggaetón/04 - Don Omar - Dile.mp3",
+   "veredicto": "bien",
+   "bpm": 94.0
+  },
+  {
+   "id": "0a1a8013fe2b9ce4",
+   "ruta": "Reggaetón/05 - Don Omar ft. Lucenzo - Danza Kuduro.mp3",
+   "veredicto": "bien",
+   "bpm": 130.0
+  },
+  {
+   "id": "4c1e6dacf8dfe1fb",
+   "ruta": "Reggaetón/06 - J Balvin - Ginza.mp3",
+   "veredicto": "bien",
+   "bpm": 102.0
+  },
+  {
+   "id": "289edeec3973282c",
+   "ruta": "Reggaetón/07 - Maluma - Hawái.mp3",
+   "veredicto": "bien",
+   "bpm": 90.0
+  },
+  {
+   "id": "03dcf812062657b3",
+   "ruta": "Reggaetón/08 - Bad Bunny - Tití Me Preguntó.mp3",
+   "veredicto": "bien",
+   "bpm": 106.6
+  },
+  {
+   "id": "de4e805590ea509a",
+   "ruta": "Reggaetón/09 - Karol G ft. Shakira - TQG.mp3",
+   "veredicto": "bien",
+   "bpm": 90.0
+  },
+  {
+   "id": "69b81df728f666c5",
+   "ruta": "Reggaetón/10 - Farruko - Pepas.mp3",
+   "veredicto": "bien",
+   "bpm": 130.1
+  },
+  {
+   "id": "c0620c0ea78b3207",
+   "ruta": "Salsa/01 - Marc Anthony - Vivir Mi Vida.mp3",
+   "veredicto": "bien",
+   "bpm": 105.0
+  },
+  {
+   "id": "7e2bdbecc348c589",
+   "ruta": "Salsa/02 - Héctor Lavoe - El Cantante.mp3",
+   "veredicto": "bien",
+   "bpm": 97.4
+  },
+  {
+   "id": "cc24aa1fb7a5162a",
+   "ruta": "Salsa/03 - Rubén Blades y Willie Colón - Pedro Navaja.mp3",
+   "veredicto": "bien",
+   "bpm": 95.1
+  },
+  {
+   "id": "4094eaa1393f5214",
+   "ruta": "Salsa/04 - Willie Colón - Idilio.mp3",
+   "veredicto": "bien",
+   "bpm": 188.2
+  },
+  {
+   "id": "bd181b3958666779",
+   "ruta": "Salsa/05 - Celia Cruz - La Vida Es Un Carnaval.mp3",
+   "veredicto": "bien",
+   "bpm": 104.0
+  },
+  {
+   "id": "9e5385092a575673",
+   "ruta": "Salsa/06 - Joe Arroyo - La Rebelión.mp3",
+   "veredicto": "bien",
+   "bpm": 106.8
+  },
+  {
+   "id": "be55702a39b1fa73",
+   "ruta": "Salsa/07 - Grupo Niche - Cali Pachanguero.mp3",
+   "veredicto": "bien",
+   "bpm": 99.8
+  },
+  {
+   "id": "a632616a2e4f71ff",
+   "ruta": "Salsa/08 - Oscar D_León - Llorarás.mp3",
+   "veredicto": "bien",
+   "bpm": 102.0
+  }
+ ]
+}

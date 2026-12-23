@@ -48,6 +48,7 @@ def test_beats_y_unos(detector, caso):
     assert np.mean(error < LIMITE_S) >= 0.95
     assert len(b.tiempos) == pytest.approx(len(reales), abs=4)
     assert np.mean(error_uno < LIMITE_S) >= 0.9
+    assert b.unos.sum() == pytest.approx(len(reales) / 4, abs=2)  # tampoco deben sobrar
 
 
 def test_proceso_completo_sin_tocar_musica(cfg, tmp_path):

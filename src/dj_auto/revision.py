@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from dj_auto.analisis import correccion
-from dj_auto.config import carpeta
+from dj_auto.config import carpeta, prueba_fase0
 from dj_auto.ficha import Biblioteca, genero
 from dj_auto.proceso import generar_clics, ruta_clics
 
@@ -20,12 +20,13 @@ PAGINA = Path(__file__).with_name("revision.html")
 def crear_servidor(cfg: dict, puerto: int) -> ThreadingHTTPServer:
     biblioteca = Biblioteca(carpeta(cfg, "biblioteca"))
     candado = threading.Lock()
+    de_prueba, _ = prueba_fase0(cfg)
 
     def resumen(f: dict) -> dict:
         t, u = correccion.aplicar(f["tiempos"], f["unos"], f["correcciones"],
                                   cfg["beats"]["tiempos_por_compas"], f["duracion"])
         return {
-            "id": f["id"], "genero": genero(f), "prueba": genero(f) in cfg["prueba_fase0"]["carpetas"],
+            "id": f["id"], "genero": genero(f), "prueba": f["id"] in de_prueba,
             "nombre": Path(f["ruta"]).stem, "bpm": round(f["bpm"], 1),
             "confianza": round(min(f["confianza_beat"], f["confianza_uno"]), 2),
             "dudosa": min(f["confianza_beat"], f["confianza_uno"]) < cfg["beats"]["confianza_minima"],

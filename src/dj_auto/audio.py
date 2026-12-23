@@ -6,6 +6,7 @@ import hashlib
 import os
 import shutil
 import subprocess
+import warnings
 from functools import lru_cache
 from pathlib import Path
 
@@ -38,6 +39,8 @@ def leer(ruta: Path, frecuencia: int = 44100, duracion_minima_s: float = 0) -> n
     if r.returncode != 0 or not r.stdout:
         detalle = r.stderr.decode("utf-8", "replace").strip().splitlines()
         raise ErrorAudio(f"no se puede leer ({detalle[-1] if detalle else 'sin audio'})")
+    if r.stderr.strip():
+        warnings.warn(f"{ruta.name}: FFmpeg avisó de posibles daños; revisa que esté completa", stacklevel=2)
     audio = np.frombuffer(r.stdout, dtype=np.float32).reshape(-1, 2)
     duracion = len(audio) / frecuencia
     if duracion < duracion_minima_s:

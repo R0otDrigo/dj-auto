@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import time
 from pathlib import Path
@@ -15,6 +17,13 @@ from dj_auto.ficha import Biblioteca
 def ruta_clics(cfg: dict, ficha: dict) -> Path:
     nombre = re.sub(r'[<>:"/\\|?*]', "_", Path(ficha["ruta"]).stem)[:100]
     return carpeta(cfg, "salidas") / "clics" / f"{nombre} [{ficha['id'][:6]}].wav"
+
+
+def version_analisis(cfg: dict, modelo: str) -> str:
+    """Cambia si cambia el modelo, la configuración de beats o el código que los calcula."""
+    codigo = b"".join((Path(__file__).parent / "analisis" / n).read_bytes() for n in ("beats.py", "decodificar.py"))
+    marca = hashlib.sha256(codigo + json.dumps(cfg["beats"], sort_keys=True).encode()).hexdigest()[:8]
+    return f"{modelo}-{marca}"
 
 
 def generar_clics(cfg: dict, ficha: dict, sonido=None) -> Path:
@@ -44,6 +53,7 @@ def analizar(cfg: dict, maximo: int | None = None, perfil_pedido: str | None = N
     perfil = elegir_perfil(cfg, perfil_pedido)
     limitar_equipo(perfil)
     avisar(f"Perfil {perfil.nombre}: modelo {perfil.modelo_beats} en {perfil.dispositivo}")
+    version = version_analisis(cfg, perfil.modelo_beats)
     biblioteca, detector = Biblioteca(carpeta(cfg, "biblioteca")), None
     fs, resumen = cfg["audio"]["frecuencia"], {"analizadas": 0, "listas": 0, "errores": []}
 
@@ -52,7 +62,7 @@ def analizar(cfg: dict, maximo: int | None = None, perfil_pedido: str | None = N
         try:
             id = au.huella_archivo(archivo)
             previa = biblioteca.leer(id)
-            if previa and previa["modelo"] == perfil.modelo_beats and not repetir:
+            if previa and previa["modelo"] == version and not repetir:
                 biblioteca.actualizar_ruta(id, relativa)
                 resumen["listas"] += 1
                 continue
@@ -61,13 +71,17 @@ def analizar(cfg: dict, maximo: int | None = None, perfil_pedido: str | None = N
             sonido = au.leer(archivo, fs, cfg["audio"]["duracion_minima_s"])
             beats = detector.analizar(sonido, fs)
             segundos = time.perf_counter() - inicio
-            biblioteca.guardar(id, relativa, len(sonido) / fs, perfil.modelo_beats, beats, segundos)
-            generar_clics(cfg, biblioteca.leer(id), sonido)
+            # El WAV va primero: si falla, la canción no queda como lista con clics viejos
+            generar_clics(cfg, {
+                "id": id, "ruta": relativa, "duracion": len(sonido) / fs, "tiempos": beats.tiempos,
+                "unos": beats.unos, "correcciones": previa["correcciones"] if previa else [],
+            }, sonido)
+            biblioteca.guardar(id, relativa, len(sonido) / fs, version, beats, segundos)
             resumen["analizadas"] += 1
             dudosa = min(beats.confianza_beat, beats.confianza_uno) < cfg["beats"]["confianza_minima"]
             avisar(f"{'DUDOSA' if dudosa else 'ok    '} {relativa}: {beats.bpm:.1f} BPM, confianza beat "
                    f"{beats.confianza_beat:.2f}, uno {beats.confianza_uno:.2f}, {segundos:.1f} s")
-        except (au.ErrorAudio, OSError) as e:
+        except (au.ErrorAudio, OSError, RuntimeError, ValueError) as e:
             resumen["errores"].append((relativa, str(e)))
             avisar(f"ERROR  {relativa}: {e}")
     avisar(f"{resumen['analizadas']} analizadas, {resumen['listas']} ya listas, {len(resumen['errores'])} con error")

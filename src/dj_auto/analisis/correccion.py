@@ -46,7 +46,12 @@ def aplicar(tiempos, unos, operaciones: list[dict], compas: int = 4, duracion: f
             nuevo = _contar(len(t), k, compas)
             u = np.where(np.arange(len(t)) >= k, nuevo, u) if op.get("solo_desde") else nuevo
         elif tipo == "mover_uno":
-            u = _contar(len(t), _primer_uno(u) + int(op["beats"]), compas)
+            # Se desplaza la cuenta completa para respetar los compases irregulares
+            paso, lugares = int(op["beats"]), np.flatnonzero(u)
+            if len(lugares):
+                inicio, fin = lugares[0] + paso, lugares[-1] + paso
+                lugares = np.r_[np.arange(inicio, -1, -compas), lugares + paso, np.arange(fin, len(u), compas)]
+            u = np.isin(np.arange(len(t)), lugares)
         elif tipo == "mitad":
             k = _primer_uno(u)
             t = t[k % 2:: 2]

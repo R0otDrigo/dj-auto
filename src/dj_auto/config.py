@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,12 @@ def cargar(ruta: Path | None = None) -> dict:
 def carpeta(cfg: dict, nombre: str) -> Path:
     ruta = Path(cfg["rutas"][nombre])
     return ruta if ruta.is_absolute() else RAIZ / ruta
+
+
+def prueba_fase0(cfg: dict) -> tuple[set[str], int]:
+    """Identificadores de la prueba y aciertos mínimos. Es una lista fija, no depende de las carpetas."""
+    datos = json.loads((RAIZ / cfg["prueba_fase0"]).read_text(encoding="utf-8"))
+    return {c["id"] for c in datos["canciones"]}, datos["minimo"]
 
 
 @dataclass(frozen=True)

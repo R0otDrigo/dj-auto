@@ -34,9 +34,7 @@ beats:
   limite_evidencia: 0.05      # ningún beat aislado pesa más que esto
 
 # Las 30 canciones de la prueba de la fase 0, fijadas antes de ver resultados
-prueba_fase0:
-  carpetas: [Reggaetón, Cumbia, Salsa, Merengue]
-  aciertos_minimos: 27
+prueba_fase0: evaluacion/fase0_votos.json
 
 clics:
   frecuencia_beat_hz: 1000

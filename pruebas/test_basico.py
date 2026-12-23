@@ -51,6 +51,9 @@ def test_correcciones():
     assert np.flatnonzero(u).tolist() == [1, 5, 9, 13]
     t, u = correccion.aplicar(T, U, [{"tipo": "uno", "t": 4.9, "solo_desde": True}])
     assert np.flatnonzero(u).tolist() == [0, 4, 8, 10, 14]
+    raro = np.isin(np.arange(16), [0, 4, 6, 10, 14])  # un compás real de 2 tiempos
+    _, u = correccion.aplicar(T, raro, [{"tipo": "mover_uno", "beats": 1}])
+    assert np.flatnonzero(u).tolist() == [1, 5, 7, 11, 15]
     t, u = correccion.aplicar(T, U, [{"tipo": "doble"}])
     assert len(t) == 31 and np.allclose(np.diff(t), 0.25) and u[8]
     t, u = correccion.aplicar(T, U, [{"tipo": "mitad"}])
@@ -106,6 +109,13 @@ def test_decodifica_cambio_real_de_compas(cfg):
     b, u, _, c_uno = decodificar_picos(reales, reales[indices], 2700, cfg)
     assert np.flatnonzero(u).tolist() == [*range(0, 41, 4), *range(42, 82, 4)] or np.flatnonzero(u).tolist() == indices
     assert c_uno > 0.95
+
+
+def test_uno_ambiguo_sale_dudoso(cfg):
+    """Un "uno" cada 2 beats con la misma fuerza no permite saber cuál es el verdadero."""
+    reales = 1 + np.arange(80) * 0.6
+    _, _, c_beat, c_uno = decodificar_picos(reales, reales[::2], 2600, cfg)
+    assert c_beat > 0.95 and c_uno < cfg["beats"]["confianza_minima"]
 
 
 def test_confianza_baja_sin_ritmo(cfg):
@@ -175,6 +185,9 @@ def test_pagina_audio_por_partes_y_solo_local(servidor):
 def test_reanalizar_conserva_correcciones(servidor):
     _, b = servidor
     b.corregir("abc123", [{"tipo": "mitad"}], "mal")
+    f = b.leer("abc123")
+    b.guardar("abc123", "Mi canción.wav", 25, "otro", Beats(np.array(f["tiempos"]), np.array(f["unos"], bool), 1, 1), 1)
+    assert b.leer("abc123")["veredicto"] == "mal"  # mismos beats, mismo voto
     b.guardar("abc123", "Mi canción.wav", 25, "otro", Beats(T, U, 0.8, 0.8), 1)
     f = b.leer("abc123")
     assert f["correcciones"] == [{"tipo": "mitad"}] and f["veredicto"] is None
