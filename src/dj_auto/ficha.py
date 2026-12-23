@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import unicodedata
 from contextlib import closing
 from pathlib import Path
 
@@ -26,6 +27,12 @@ CREATE TABLE IF NOT EXISTS canciones (
     veredicto TEXT CHECK (veredicto IN ('bien', 'mal'))
 );
 """
+
+
+def genero(ficha: dict) -> str:
+    """Primera carpeta dentro de musica/, o vacío si la canción está suelta."""
+    partes = Path(ficha["ruta"]).parts
+    return unicodedata.normalize("NFC", partes[0]) if len(partes) > 1 else ""
 
 
 class Biblioteca:

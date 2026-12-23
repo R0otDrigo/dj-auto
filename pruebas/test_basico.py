@@ -12,7 +12,8 @@ from conftest import FS, cancion_sintetica
 
 from dj_auto import audio as au
 from dj_auto.analisis import clics, correccion
-from dj_auto.analisis.beats import Beats, confianzas, refinar
+from dj_auto.analisis.beats import Beats, refinar
+from dj_auto.analisis.decodificar import decodificar
 from dj_auto.ficha import Biblioteca
 from dj_auto.proceso import generar_clics
 from dj_auto.revision import crear_servidor
@@ -68,19 +69,55 @@ def test_toques_con_pulso_humano():
         correccion.rejilla_desde_toques([1, 2, 3], 30)
 
 
-def test_refinar_y_confianza(cfg):
+def logits_de(posiciones, total, altura=0.95):
+    """Picos simétricos de probabilidad en segundos conocidos."""
+    cuadros = np.arange(total) / 50
+    prob = sum((altura * np.exp(-(((cuadros - r) / 0.02) ** 2)) for r in posiciones), np.zeros(total))
+    prob = np.clip(prob, 1e-6, 1 - 1e-6)
+    return np.log(prob / (1 - prob))
+
+
+def test_refinar():
     reales = 1 + np.arange(40) * 0.507
-    cuadros = np.arange(1200) / 50
-    # Pico simétrico conocido, de forma que la probabilidad sea una campana
-    prob = np.clip(sum(0.95 * np.exp(-(((cuadros - r) / 0.02) ** 2)) for r in reales), 1e-6, 1 - 1e-6)
-    logits = np.log(prob / (1 - prob))
     gruesos = np.round(reales * 50) / 50
-    assert np.abs(refinar(gruesos, logits) - reales).max() < 0.003
-    unos = np.arange(40) % 4 == 0
-    buena = confianzas(gruesos, unos, logits, logits, cfg["beats"])
-    azar = np.sort(np.random.default_rng(0).uniform(1, 21, 40))
-    mala = confianzas(azar, np.random.default_rng(0).random(40) < 0.25, logits, logits, cfg["beats"])
-    assert min(buena) > 0.7 and max(mala) < 0.6
+    assert np.abs(refinar(gruesos, logits_de(reales, 1200)) - reales).max() < 0.003
+
+
+def decodificar_picos(beats, unos, total, cfg):
+    return decodificar(logits_de(beats, total), logits_de(unos, total),
+                       np.round(np.array(beats) * 50), np.round(np.array(unos) * 50), 50, cfg["beats"])
+
+
+def test_decodifica_tramo_doble_y_uno_cada_dos(cfg):
+    """El modelo duplica el pulso en un tramo y marca unos falsos en el tercer beat."""
+    reales = 1 + np.arange(80) * 0.6
+    extra = reales[30:50] + 0.3
+    falsos = reales[2::4][::2]
+    b, u, c_beat, c_uno = decodificar_picos(np.sort(np.r_[reales, extra]), np.sort(np.r_[reales[::4], falsos]), 2600, cfg)
+    assert len(b) == 80 and np.abs(b / 50 - reales).max() <= 0.011
+    assert np.flatnonzero(u).tolist() == list(range(0, 80, 4))
+    assert 0.6 < c_uno < c_beat < 1
+
+
+def test_decodifica_cambio_real_de_compas(cfg):
+    """Un compás real de 2 tiempos debe respetarse si después la cuenta nueva se mantiene."""
+    reales = 1 + np.arange(82) * 0.6
+    indices = list(range(0, 40, 4)) + list(range(42, 82, 4))
+    b, u, _, c_uno = decodificar_picos(reales, reales[indices], 2700, cfg)
+    assert np.flatnonzero(u).tolist() == [*range(0, 41, 4), *range(42, 82, 4)] or np.flatnonzero(u).tolist() == indices
+    assert c_uno > 0.95
+
+
+def test_confianza_baja_sin_ritmo(cfg):
+    azar = np.random.default_rng(0)
+    t = np.sort(azar.uniform(1, 45, 80))
+    _, _, c_beat, c_uno = decodificar_picos(t, t[azar.random(80) < 0.25], 2400, cfg)
+    assert max(c_beat, c_uno) < 0.6
+
+
+def test_mapa_tempo_sin_vacios():
+    b = Beats(np.cumsum([0.3, 0.6] * 20), np.zeros(40, bool), 1, 1)
+    assert np.isfinite(b.mapa_tempo()).all() and np.isfinite(b.bpm)
 
 
 def test_clics_en_su_muestra(cfg):

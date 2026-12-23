@@ -29,7 +29,8 @@ Python vive en `.python/` porque en AppData la app de Claude lo deja en una carp
 ## Código
 
 - `config.py`: configuración y perfiles. `audio.py`: lectura con FFmpeg.
-- `analisis/beats.py`: Beat This! con ajuste fino y confianza. `analisis/correccion.py`: correcciones a mano.
+- `analisis/beats.py`: Beat This! con ajuste fino. `analisis/decodificar.py`: pulso y compás de toda la canción.
+- `analisis/correccion.py`: correcciones a mano.
 - `analisis/clics.py`: WAV de control. `ficha.py`: SQLite. `proceso.py`: une los pasos.
 - `revision.py` y `revision.html`: página local de revisión.
 - Las correcciones se guardan aparte del análisis automático y no se pierden al volver a analizar.

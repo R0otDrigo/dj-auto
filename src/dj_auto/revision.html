@@ -60,12 +60,12 @@ const $ = id => document.getElementById(id), audio = $('audio');
 let canciones = [], actual = null, toques = [], ocupado = false;
 
 function pintar() {
-  const bien = canciones.filter(c => c.veredicto === 'bien').length, mal = canciones.filter(c => c.veredicto === 'mal').length;
-  $('total').textContent = `${canciones.length} canciones: ${bien} bien, ${mal} mal, ${canciones.length - bien - mal} sin revisar`;
+  const prueba = canciones.filter(c => c.prueba), n = v => prueba.filter(c => c.veredicto === v).length;
+  $('total').textContent = `Prueba de ${prueba.length} canciones: ${n('bien')} bien, ${n('mal')} mal, ${n(null)} sin revisar`;
   $('lista').replaceChildren(...canciones.map(c => {
     const b = document.createElement('button'), s = document.createElement('small');
     b.textContent = c.nombre;
-    s.textContent = [c.veredicto || 'sin revisar', c.dudosa && 'dudosa', c.correcciones && 'corregida'].filter(Boolean).join(', ');
+    s.textContent = [c.genero, !c.prueba && 'extra', c.veredicto || 'sin revisar', c.dudosa && 'dudosa', c.correcciones && 'corregida'].filter(Boolean).join(', ');
     b.append(document.createElement('br'), s);
     b.setAttribute('aria-current', c === actual);
     b.onclick = () => abrir(c);
@@ -122,6 +122,6 @@ addEventListener('keydown', e => { if (e.key.toLowerCase() === 't' && !e.repeat 
   }
   requestAnimationFrame(cuadro);
 })();
-fetch('/api/canciones').then(r => r.json()).then(j => { canciones = j; j.length ? abrir(j[0]) : pintar(); });
+fetch('/api/canciones').then(r => r.json()).then(j => { canciones = j.sort((a, b) => b.prueba - a.prueba); j.length ? abrir(j[0]) : pintar(); });
 </script>
 </html>

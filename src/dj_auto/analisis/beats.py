@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from dj_auto.analisis.decodificar import decodificar
 from dj_auto.config import Perfil
 
 CUADROS_POR_S = 50  # resolución del modelo: un cuadro cada 20 ms
@@ -40,12 +41,9 @@ class Beats:
 def _intervalo_tipico(x: np.ndarray, tolerancia: float) -> float:
     """Promedio de los intervalos cercanos a la mediana: preciso y sin efecto de beats perdidos."""
     mediana = np.median(x)
-    return float(x[np.abs(x / mediana - 1) <= tolerancia].mean())
-
-
-def _mediana_movil(x: np.ndarray, ventana: int) -> np.ndarray:
-    medio = max(1, ventana // 2)
-    return np.array([np.median(x[max(0, i - medio): i + medio + 1]) for i in range(len(x))])
+    cercanos = x[np.abs(x - mediana) <= tolerancia * mediana]
+    # Con un número par de valores la mediana puede quedar entre dos grupos, sin nadie cerca
+    return float(cercanos.mean() if len(cercanos) else mediana)
 
 
 def _sigmoide(x: np.ndarray) -> np.ndarray:
@@ -64,28 +62,6 @@ def refinar(tiempos: np.ndarray, logits: np.ndarray) -> np.ndarray:
         if curva < 0:
             salida[n] = (i + np.clip(0.5 * (a - c) / curva, -0.5, 0.5)) / CUADROS_POR_S
     return salida
-
-
-def confianzas(tiempos, unos, logits_beat, logits_uno, cfg: dict) -> tuple[float, float]:
-    """Seguridad del modelo multiplicada por la regularidad de lo que encontró.
-
-    No está calibrada todavía: hay que compararla con las canciones revisadas de oído.
-    """
-    if len(tiempos) < 8:
-        return 0.0, 0.0
-    ultimo = len(logits_beat) - 1
-    cuadro = np.clip(np.round(tiempos * CUADROS_POR_S).astype(int), 0, ultimo)
-    intervalos = np.diff(tiempos)
-    local = _mediana_movil(intervalos, cfg["ventana_local_beats"])
-    regular = np.mean(np.abs(intervalos / local - 1) <= cfg["tolerancia_intervalo"])
-    c_beat = float(_sigmoide(logits_beat[cuadro]).mean() * regular)
-
-    indices = np.flatnonzero(unos)
-    if len(indices) < 3:
-        return c_beat, 0.0
-    compases_ok = np.mean(np.diff(indices) == cfg["tiempos_por_compas"])
-    c_uno = float(_sigmoide(logits_uno[cuadro[indices]]).mean() * compases_ok)
-    return c_beat, min(c_uno, c_beat)
 
 
 class DetectorBeats:
@@ -108,8 +84,9 @@ class DetectorBeats:
     def analizar(self, audio: np.ndarray, frecuencia: int) -> Beats:
         logits_beat, logits_uno = self.modelo(audio, frecuencia)
         tiempos, tiempos_uno = self.picos(logits_beat, logits_uno)
-        tiempos = np.asarray(tiempos, dtype=float)
-        unos = np.isin(tiempos, np.asarray(tiempos_uno, dtype=float))
         lb, lu = logits_beat.cpu().numpy(), logits_uno.cpu().numpy()
-        c_beat, c_uno = confianzas(tiempos, unos, lb, lu, self.cfg)
-        return Beats(refinar(tiempos, lb), unos, c_beat, c_uno, self.cfg["tolerancia_intervalo"])
+        cuadros, unos, c_beat, c_uno = decodificar(
+            lb, lu, np.asarray(tiempos) * CUADROS_POR_S, np.asarray(tiempos_uno) * CUADROS_POR_S,
+            CUADROS_POR_S, self.cfg,
+        )
+        return Beats(refinar(cuadros / CUADROS_POR_S, lb), unos, c_beat, c_uno, self.cfg["tolerancia_intervalo"])

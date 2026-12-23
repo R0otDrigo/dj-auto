@@ -26,6 +26,17 @@ beats:
   tolerancia_intervalo: 0.12
   ventana_local_beats: 16
   tiempos_por_compas: 4
+  # Decodificación de toda la canción
+  bpm_preferido: [75, 150]    # solo decide si la canción mezcla un tempo con su doble
+  mezcla_octavas: 0.1         # parte de intervalos en la otra octava para considerarla mezclada
+  rigidez_tempo: 100          # castigo a los cambios bruscos entre beats
+  prob_salto_compas: 0.0001   # probabilidad de romper la cuenta 1-2-3-4
+  limite_evidencia: 0.05      # ningún beat aislado pesa más que esto
+
+# Las 30 canciones de la prueba de la fase 0, fijadas antes de ver resultados
+prueba_fase0:
+  carpetas: [Reggaetón, Cumbia, Salsa, Merengue]
+  aciertos_minimos: 27
 
 clics:
   frecuencia_beat_hz: 1000

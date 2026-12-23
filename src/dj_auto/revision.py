@@ -11,7 +11,7 @@ from pathlib import Path
 
 from dj_auto.analisis import correccion
 from dj_auto.config import carpeta
-from dj_auto.ficha import Biblioteca
+from dj_auto.ficha import Biblioteca, genero
 from dj_auto.proceso import generar_clics, ruta_clics
 
 PAGINA = Path(__file__).with_name("revision.html")
@@ -25,7 +25,8 @@ def crear_servidor(cfg: dict, puerto: int) -> ThreadingHTTPServer:
         t, u = correccion.aplicar(f["tiempos"], f["unos"], f["correcciones"],
                                   cfg["beats"]["tiempos_por_compas"], f["duracion"])
         return {
-            "id": f["id"], "nombre": Path(f["ruta"]).stem, "bpm": round(f["bpm"], 1),
+            "id": f["id"], "genero": genero(f), "prueba": genero(f) in cfg["prueba_fase0"]["carpetas"],
+            "nombre": Path(f["ruta"]).stem, "bpm": round(f["bpm"], 1),
             "confianza": round(min(f["confianza_beat"], f["confianza_uno"]), 2),
             "dudosa": min(f["confianza_beat"], f["confianza_uno"]) < cfg["beats"]["confianza_minima"],
             "veredicto": f["veredicto"], "correcciones": len(f["correcciones"]),

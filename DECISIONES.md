@@ -10,3 +10,5 @@
 | 2026-12-22 | Correcciones separadas del análisis | Se pueden deshacer y sobreviven a un análisis nuevo | Sobrescribir los beats |
 | 2026-12-22 | Una canción corregida cuenta como "mal" | La prueba de 27 de 30 mide el análisis automático | Contarla como correcta tras corregirla |
 | 2026-12-22 | Demucs sin instalar por ahora | Se necesita desde la fase 1 y sus pesos no tienen licencia comercial clara | Instalarlo ya |
+| 2026-12-22 | Decodificar beats y compases sobre toda la canción | El modelo solo marcaba "unos" cada 2 beats y duplicaba el pulso por tramos | Usar los picos del modelo tal cual |
+| 2026-12-22 | La confianza pasa a ser el acuerdo (F1) entre modelo y decodificación | La anterior medía la regularidad, que la decodificación ya impone. Los valores no se comparan con los anteriores; el umbral 0,6 no cambió | Mantener la fórmula vieja |
