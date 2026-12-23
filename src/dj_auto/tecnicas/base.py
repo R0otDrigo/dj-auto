@@ -69,6 +69,27 @@ def salida_limpia(h: dict, mas: int = 0) -> np.ndarray:
     return ~en_frase(h["frases"], h["tiempos"][k])
 
 
+def salida_posible(h: dict, mas: int = 0, arranque: float = 2.5) -> np.ndarray:
+    """Como `salida_limpia`, pero acepta que la frase siguiente apenas haya arrancado: ese arranque se calla."""
+    k = beat_de(h, slice(None), mas)
+    x = h["tiempos"][k]
+    beat = 60 / h["bpm"]
+    f = h["frases"]
+    if len(f) == 0:
+        return np.ones(len(k), bool)
+    dentro = (f[None, :, 0] + 0.06 < x[:, None]) & (x[:, None] < f[None, :, 1] - 0.06)
+    larga = x[:, None] - f[None, :, 0] > arranque * beat
+    return ~(dentro & larga).any(1)
+
+
+def callar_arranque(a, ya: np.ndarray, en: int, origen: float, beat: float, cfg: dict) -> None:
+    """Si A empezó una frase justo antes de `en`, donde deja de cantar, esa frase no suena."""
+    x = (en + origen) / FS
+    for p, q in a.huella["frases"]:
+        if p + 0.06 < x < q - 0.06 and x - p <= (cfg["motor"]["arranque_beats"] + 0.1) * beat / FS:
+            ya[VOZ] *= cambio(ya.shape[1], int(p * FS - origen), False, int(0.03 * FS))
+
+
 def voz_media(h: dict, desde: int, hasta: int) -> np.ndarray:
     """Presencia de voz entre dos beats contados desde el inicio de cada fragmento."""
     s = np.concatenate([[0.0], np.cumsum(h["voz_beat"])])

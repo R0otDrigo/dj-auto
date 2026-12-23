@@ -11,7 +11,7 @@ class Corte(t.Tecnica):
 
     def requisitos(self, a, b, m, largo, reglas):
         return {
-            "A sale en medio de una frase cantada": t.salida_limpia(a)[:, None],
+            "A sale en medio de una frase cantada": t.salida_posible(a)[:, None],
             "no hay beats suficientes": t.cabe(a, 16, 8)[:, None] & t.cabe(b, 0, 32)[None],
         }
 
@@ -27,6 +27,7 @@ class Corte(t.Tecnica):
         n = cfg["motor"]["soltar_beats"] if t.beats_anticipo(a, b, i, j, int(a.huella["frag"][i]), m, cfg) else 0
         e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]), n, origen, total, m, cfg)
         ya = cruda * t.cambio(total, ent, False)
+        t.callar_arranque(a, ya, ent, origen, paso, cfg)
         yb = t.anticipar(a, b, ya, e, ent, m.armonia[i, j], paso, cfg)
         # Solo si las dos van al mismo tempo; si no, la cola de A quedaría fuera de ritmo
         fin = t.soltar(ya, cruda, ent, paso, m.armonia[i, j], cfg) if n else ent

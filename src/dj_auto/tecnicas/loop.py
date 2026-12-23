@@ -19,7 +19,7 @@ class Loop(t.Tecnica):
         n = a["frag"][:, None] + np.arange(4)
         bateria = a["db"][n, t.BATERIA].mean(1) > np.percentile(a["db"][:, t.BATERIA], 30)
         return {
-            "A sale en medio de una frase cantada": t.salida_limpia(a)[:, None],
+            "A sale en medio de una frase cantada": t.salida_posible(a)[:, None],
             "el tramo de A no tiene batería para el loop": bateria[:, None],
             "no hay beats suficientes": t.cabe(a, 16, largo + 8)[:, None] & t.cabe(b, 0, 32)[None],
         }
@@ -35,6 +35,7 @@ class Loop(t.Tecnica):
         total, ini, ent, origen, paso = t.preparar_salida(a, i, largo, cfg)
         cruda = t.tramo_a(a, origen, total)
         ya = cruda * t.cambio(total, ini, False)
+        t.callar_arranque(a, ya, ini, origen, paso, cfg)
         borde = int(0.004 * t.FS)
         posicion, uniones, beat = ini, [ini], (ent - ini) / largo
         beats = 0.0

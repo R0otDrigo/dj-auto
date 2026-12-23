@@ -18,7 +18,7 @@ class CambioBajo(t.Tecnica):
         medio = largo // 2
         return {
             "tempo demasiado distinto": np.abs(m.tempo) <= reglas["tempo_max"],
-            "la voz de A se cortaría en el cambio": t.salida_limpia(a, medio)[:, None],
+            "la voz de A se cortaría en el cambio": t.salida_posible(a, medio)[:, None],
             "no hay beats suficientes": t.cabe(a, 16, largo + 8)[:, None] & t.cabe(b, 0, largo + 32)[None],
             "la cuenta del compás se rompe": t.compas_regular(a, largo)[:, None] & t.compas_regular(b, largo)[None],
         }
@@ -50,6 +50,7 @@ class CambioBajo(t.Tecnica):
         for capa in (t.BAJO, t.VOZ):
             ya[capa] *= antes
         yb[t.BAJO] *= despues
+        t.callar_arranque(a, ya, medio, origen, paso, cfg)
         sale, entra, e.canta = t.relevo(a, b, ya[t.VOZ], e.cruda[t.VOZ], e.desde, medio, paso, cfg)
         ya[t.VOZ] *= sale
         yb[t.VOZ] = e.cruda[t.VOZ] * np.maximum(vb, 0.8) * entra

@@ -19,7 +19,7 @@ class VozSobreRitmo(t.Tecnica):
         return {
             "tempo demasiado distinto": np.abs(m.tempo) <= reglas["tempo_max"],
             "A casi no canta en ese tramo": (t.voz_media(a, 0, largo) >= 0.5)[:, None],
-            "la voz de A se cortaría al salir": t.salida_limpia(a, largo)[:, None],
+            "la voz de A se cortaría al salir": t.salida_posible(a, largo)[:, None],
             "no hay beats suficientes": t.cabe(a, 16, largo + 8)[:, None] & t.cabe(b, 0, largo + 32)[None],
             "la cuenta del compás se rompe": t.compas_regular(a, largo)[:, None] & t.compas_regular(b, largo)[None],
         }
@@ -45,6 +45,7 @@ class VozSobreRitmo(t.Tecnica):
             ya[t.VOZ] *= 1 - cruce
             ya[t.VOZ, ini:fin] += nueva.T * cruce[ini:fin]
         ya[t.VOZ] *= t.cambio(total, fin, False)
+        t.callar_arranque(a, ya, fin, origen, paso, cfg)
         # La voz de A manda en este pasaje: del anticipo solo se oye la melodía de B
         yb = t.anticipar(a, b, ya, e, ini, m.armonia[i, j], paso, cfg, voz="nada")
         # Al final, la voz de B releva a la de A en cuanto esta termina una frase

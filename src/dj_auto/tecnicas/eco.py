@@ -19,7 +19,8 @@ class Eco(t.Tecnica):
 
     def factores(self, a, b, m, largo):
         return {"ritmo": m.ritmo, "armonia": 0.3 + 0.7 * m.armonia, "frase": m.frase, "energia": m.energia,
-                "voz": np.minimum(1, 0.4 + t.voz_media(a, -2, 0))[:, None] * (1 - t.voz_media(b, 0, 4))[None]}
+                "voz": np.minimum(1, 0.4 + t.voz_media(a, -2, 0))[:, None] * (1 - t.voz_media(b, 0, 4))[None]
+                * np.where(b["frag"] >= 8, 1.0, 0.5)[None]}  # sin lugar para asomar a B, la entrada suena seca
 
     def render(self, a, b, i, j, largo, m, cfg):
         from scipy.signal import butter, sosfilt

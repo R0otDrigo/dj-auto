@@ -77,6 +77,7 @@ motor:
   anticipo_melodia: 0.7       # volumen máximo de la melodía de B en el anticipo
   relevo_solape_beats: 1.5    # la voz de B puede empezar esto antes de que A termine su frase
   relevo_minimo_beats: 3      # con menos voz de B no vale la pena callar a A
+  arranque_beats: 2.5         # si la frase siguiente de A empezó hace menos que esto, se calla ese arranque
   soltar_beats: 8             # la percusión y la melodía de A se apagan bajo B en este tiempo
   cuerpo_max_db: 4            # refuerzo máximo de graves de B al entrar, para que no caiga la fuerza
   frase_minima: 0.75          # 0.75 = solo se sale y se entra cada 4 compases de una sección

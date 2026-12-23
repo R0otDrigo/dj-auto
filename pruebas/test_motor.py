@@ -328,3 +328,18 @@ def test_a_se_apaga_poco_a_poco_y_b_entra_con_cuerpo():
     assert base.dar_cuerpo(yb, cruda, en, beat, CFG) == pytest.approx(3.1, abs=0.2)
     yb = cruda * 0.01
     assert base.dar_cuerpo(yb, cruda, en, beat, CFG) <= CFG["motor"]["cuerpo_max_db"]
+
+
+def test_se_puede_salir_cuando_la_frase_siguiente_apenas_arranca():
+    from types import SimpleNamespace
+
+    from dj_auto.tecnicas import base
+
+    h = {"tiempos": np.arange(40) * 0.5, "bpm": 120, "frag": np.array([8, 16, 24]),
+         "frases": np.array([[1.0, 3.8], [7.5, 9.0], [10.0, 13.0]])}
+    # 4 s: silencio. 8 s: arrancó hace 1 beat. 12 s: lleva 4 beats cantando.
+    assert base.salida_posible(h).tolist() == [True, True, False]
+    ya = np.ones((4, 20 * FS, 2), np.float32)
+    base.callar_arranque(SimpleNamespace(huella=h), ya, 8 * FS, 0.0, 0.5 * FS, CFG)
+    assert ya[base.VOZ, : int(7.4 * FS)].min() == 1 and ya[base.VOZ, int(7.5 * FS):].max() == 0
+    assert ya[:3].min() == 1
