@@ -31,6 +31,7 @@ class Mezcla:
     uniones: list[int] = field(default_factory=list)
     salto_intencional: bool = False
     notas: list[str] = field(default_factory=list)
+    receta: dict = field(default_factory=dict)  # lo que inventó el motor, para aprender después de los votos
     colocada: "Entrada | None" = None           # dónde quedó cada beat de B
 
 
@@ -166,8 +167,10 @@ def tramo_b(b, desde_beat: int, destino_ini: np.ndarray, total: int, cfg: dict) 
         destino.append(destino[-1] + (propio if not n else paso_pedido + (propio - paso_pedido) * avance))
         k += 1
     destino, orig = np.array(destino), orig[: len(destino)]
-    x = b.capas.transpose(0, 2, 1).reshape(8, -1)
-    y = deformar(x, orig, destino, cfg["motor"]["error_segmento_ms"])
+    # Solo el pedazo necesario: copiar la canción entera cuesta más que mezclarla
+    corte = max(0, int(orig[0]) - FS)
+    x = b.capas[:, corte: int(orig[-1]) + 2 * FS].transpose(0, 2, 1).reshape(8, -1)
+    y = deformar(x, orig - corte, destino, cfg["motor"]["error_segmento_ms"])
     salida = np.zeros((8, total), np.float32)
     p = int(round(destino[0]))
     largo = min(total - p, y.shape[1])

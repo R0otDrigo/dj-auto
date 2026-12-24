@@ -59,4 +59,7 @@ def preparar(cfg: dict, ficha: dict, perfil, separador=None, ajuste: list[dict] 
         cancion.huella = calcular(cancion.capas, t, u, cfg)
         archivo.write_bytes(pickle.dumps(cancion.huella))
     cancion.huella |= ganchos.encontrar(cancion.huella)  # se rehace siempre: es inmediato y la caché puede ser anterior
+    estructura = base / "estructura.json"
+    if estructura.exists():
+        cancion.huella |= ganchos.con_estructura(cancion.huella, json.loads(estructura.read_text("utf-8")))
     return cancion, separador

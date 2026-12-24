@@ -30,6 +30,8 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 Instalar dependencias: definir `$env:UV_PYTHON_INSTALL_DIR = "$PWD\.python"` y ejecutar `uv sync`.
 Python vive en `.python/` porque en AppData la app de Claude lo deja en una carpeta virtualizada.
 
+Todo trabajo pesado va con vigilante, para no colgar la PC: `.venv\Scripts\python.exe herramientas\vigilar.py <ruta completa del programa> ...`
+
 ## Código
 
 - `config.py`: configuración y perfiles. `audio.py`: lectura con FFmpeg.
@@ -43,3 +45,5 @@ Python vive en `.python/` porque en AppData la app de Claude lo deja en una carp
 - `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo.
 - `app/evaluar.py`: página de escucha. `servidor.py`: servidor local común.
 - Cierra las páginas abiertas antes de `uv sync`: bloquean `dj-auto.exe`.
+- `analisis/estructura.py` y `herramientas/songformer/`: coros con SongFormer en su propio entorno (`modelos/songformer/`).
+- `tecnicas/inventada.py`: arma una receta nueva de capas para cada pareja.

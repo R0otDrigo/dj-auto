@@ -7,6 +7,7 @@ import re
 
 from dj_auto.config import carpeta
 
+CURIOSIDAD = 0.6  # impulso a lo que casi no se ha votado; llega a cero con 10 votos
 PRUDENCIA = 6  # votos imaginarios al promedio: evita que dos votos manden
 
 
@@ -26,4 +27,6 @@ def por_tecnica(cfg: dict) -> dict[str, float]:
     votos: dict[str, list[bool]] = {}
     for (_, nombre), buena in ultimos.items():
         votos.setdefault(re.sub(r"^\d+-|\.wav$", "", nombre).replace("-", " "), []).append(buena)
-    return {t: (sum(v) + PRUDENCIA * media) / (len(v) + PRUDENCIA) for t, v in votos.items()}
+    # Sin probar lo nuevo nunca se sabría si gusta
+    return {"": media + CURIOSIDAD} | {
+        t: (sum(v) + PRUDENCIA * media) / (len(v) + PRUDENCIA) + CURIOSIDAD * max(0, 1 - len(v) / 10) for t, v in votos.items()}

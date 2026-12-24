@@ -145,7 +145,7 @@ def test_b_se_oye_antes_de_entrar_y_en_su_frase(pareja):
         if c.tecnica.nombre != "eco y salida" and any("canta" in x for x in r.notas):
             assert nivel.sum() * 0.01 * FS / r.beat >= 3, c.tecnica.nombre
             relevos += 1
-        if c.tecnica.nombre not in ("cambio de bajo", "voz sobre ritmo"):
+        if c.tecnica.nombre not in ("cambio de bajo", "voz sobre ritmo", "inventada"):  # estas mezclan ritmos a propósito
             assert np.abs(r.b[:2, r.inicio: r.entrada - 500]).max() == 0
             assert r.entrada - r.inicio >= 15 * r.beat
         hechas += 1

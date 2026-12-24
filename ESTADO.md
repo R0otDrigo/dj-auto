@@ -8,7 +8,7 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revis
 - Capas con Demucs y huella por fragmento de 8 beats. Listas las 18 canciones de reggaetón y cumbia.
 - Matriz de compatibilidad, 5 técnicas, reglas duras medidas sobre el audio, puntaje y sorteo con semilla.
 - `dj-auto mezclar A B` entrega 5 WAV y `reporte.json`. `dj-auto escuchar` abre la página de opinión y de prueba a ciegas.
-- 50 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
+- 58 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
 
 ## Mezclas Rakata → Dile, semilla 1
 
@@ -51,6 +51,19 @@ Estas parejas y Rakata → Dile ya se usaron para diseñar: no pueden entrar en 
 
 Votos de la tercera tanda: 14 buenas y 13 malas. No mejoró. El momento hit no predijo los votos.
 Con 65 votos casi ninguna medida los predice; lo más claro es la técnica (eco 7 de 9, loop 10 de 14, voz sobre ritmo 7 de 17).
+
+## Coros y transiciones inventadas (2026-12-23)
+
+- Votos de las primeras tres sesiones: 4 buenas de 13. Queja más repetida: no respeta el momento hit.
+- SongFormer marca los coros de las 36 canciones (2 a 8 s cada una, máximo 5,7 GB de video). Reemplaza las secciones y hits estimados.
+- A no sale en pleno coro salvo que no exista otra mezcla válida. Pasa todavía en Danza Kuduro → Pepas.
+- Técnica `inventada`: una búsqueda evolutiva arma una receta de capas por compás para cada pareja. Falta que el usuario la vote.
+- Con 79 votos los coros nuevos predicen algo mejor que los hits viejos (0,58 contra 0,54; azar 0,50), sin certeza. No alcanza para entrenar.
+- Un pedido que no se puede mezclar queda pendiente y se reintenta con la canción siguiente.
+- El estirado de tempo usa varios procesos: 4,97 s a 0,54 s en la prueba.
+- One More Time se mide unos 30 ms corrida contra todo y casi nada pasa la regla de 20 ms: esa sesión tardó 400 s.
+
+La PC se colgó el 2026-12-23 al correr SongFormer sin tope de memoria. Todo trabajo pesado va con `herramientas/vigilar.py`.
 
 ## DJ continuo (`dj-auto dj`)
 

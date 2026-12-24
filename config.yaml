@@ -86,7 +86,7 @@ motor:
   error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento
   volumen_lufs: -14
   pico_maximo: 0.97
-  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.2, gusto: 0.25, limpieza: 0.03, variedad: 0.1}
+  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, gusto: 0.25, limpieza: 0.03, variedad: 0.1}
 
 # DJ continuo: una sesión que se mezcla sola
 dj:

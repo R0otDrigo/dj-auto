@@ -6,6 +6,7 @@ Revisado el 2026-12-22 en las páginas oficiales. Esto es un registro técnico, 
 | --- | --- | --- | --- |
 | Beat This! | MIT | MIT, según su README | Permitido por la licencia. El README avisa que parte del material de entrenamiento tiene derechos de autor y que cada usuario debe evaluarlo |
 | Demucs 4.1.0 (`adefossez/demucs`) | MIT | **Sin licencia clara.** El README dice que MusDB contiene datos solo para investigación | **Riesgo sin resolver.** Se usa solo en desarrollo hasta decidir |
+| SongFormer | CC BY 4.0 | Incluye MuQ, **CC BY-NC 4.0**, y MusicFM, sin licencia clara de pesos | **No permitido para vender.** Solo desarrollo, igual que Demucs |
 | PyTorch y torchaudio | BSD y otras permisivas | no aplica | Permitido |
 | Signalsmith Stretch | MIT | no aplica | Permitido |
 | python-stretch 0.3.1 (enlace de terceros) | MIT | no aplica | Permitido. Sin versiones nuevas desde febrero de 2025 |

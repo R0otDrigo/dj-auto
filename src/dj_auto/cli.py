@@ -41,7 +41,13 @@ def main() -> None:
     if args.orden == "analizar":
         from dj_auto.proceso import analizar
 
-        if analizar(cfg, args.max, args.perfil, args.repetir)["errores"]:
+        errores = analizar(cfg, args.max, args.perfil, args.repetir)["errores"]
+        from dj_auto.analisis.estructura import completar
+        from dj_auto.config import carpeta
+        from dj_auto.ficha import Biblioteca
+
+        completar(cfg, Biblioteca(carpeta(cfg, "biblioteca")).todas())
+        if errores:
             sys.exit(1)
     elif args.orden == "revisar":
         from dj_auto.revision import servir

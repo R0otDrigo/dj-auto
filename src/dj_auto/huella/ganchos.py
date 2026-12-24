@@ -89,6 +89,61 @@ def encontrar(h: dict) -> dict:
     return {"hit": nota, "hits": np.array(sorted(hits)).reshape(-1, 3)}
 
 
+def con_estructura(h: dict, partes: list[dict]) -> dict:
+    """Cambia las secciones y los momentos hit estimados por los que encontró el modelo de estructura.
+
+    Cuenta como hit cada coro y también el instrumental pegado a un coro si es igual de fuerte (drop o metales).
+    """
+    c, n = h["compases"], len(h["compases"])
+    if n < 3 * VENTANA or len(partes) < 3:
+        return {}
+    x = h["tiempos"][c]
+    trozos: list[list] = []   # [compás inicio, fin, nombre]
+    for p in partes:
+        i, j = (int(np.abs(x - p[k]).argmin()) if p[k] < x[-1] else n for k in ("start", "end"))
+        if trozos:
+            i = trozos[-1][1]
+        if j - i >= 2:
+            trozos.append([i, j, p["label"]])
+        elif trozos:
+            trozos[-1][1] = max(j, trozos[-1][1])
+    if not trozos:
+        return {}
+    trozos[0][0], trozos[-1][1] = 0, n
+    seccion, en_seccion = np.zeros(n, int), np.zeros(n, int)
+    for k, (i, j, _) in enumerate(trozos):
+        seccion[i:j], en_seccion[i:j] = k, np.arange(j - i)
+    e = np.array([h["energia"][i: i + 4].mean() for i in c])
+    fuerza = np.array([e[i:j].mean() for i, j, _ in trozos])
+    hits, previo = [], None
+    for k, (i, j, nombre) in enumerate(trozos):
+        coro = nombre == "chorus"
+        drop = nombre == "inst" and previo is not None and fuerza[k] >= fuerza[previo] - 0.5
+        if (coro or drop) and j - i >= 4:
+            hits.append((i, j, 0.6 + 0.4 * float((fuerza <= fuerza[k]).mean())))
+            previo = k
+        else:
+            previo = None
+    r = {"seccion": seccion, "en_seccion": en_seccion, "partes": trozos,
+         "secciones": [{"desde": i, "hasta": j, "nombre": nombre} for i, j, nombre in trozos]}
+    if hits:
+        nota = np.zeros(n)
+        for i, j, v in hits:
+            nota[i] = v
+        r |= {"hit": nota, "hits": np.array(hits), "coros_seguros": True}
+    return r
+
+
+def corta_coro(h: dict, mas: int) -> np.ndarray:
+    """Por fragmento: True si A dejaría el frente en pleno coro. Solo se sabe con el modelo de estructura."""
+    k = h["frag_compas"] + mas // 4
+    r = np.zeros(len(k), bool)
+    if h.get("coros_seguros"):
+        for a, b, _ in h["hits"]:
+            r |= (k > a) & (k < b)
+    return r
+
+
 def al_entrar(h: dict, mas: int) -> np.ndarray:
     """Por fragmento: qué tan pronto llega un momento hit si B queda al frente `mas` beats después de su inicio."""
     k = h["frag_compas"] + mas // 4
@@ -108,7 +163,9 @@ def al_salir(h: dict, mas: int) -> np.ndarray:
     for a, b, nota in h["hits"]:
         pasado = k - b
         valor = np.select([pasado == 0, (pasado > 0) & (pasado <= 4), (pasado > 4) & (pasado <= 8)], [1.0, 0.8, 0.6], 0.0)
-        r = np.maximum(r, valor * (0.6 + 0.4 * nota))
+        # Si ahí mismo empieza otro momento hit, todavía no terminó del todo
+        sigue = 0.6 if any(x[0] == b for x in h["hits"]) else 1.0
+        r = np.maximum(r, valor * (0.6 + 0.4 * nota) * np.where(pasado == 0, sigue, 1.0))
     for a, b, _ in h["hits"]:
         r = np.where((k > a) & (k < b), 0.05, r)
     return r

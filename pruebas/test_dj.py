@@ -59,6 +59,27 @@ def test_no_repite_y_atiende_el_pedido(sesion):
     assert 0 <= pedido[0]["pedido"]["espera_s"] <= CFG["dj"]["atender_s"] * 2.5
 
 
+def test_un_pedido_que_no_se_puede_mezclar_no_se_pierde(detector):  # noqa: F811
+    cfg = copy.deepcopy(CFG)
+    cfg["dj"] |= {"minimo_s": 30, "maximo_s": 70, "resto_b_s": 60, "opciones": 1}
+    canciones = [falsa("a", 96, (3,), 1), falsa("b", 100, (0, 2, 4, 6), 2), falsa("d", 97, (2, 4), 4)]
+    for c, g in zip(canciones, "xxy"):
+        c.genero = g
+    dj = DJ.__new__(DJ)
+    dj.cfg, dj.detector, dj.avisar, dj.bib = cfg, detector, lambda *_: None, BibliotecaFalsa(canciones)
+    dj.azar, dj.historial, dj.tocadas, dj.rechazos = np.random.default_rng(1), [], [], 0
+    original, primera = dj.buscar_paso, []
+
+    def terco(a, fichas, *r, **k):
+        """La primera canción nunca se deja mezclar con el pedido."""
+        primera.append(a.id)
+        return None if a.id == primera[0] and fichas[0]["g"] == "y" else original(a, fichas, *r, **k)
+
+    dj.buscar_paso = terco
+    r = dj.tocar("x", 2.5, [Pedido(10, "y")])
+    assert [p["pedido"]["texto"] for p in r["pasos"] if p["pedido"]] == ["y"]
+
+
 def test_las_uniones_no_dejan_huecos_ni_golpes(sesion):
     r, _ = sesion
     x = r["audio"]
@@ -81,9 +102,10 @@ def test_el_beat_sigue_parejo_en_toda_la_sesion(sesion, detector):  # noqa: F811
 def test_el_gusto_sale_de_los_votos_con_prudencia(tmp_path):
     cfg = {"rutas": {"evaluacion": str(tmp_path)}}
     assert gusto.por_tecnica(cfg) == {}
-    votos = [("s", f"{n}-eco-y-salida.wav", "buena") for n in range(6)] + [("s", f"{n}-corte.wav", "mala") for n in range(6)]
+    votos = [("s", f"{n}-eco-y-salida.wav", "buena") for n in range(12)] + [("s", f"{n}-corte.wav", "mala") for n in range(12)]
     votos += [("t", "1-corte.wav", "mala"), ("t", "1-corte.wav", "buena")]  # vale el último voto
     (tmp_path / "escuchas.jsonl").write_text(
         "\n".join(f'{{"sesion": "{s}", "archivo": "{a}", "nota": "{n}"}}' for s, a, n in votos), "utf-8")
     g = gusto.por_tecnica(cfg)
-    assert 0.5 < g["corte"] + 0.3 and g["corte"] < 0.5 < g["eco y salida"] < 0.9
+    assert 0.1 < g["corte"] < 0.5 < g["eco y salida"] < 0.9
+    assert g[""] > g["eco y salida"]   # lo que nunca se votó tiene impulso para que se pruebe

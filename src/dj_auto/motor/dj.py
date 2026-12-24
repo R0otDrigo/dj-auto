@@ -139,46 +139,57 @@ class DJ:
         quedan.sort(key=lambda f: -cercania(a.huella, f, h.get(f["id"])))
         return quedan[: self.cfg["dj"]["vecinas"]]
 
-    def buscar_paso(self, a, fichas: list[dict], desde: float, hasta: float, ganancia: float, pronto: bool) -> Paso | None:
-        """La mejor transición válida desde A entre esos segundos."""
+    def buscar_paso(self, a, fichas: list[dict], desde: float, hasta: float, ganancia: float, pronto: bool, simples: bool = False,
+                    cuidar_coro: bool = True, insistir: bool = False) -> Paso | None:
+        """La mejor transición válida desde A entre esos segundos. `simples`: solo técnicas que no superponen los dos ritmos."""
         d, cfg = self.cfg["dj"], _con(self.cfg, a, desde, hasta)
         todas = []
         for f in self.opciones(a, fichas):
             b = self.bib.cargar(f, float(a.huella["bpm"]))
-            cs, _, m = generar(a, b, cfg)
+            cs, _, m = generar(a, b, cfg, cuidar_coro, False)
             if not cs:
                 continue
             # B debe tener después una buena salida: que su momento hit quepa entero
             hits = b.huella["hits"]
             futuro = float(hits[:, 2].max()) if len(hits) else 0.0
+            if simples:
+                cs = [c for c in cs if not c.tecnica.mezcla_larga]
             for c in repartir(cs, 6):
                 c.espera = float(a.huella["tiempos"][a.huella["frag"][c.i]]) - desde
                 c.orden = c.previo + d["mirar_adelante"] * futuro - (0.25 * c.espera / max(1.0, hasta - desde) if pronto else 0)
-                c.orden -= 0.08 * self.historial[-2:].count(c.tecnica.nombre)
+                c.orden -= (0.04 if c.tecnica.nombre == "inventada" else 0.08) * self.historial[-2:].count(c.tecnica.nombre)
                 todas.append((c, b, m))
         todas.sort(key=lambda x: -x[0].orden)
         # Alterna canciones para no gastar los intentos en una que no se deja mezclar
         cola, vistas = [], {}
         for x in todas:
-            vistas[x[1].id] = vistas.get(x[1].id, -1) + 1
-            cola.append((x[0].orden - 0.03 * vistas[x[1].id], x))
+            resta = 0.0
+            for clave in (x[1].id, x[0].tecnica.nombre):
+                vistas[clave] = vistas.get(clave, -1) + 1
+                resta += 0.03 * vistas[clave]
+            cola.append((x[0].orden - resta, x))
         cola.sort(key=lambda x: -x[0])
-        validas = []
-        for n, (_, (c, b, m)) in enumerate(cola):
+        validas, n, corridas = [], 0, self.corridas
+        for _, (c, b, m) in cola:
             if len(validas) >= d["opciones"] or n >= d["renders_max"] and validas or n >= 2 * d["renders_max"]:
                 break
+            clave = a.id, b.id, c.tecnica.nombre
+            if corridas.get(clave, 0) >= (5 if insistir else 2):
+                continue  # el desvío del beat suele ser propio de la pareja: insistir igual no lo arregla
+            n += 1
             r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg)
             c.medidas = medir.medir(r, a, b, self.detector, cfg)
             c.rotas = medir.reglas_rotas(c.medidas, r, cfg["reglas"])
             c.medidas.pop("audio")
             if c.rotas:
                 self.rechazos += 1
+                corridas[clave] = corridas.get(clave, 0) + any("beats separados" in x for x in c.rotas)
                 continue
             c.factores["limpieza"] = medir.limpieza(c.medidas, r, cfg["reglas"])
             c.puntaje, c.factores = puntuar(c, self.historial, cfg)
             total = r.a.shape[1]
             p, q = unir(r, b.capas.sum(0), total)
-            c.medidas |= {"inicio": r.inicio, "entrada": r.entrada, "fin": r.fin, "notas": r.notas}
+            c.medidas |= {"inicio": r.inicio, "entrada": r.entrada, "fin": r.fin, "notas": r.notas, "receta": r.receta}
             k = int(a.huella["frag"][c.i])
             origen = int(round(muestras_beats(a.huella)[max(0, k - cfg["motor"]["antes_beats"])]))
             validas.append(Paso(b, c, (r.a.sum(0) + r.b.sum(0)) * ganancia, origen, p, q, c.espera))
@@ -199,6 +210,7 @@ class DJ:
         nivel = lambda c: float(10 ** ((self.cfg["motor"]["volumen_lufs"] - c.huella["lufs"]) / 20))
         g, cursor, entro, reloj = nivel(a), 0, 0.0, 0   # cursor y entro son de la canción; reloj es de la sesión
         self.tocadas.append(a.id)
+        self.corridas = {}   # parejas y técnicas que ya se midieron fuera de beat: se recuerda toda la sesión
         piezas, pasos, canciones = [], [], [{"nombre": a.nombre, "genero": a.genero, "segundo": 0.0}]
         fin_sesion = minutos * 60
         while True:
@@ -222,20 +234,29 @@ class DJ:
                         continue
                     desde = max(libre, en_cancion + 4 * beat)
                     # Si no hay mezcla válida pronto, se busca un poco más lejos antes de rendirse
-                    for ancho in (d["atender_s"], 2.5 * d["atender_s"]):
-                        paso = self.buscar_paso(a, pend, desde, min(tope, desde + ancho), g, True)
+                    lejos = 2.5 * d["atender_s"]
+                    for ancho, simples, cuidar in ((d["atender_s"], False, True), (lejos, True, True), (lejos, False, False)):
+                        paso = self.buscar_paso(a, pend, desde, min(tope, desde + ancho), g, True, simples, cuidar)
                         if paso:
                             break
-                    pendientes.pop(0)
                     if paso:
+                        pendientes.pop(0)
                         fichas_genero, atendido = self.bib.generos()[nuevo], pedido
                     else:
-                        self.avisar(f"  Sin mezcla válida para el pedido '{pedido.texto}'")
+                        self.avisar(f"  '{pedido.texto}' no se deja mezclar con {a.nombre}: se intenta otra vez con la siguiente")
             elif ultimo:
                 break
             if paso is None:
-                for ancho in (normal[1], tope):
-                    paso = self.buscar_paso(a, fichas_genero, normal[0], ancho, g, False)
+                # Antes que cortar un coro, se busca más lejos en la canción
+                for ancho, cuidar in ((normal[1], True), (tope, True), (tope, False)):
+                    paso = self.buscar_paso(a, fichas_genero, normal[0], ancho, g, False, cuidar_coro=cuidar)
+                    if paso:
+                        break
+            if paso is None:
+                # Último recurso antes de callar la música: sin atajos, y si no, con cualquier canción de la biblioteca
+                for opciones in (fichas_genero, self.bib.fichas):
+                    self.corridas = {}
+                    paso = self.buscar_paso(a, opciones, normal[0], tope, g, False, cuidar_coro=opciones is fichas_genero, insistir=True)
                     if paso:
                         break
             if paso is None:

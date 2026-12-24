@@ -33,7 +33,7 @@ def _suma(factores: dict, pesos: dict):
     return sum(pesos[k] * v for k, v in factores.items()) / sum(pesos[k] for k in factores)
 
 
-def generar(a, b, cfg: dict) -> tuple[list[Candidata], dict, object]:
+def generar(a, b, cfg: dict, cuidar_coro: bool = True, ceder: bool = True) -> tuple[list[Candidata], dict, object]:
     """Uniones de la matriz cruzadas con las técnicas. Descarta sin renderizar lo que rompe una regla."""
     ha, hb, m, mc, reglas = a.huella, b.huella, comparar(a.huella, b.huella, cfg), cfg["motor"], cfg["reglas"]
     descartes: dict[str, int] = {}
@@ -49,18 +49,22 @@ def generar(a, b, cfg: dict) -> tuple[list[Candidata], dict, object]:
                 descartes[f"{t.nombre}: beat o compás poco seguro"] = 1
                 continue
             vale = m.permitido.copy()
-            for regla, mascara in (comunes_reglas | t.requisitos(ha, hb, m, largo, reglas)).items():
+            sale, entra = t.cruce(largo)
+            propias = t.requisitos(ha, hb, m, largo, reglas)
+            if cuidar_coro:
+                propias["A saldría en pleno coro"] = ~ganchos.corta_coro(ha, sale)[:, None]
+            for regla, mascara in (comunes_reglas | propias).items():
                 falla = vale & ~mascara
                 descartes[f"{t.nombre}: {regla}"] = descartes.get(f"{t.nombre}: {regla}", 0) + int(falla.sum())
                 vale &= mascara
             f = {k: np.broadcast_to(x, vale.shape) for k, x in t.factores(ha, hb, m, largo).items()}
             # A sale con su momento hit completo y B queda al frente en el suyo, o justo antes
-            sale, entra = t.cruce(largo)
             f["hit"] = 0.5 * ganchos.al_salir(ha, sale)[:, None] + 0.5 * ganchos.al_entrar(hb, entra)[None]
-            f["gusto"] = np.float64(gustos.get(t.nombre, 0.5))
+            f["gusto"] = np.float64(gustos.get(t.nombre, gustos.get("", 0.5)))
             mapas.append((t, largo, f, np.where(vale, _suma(f, mc["pesos"]), -np.inf)))
-    if not mapas:
-        return [], descartes, m
+    if not any(np.isfinite(p).any() for *_, p in mapas):
+        # Sin salidas buenas, es preferible cortar un coro a quedarse sin mezcla
+        return generar(a, b, cfg, False) if cuidar_coro and ceder else ([], descartes, m)
 
     ca, cb = ha["frag_compas"], hb["frag_compas"]
     comunes = zonas(np.max([p for *_, p in mapas], 0), ca, cb, mc["uniones"], mc["zona_compases"])
@@ -88,7 +92,7 @@ def repartir(candidatas: list[Candidata], cuantas: int) -> list[Candidata]:
 
 def puntuar(c: Candidata, historial: list[str], cfg: dict) -> tuple[float, dict]:
     memoria = historial[-cfg["motor"]["memoria_variedad"]:]
-    usos = memoria.count(c.tecnica.nombre)
+    usos = memoria.count(c.tecnica.nombre) * (0.5 if c.tecnica.nombre == "inventada" else 1)  # cada receta ya es distinta
     f = {**c.factores, "variedad": 1 / (1 + 2 * usos)}
     return float(_suma(f, cfg["motor"]["pesos"])), f
 
@@ -105,7 +109,7 @@ def mezclar(a, b, cfg: dict, detector, perfil: str, semilla: int, historial: lis
         c.medidas = medir.medir(r, a, b, detector, cfg)
         c.rotas = medir.reglas_rotas(c.medidas, r, reglas)
         c.medidas |= {"inicio_s": round(r.inicio / medir.FS, 2), "entrada_s": round(r.entrada / medir.FS, 2),
-                      "fin_s": round(r.fin / medir.FS, 2), "notas": r.notas}
+                      "fin_s": round(r.fin / medir.FS, 2), "notas": r.notas, "receta": r.receta}
         c.factores["limpieza"] = medir.limpieza(c.medidas, r, reglas) if not c.rotas else 0.0
         (rechazadas if c.rotas else validas).append(c)
         if c.rotas:

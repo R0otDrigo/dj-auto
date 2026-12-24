@@ -32,3 +32,7 @@
 | 2026-12-23 | El motor pondera las técnicas con los votos, con 6 votos de prudencia | Es lo único que los 65 votos distinguen | Entrenar ya un modelo: memorizaría |
 | 2026-12-23 | Regla nueva: ningún hueco de más de 0,35 s en la transición | Salió uno de 0,75 s en Wake Me Up | Revisarlo a oído |
 | 2026-12-23 | La página esconde lo ya calificado | El usuario no sabía si debía repetirlo | Mostrar todo |
+| 2026-12-23 | SongFormer para coros, en un entorno aparte | Mis fórmulas ponían el hit a mitad de estrofa | All-In-One: menos preciso en su comparación y difícil en Windows |
+| 2026-12-23 | Técnica que inventa recetas con búsqueda evolutiva | El usuario no quiere siempre los mismos efectos | DJtransGAN: solo volumen y ecualizador, sin capas |
+| 2026-12-23 | Impulso de curiosidad a lo que tiene menos de 10 votos | Sin probar lo nuevo no se sabe si gusta | Elegir siempre lo ya votado |
+| 2026-12-23 | Trabajo pesado con vigilante: 5 GB de RAM y 700 MB de video libres, 86 grados | La PC se colgó | Bajar solo el tamaño del modelo |
