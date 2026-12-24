@@ -36,3 +36,15 @@
 | 2026-12-23 | Técnica que inventa recetas con búsqueda evolutiva | El usuario no quiere siempre los mismos efectos | DJtransGAN: solo volumen y ecualizador, sin capas |
 | 2026-12-23 | Impulso de curiosidad a lo que tiene menos de 10 votos | Sin probar lo nuevo no se sabe si gusta | Elegir siempre lo ya votado |
 | 2026-12-23 | Trabajo pesado con vigilante: 5 GB de RAM y 700 MB de video libres, 86 grados | La PC se colgó | Bajar solo el tamaño del modelo |
+| 2026-12-23 | Separación medida con el golpe real de la batería, límite igual (20 ms) | El usuario lo dejó a mi criterio. En 7 parejas, un desajuste puesto a propósito de 30 ms se siguió detectando | Subir el límite |
+| 2026-12-23 | Con más de 4 % de diferencia, A y B se acercan a un tempo intermedio (solo `inventada`) | Lo pidió el usuario en dos comentarios | Estirar solo B |
+| 2026-12-23 | De ECC solo dos skills copiadas | Trae 329, casi todas ajenas al proyecto, y ganchos que corren solos en cada sesión | Instalar el plugin completo |
+| 2026-12-23 | Graphify en su propia carpeta y solo para el código, sin sus ganchos | Trabaja local y sirve para ubicar funciones | `graphify claude install`, que se mete en cada búsqueda |
+| 2026-12-24 | Coros pegados cuentan como un solo momento hit | SongFormer parte coros largos en 20 de 36 canciones y A salía en medio | Tratar cada trozo aparte |
+| 2026-12-24 | Una corrección de ritmo de más de 8 ms necesita una segunda cuenta que la confirme | La medida usaba la misma cuenta que coloca los beats y podía aprobarse sola | Confiar en una sola |
+| 2026-12-24 | Entradas por ola: inicio, antes del coro o hit, con duración propia | El usuario pidió no comerse las canciones: sonaban 107 s de mediana | Subir solo `maximo_s` |
+| 2026-12-24 | Modelo del gusto propio con regresión logística, influencia según su examen con votos no vistos | El usuario quiere que aprenda solo al votar; con 92 votos una red memorizaría | Esperar a 300 votos |
+| 2026-12-24 | Las recetas votadas buenas son padres de las nuevas | El usuario quiere que mejore lo que ya tiene y descubra más | Pesos al azar en cada pareja |
+| 2026-12-24 | En vivo, una transición que llega tarde se guarda para la segunda pasada | En una PC lenta se descartaba y se buscaba de nuevo sin fin | Buscar otra vez |
+| 2026-12-24 | La interfaz será un programa de Windows con ventana propia | Lo decidió el usuario; reemplaza a la rocola y a la página web | Página web |
+| 2026-12-24 | Propuesta sin decidir: publicar como código abierto con licencia tipo GPL cuando funcione en otra PC | SongFormer no permite vender y Demucs no lo deja claro | Vender ya |

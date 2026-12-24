@@ -55,5 +55,5 @@ class CambioBajo(t.Tecnica):
         ya[t.VOZ] *= sale
         yb[t.VOZ] = e.cruda[t.VOZ] * np.maximum(vb, 0.8) * entra
         db = t.dar_cuerpo(yb, cruda, medio, paso, cfg)
-        return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=medio, fin=fin,
+        return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), a_golpes=cruda[0], b_golpes=e.cruda[0], inicio=e.desde, entrada=medio, fin=fin,
                         beat=paso, colocada=e, juntas=(e.desde, fin), uniones=[ini, medio, fin], notas=t.nota_anticipo(e) + t.nota_cuerpo(db))

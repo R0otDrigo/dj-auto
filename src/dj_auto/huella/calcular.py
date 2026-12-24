@@ -38,8 +38,8 @@ def suavizar(t: np.ndarray, ventana: int = 8) -> np.ndarray:
     return salida
 
 
-def desfase_golpes(bateria: np.ndarray, t: np.ndarray) -> float:
-    """Segundos entre la rejilla y el ataque real de la batería, mediana de los beats con golpe claro."""
+def ataques(bateria: np.ndarray, t: np.ndarray, minimo: int = 16) -> tuple[float, float] | None:
+    """(segundos entre la rejilla y el ataque real de la batería, claridad de 0 a 1). None si no se puede saber."""
     ms = FS // 1000
     x = bateria.mean(1)
     x = (x[: len(x) // ms * ms].reshape(-1, ms) ** 2).mean(1)      # energía cada 1 ms
@@ -51,18 +51,25 @@ def desfase_golpes(bateria: np.ndarray, t: np.ndarray) -> float:
     ataque[i] = np.log((suma[i + 12] - suma[i]) / 12 + piso) - np.log((suma[i] - suma[i - 12]) / 12 + piso)
     centros = np.round(t * FS / ms).astype(int)  # cada paso son 44 muestras, no 1 ms exacto
     centros = centros[(centros > 70) & (centros < len(ataque) - 70)]
-    if len(centros) < 16:
-        return DESFASE_TIPICO
+    if len(centros) < minimo:
+        return None
     v = ataque[centros[:, None] + np.arange(-60, 61)]
     fuerza = v.max(1)
     d = v.argmax(1)[fuerza > np.percentile(fuerza, 40)] - 60
     medio = np.median(d)
     cerca = d[np.abs(d - medio) <= 12]
-    if abs(medio) > 45:
+    if abs(medio) > 45 or not len(cerca):
+        return None
+    return float(cerca.mean()) * ms / FS, float(np.clip((len(cerca) / len(d) - 0.3) / 0.4, 0, 1))
+
+
+def desfase_golpes(bateria: np.ndarray, t: np.ndarray) -> float:
+    """Corrección de la rejilla. Con golpes poco claros se acerca al valor típico: corregir solo una canción las separaría."""
+    r = ataques(bateria, t)
+    if r is None:
         return DESFASE_TIPICO
-    # Con golpes poco claros se acerca al valor típico: corregir solo una canción de la pareja las separaría
-    peso = float(np.clip((len(cerca) / len(d) - 0.3) / 0.4, 0, 1))
-    return peso * float(cerca.mean()) / 1000 + (1 - peso) * DESFASE_TIPICO
+    d, peso = r
+    return peso * d + (1 - peso) * DESFASE_TIPICO
 
 
 def tono(croma: np.ndarray) -> tuple[int, bool, float]:

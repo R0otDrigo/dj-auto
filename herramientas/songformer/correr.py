@@ -49,7 +49,8 @@ conformer.Wav2Vec2ConformerSelfAttention.forward = atencion
 equipo = "cuda" if torch.cuda.is_available() else "cpu"
 if equipo == "cuda":
     # Tope de memoria de video: si no alcanza, falla esa canción. Sin tope, Windows usa la RAM y la PC puede congelarse
-    torch.cuda.set_per_process_memory_fraction(0.75)
+    libre, total = torch.cuda.mem_get_info()
+    torch.cuda.set_per_process_memory_fraction(min(0.75, max(0.05, (libre - 1.2e9) / total)))  # descuenta lo que ya usan otros
 torch.set_num_threads(4)
 modelo = SongFormerModel(SongFormerConfig.from_pretrained(repo))
 pesos = {modelo._fix_state_dict_key_on_load(k)[0]: v for k, v in load_file(Path(repo) / "model.safetensors").items()}
@@ -88,7 +89,9 @@ for t in trabajos:
         print("SIN MEMORIA, se salta", Path(t["audio"]).stem, flush=True)
         torch.cuda.empty_cache()
         continue
-    Path(t["salida"]).write_text(json.dumps([{k: (round(float(v), 2) if k != "label" else v) for k, v in s.items()} for s in r]), "utf-8")
+    parcial = Path(t["salida"] + ".tmp")
+    parcial.write_text(json.dumps([{k: (round(float(v), 2) if k != "label" else v) for k, v in s.items()} for s in r]), "utf-8")
+    os.replace(parcial, t["salida"])  # nunca queda un archivo a medias
     uso = torch.cuda.max_memory_allocated() / 1e9 if equipo == "cuda" else 0
     print(f"{time.time() - t0:.1f} s, {uso:.1f} GB", Path(t["audio"]).stem, flush=True)
     time.sleep(1)  # deja respirar a la pantalla y al equipo

@@ -1,0 +1,215 @@
+"""Aprende solo de los votos, dentro de esta PC y sin internet.
+
+Cada voto cambia dos cosas en la siguiente mezcla:
+- Un modelo del gusto: probabilidad de que una mezcla guste según sus medidas. Solo influye en la medida en que haya
+  acertado con votos que no había visto; si no supera al promedio por técnica, no se usa.
+- Las recetas inventadas: las votadas buenas son padres de las nuevas y las malas se evitan.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+from dj_auto.config import carpeta
+
+FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit")
+TECNICAS = ("eco y salida", "loop que se acorta", "cambio de bajo", "corte en el uno", "voz sobre ritmo", "inventada")
+MINIMO = 30        # votos para empezar a probar el modelo
+RECIENTES = 1000   # aprende de los últimos votos: el gusto cambia y el costo no crece con los años
+EXAMENES = 30      # veces que se examina, como mucho
+PARIENTES = 60     # recetas buenas y malas que pueden ser padres
+_cache: dict[str, tuple] = {}
+
+
+def ejemplo(m: dict) -> dict:
+    """Lo que hace falta recordar de una mezcla. Sirve igual para un reporte guardado y para una candidata nueva."""
+    med = m["medidas"]
+    return {"tecnica": m["tecnica"], "beats": m["beats"], "factores": {k: float(m["factores"].get(k, 0.5)) for k in FACTORES},
+            "separacion_ms": float(med["separacion_ms"]), "salto_db": float(med["salto_db"]),
+            "voces": float(med["voces_juntas_beats"]), "receta": med.get("receta") or {}}
+
+
+def de_candidata(c) -> dict:
+    return ejemplo({"tecnica": c.tecnica.nombre, "beats": c.largo, "factores": c.factores, "medidas": c.medidas})
+
+
+def _lineas(p: Path) -> list[dict]:
+    return [json.loads(x) for x in p.read_text("utf-8").splitlines() if x.strip()] if p.exists() else []
+
+
+def recordar(cfg: dict) -> list[dict]:
+    """Votos con las medidas de su mezcla, en orden. Copia lo nuevo a un archivo propio: borrar los audios no borra lo aprendido."""
+    ev = carpeta(cfg, "evaluacion")
+    votos, memoria = ev / "escuchas.jsonl", ev / "aprendizaje.jsonl"
+    if not votos.exists():
+        return []
+    marca = votos.stat().st_mtime_ns, votos.stat().st_size
+    if _cache.get(str(ev), (None,))[0] == marca:
+        return _cache[str(ev)][1]
+    guardados = {(x["sesion"], x["archivo"]): x["mezcla"] for x in _lineas(memoria)}
+    notas = {}
+    for x in _lineas(votos):
+        clave = x["sesion"], x["archivo"]
+        notas.pop(clave, None)   # un voto cambiado cuenta como el más reciente
+        notas[clave] = x["nota"] == "buena"
+    nuevos, reportes = [], {}
+    if "salidas" in cfg["rutas"]:
+        for s, a in notas:
+            if (s, a) in guardados:
+                continue
+            if s not in reportes:
+                r = carpeta(cfg, "salidas") / "mezclas" / s / "reporte.json"
+                reportes[s] = {m["archivo"]: m for m in json.loads(r.read_text("utf-8"))["mezclas"]} if r.exists() else {}
+            if a in reportes[s]:
+                guardados[s, a] = ejemplo(reportes[s][a])
+                nuevos.append({"sesion": s, "archivo": a, "mezcla": guardados[s, a]})
+    if nuevos:
+        with memoria.open("a", encoding="utf-8") as f:
+            f.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in nuevos))
+    r = [guardados[k] | {"sesion": k[0], "buena": v} for k, v in notas.items() if k in guardados]
+    _cache[str(ev)] = marca, r, {}
+    return r
+
+
+def votar_en_vivo(cfg: dict, sesion: str, numero: int, paso: dict, buena: bool) -> None:
+    """Guarda el voto de una transición que acaba de sonar. No hay audio ni reporte: se guardan sus medidas."""
+    ev = carpeta(cfg, "evaluacion")
+    ev.mkdir(parents=True, exist_ok=True)
+    clave = {"sesion": sesion, "archivo": f"{numero}-{paso['tecnica'].replace(' ', '-')}.wav"}
+    with (ev / "aprendizaje.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(clave | {"mezcla": ejemplo(paso)}, ensure_ascii=False) + "\n")
+    with (ev / "escuchas.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"fecha": time.strftime("%Y-%m-%dT%H:%M:%S")} | clave | {"nota": "buena" if buena else "mala", "comentario": "", "errores": [], "a": paso["a"], "b": paso["b"]}, ensure_ascii=False) + "\n")
+
+
+def _rasgos(xs: list[dict]) -> np.ndarray:
+    """Números comparables entre sí: casi todos quedan entre -1 y 1."""
+    filas = []
+    for x in xs:
+        capas = np.array(x["receta"].get("capas") or np.zeros((4, 1))) / 3
+        doble = float((capas[1] * capas[2]).mean()) if x["receta"] else 0.0   # melodía de A sobre batería de B
+        filas.append([2 * x["factores"][k] - 1 for k in FACTORES] + [float(x["tecnica"] == t) for t in TECNICAS]
+                     + [x["beats"] / 16 - 1, x["separacion_ms"] / 10 - 1, abs(x["salto_db"]) / 2 - 1, x["voces"] - 0.5, doble])
+    return np.nan_to_num(np.array(filas, float))
+
+
+def _ajustar(X: np.ndarray, y: np.ndarray, freno: float) -> np.ndarray:
+    """Regresión logística con freno: con pocos votos los pesos se quedan cerca de cero."""
+    Z = np.c_[X, np.ones(len(X))]
+    w, F = np.zeros(Z.shape[1]), np.diag([freno] * X.shape[1] + [0.05])
+    for _ in range(25):
+        p = 1 / (1 + np.exp(-np.clip(Z @ w, -30, 30)))
+        paso = np.linalg.solve((Z * (p * (1 - p))[:, None]).T @ Z + F, Z.T @ (y - p) - F @ w)
+        w += paso
+        if np.abs(paso).max() < 1e-6:
+            break
+    return w
+
+
+def _predecir(w: np.ndarray, X: np.ndarray) -> np.ndarray:
+    return 1 / (1 + np.exp(-np.clip(np.c_[X, np.ones(len(X))] @ w, -30, 30)))
+
+
+def _promedio(antes: list[dict], xs: list[dict]) -> np.ndarray:
+    """La referencia a vencer: cuánto gusta cada técnica."""
+    media = np.mean([x["buena"] for x in antes])
+    votos: dict[str, list] = {}
+    for x in antes:
+        votos.setdefault(x["tecnica"], []).append(x["buena"])
+    return np.array([(sum(g := votos.get(x["tecnica"], [])) + 6 * media) / (len(g) + 6) for x in xs])
+
+
+def _examinar(datos: list[dict], freno: float) -> dict:
+    """Pasa por las sesiones en orden: predice cada una solo con lo votado antes, como en la vida real."""
+    sesiones = list(dict.fromkeys(x["sesion"] for x in datos))
+    # Con muchas sesiones se juntan en grupos: el examen cuesta lo mismo con 200 votos que con 20 000
+    grupo = {s: k * min(EXAMENES, len(sesiones)) // len(sesiones) for k, s in enumerate(sesiones)}
+    datos = sorted(datos, key=lambda x: grupo[x["sesion"]])
+    g, X = np.array([grupo[x["sesion"]] for x in datos]), _rasgos(datos)
+    voto = np.array([x["buena"] for x in datos], float)
+    y, modelo, base = [], [], []
+    for k in np.unique(g):
+        n, m = np.searchsorted(g, [k, k + 1])
+        if n < 20 or voto[:n].min() == voto[:n].max():
+            continue
+        y += list(voto[n:m])
+        modelo += list(_predecir(_ajustar(X[:n], voto[:n], freno), X[n:m]))
+        base += list(_promedio(datos[:n], datos[n:m]))
+    if len(y) < 10:
+        return {"probados": len(y), "mejora": 0.0, "confianza": 0.0}
+    y, modelo, base = np.array(y, float), np.array(modelo), np.array(base)
+    error = lambda p: -(y * np.log(np.clip(p, 0.01, 1)) + (1 - y) * np.log(np.clip(1 - p, 0.01, 1)))
+    d = error(base) - error(modelo)
+    seguro = float(d.mean() / (d.std(ddof=1) / np.sqrt(len(d)) + 1e-9))   # cuántas veces supera a su propia duda
+    return {"probados": len(y), "mejora": round(float(d.mean()), 4), "seguridad": round(seguro, 2),
+            "acierto_modelo": round(float(((modelo > 0.5) == y).mean()), 3), "acierto_promedio": round(float(((base > 0.5) == y).mean()), 3),
+            "confianza": float(np.clip(seguro / 2, 0, 1)) if d.mean() > 0 else 0.0}
+
+
+def modelo(cfg: dict) -> tuple[np.ndarray | None, dict]:
+    """El modelo con todos los votos y su examen. Se rehace solo cuando hay votos nuevos."""
+    todos = recordar(cfg)
+    datos = todos[-RECIENTES:]
+    if len(datos) < MINIMO or len({x["buena"] for x in datos}) < 2:
+        return None, {"votos": len(todos), "confianza": 0.0}
+    guardado = _cache[str(carpeta(cfg, "evaluacion"))][2]
+    if "modelo" not in guardado:
+        freno = cfg.get("motor", {}).get("freno_aprendizaje", 4.0)
+        guardado["modelo"] = (_ajustar(_rasgos(datos), np.array([x["buena"] for x in datos], float), freno),
+                              {"votos": len(todos)} | _examinar(datos, freno))
+    return guardado["modelo"]
+
+
+def ajustar_gusto(cfg: dict, c) -> None:
+    """Mezcla lo que gusta la técnica con lo que el modelo opina de esta mezcla en particular."""
+    w, examen = modelo(cfg)
+    k = examen["confianza"]
+    if w is not None and k > 0:
+        c.factores["gusto"] = (1 - k) * c.factores.get("gusto", 0.5) + k * float(_predecir(w, _rasgos([de_candidata(c)]))[0])
+
+
+# --- Recetas que evolucionan ---
+
+def familia(cfg: dict) -> tuple[list[dict], list[dict]]:
+    """Recetas votadas buenas y malas."""
+    r = [x for x in recordar(cfg) if x["receta"].get("capas")]
+    return [x["receta"] for x in r if x["buena"]][-PARIENTES:], [x["receta"] for x in r if not x["buena"]][-PARIENTES:]
+
+
+def al_largo(capas, n: int) -> np.ndarray:
+    """La misma receta contada en `n` compases."""
+    v = np.array(capas, int)
+    return v[:, np.round(np.linspace(0, v.shape[1] - 1, n)).astype(int)]
+
+
+def heredar_pesos(buenas: list[dict], base: np.ndarray, azar) -> np.ndarray:
+    """Criterio para juzgar recetas: hijo de uno que gustó, con cambios pequeños. A veces nace de cero para descubrir algo nuevo."""
+    con = [r["pesos"] for r in buenas if len(r.get("pesos", ())) == len(base)]
+    if not con or azar.random() < 1 / (1 + 0.5 * len(con)):
+        return base * azar.uniform(0.6, 1.5, len(base))
+    return np.clip(np.array(con[int(azar.integers(len(con)))]) * np.exp(azar.normal(0, 0.15, len(base))), 0.4 * base, 2.2 * base)
+
+
+def sortear(opciones: tuple, clave: str, inicial: tuple, buenas: list[dict], malas: list[dict], azar) -> str:
+    """Prueba más lo que gusta sin dejar de probar el resto (muestreo de Thompson)."""
+    cuenta = lambda rs, o: sum(r.get(clave) == o for r in rs)
+    if not buenas and not malas:
+        return str(azar.choice(opciones, p=inicial))
+    notas = [p * azar.beta(2 + cuenta(buenas, o), 2 + cuenta(malas, o)) for o, p in zip(opciones, inicial)]
+    return str(azar.choice(opciones, p=np.array(notas) / sum(notas)))
+
+
+def resumen(cfg: dict) -> str:
+    _, e = modelo(cfg)
+    b, m = familia(cfg)
+    r = [f"{e['votos']} votos recordados. Recetas inventadas: {len(b)} buenas y {len(m)} malas."]
+    if "acierto_modelo" in e:
+        r.append(f"Examen con {e['probados']} votos que no había visto: el modelo acierta {e['acierto_modelo']:.0%}; "
+                 f"el promedio por técnica, {e['acierto_promedio']:.0%}.")
+    r.append(f"Influencia del modelo al elegir: {e['confianza']:.0%}." if e["confianza"] else
+             "El modelo todavía no influye: no supera al promedio por técnica. Las recetas sí evolucionan.")
+    return "\n".join(r)

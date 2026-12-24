@@ -33,6 +33,6 @@ class Corte(t.Tecnica):
         fin = t.soltar(ya, cruda, ent, paso, m.armonia[i, j], cfg) if n else ent
         db = t.dar_cuerpo(yb, cruda, ent, paso, cfg)
         return t.Mezcla(
-            a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=ent, fin=fin,
+            a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), a_golpes=cruda[0], b_golpes=e.cruda[0], inicio=e.desde, entrada=ent, fin=fin,
             beat=paso, colocada=e, juntas=(e.desde, fin) if e.beats else None, uniones=[ent], notas=t.nota_anticipo(e) + t.nota_cuerpo(db),
         )

@@ -7,12 +7,9 @@ import re
 
 from dj_auto.config import carpeta
 
-CURIOSIDAD = 0.6  # impulso a lo que casi no se ha votado; llega a cero con 10 votos
-PRUDENCIA = 6  # votos imaginarios al promedio: evita que dos votos manden
 
-
-def por_tecnica(cfg: dict) -> dict[str, float]:
-    """Probabilidad estimada de voto bueno para cada técnica ya votada."""
+def votos(cfg: dict) -> dict[str, list[bool]]:
+    """Votos de cada técnica: True es bueno."""
     archivo = carpeta(cfg, "evaluacion") / "escuchas.jsonl"
     if not archivo.exists():
         return {}
@@ -23,10 +20,22 @@ def por_tecnica(cfg: dict) -> dict[str, float]:
             ultimos[x["sesion"], x["archivo"]] = x["nota"] == "buena"
     if not ultimos:
         return {}
-    media = sum(ultimos.values()) / len(ultimos)
-    votos: dict[str, list[bool]] = {}
+    salida: dict[str, list[bool]] = {}
     for (_, nombre), buena in ultimos.items():
-        votos.setdefault(re.sub(r"^\d+-|\.wav$", "", nombre).replace("-", " "), []).append(buena)
-    # Sin probar lo nuevo nunca se sabría si gusta
-    return {"": media + CURIOSIDAD} | {
-        t: (sum(v) + PRUDENCIA * media) / (len(v) + PRUDENCIA) + CURIOSIDAD * max(0, 1 - len(v) / 10) for t, v in votos.items()}
+        salida.setdefault(re.sub(r"^\d+-|\.wav$", "", nombre).replace("-", " "), []).append(buena)
+    return salida
+
+
+def por_tecnica(cfg: dict) -> dict[str, float]:
+    """Probabilidad estimada de voto bueno para cada técnica ya votada. La clave "" es para las que no tienen votos."""
+    v = votos(cfg)
+    if not v:
+        return {}
+    prudencia = cfg.get("motor", {}).get("prudencia_votos", 6)  # votos imaginarios al promedio: evita que dos votos manden
+    media = sum(sum(x) for x in v.values()) / sum(len(x) for x in v.values())
+    return {"": media} | {t: (sum(x) + prudencia * media) / (len(x) + prudencia) for t, x in v.items()}
+
+
+def curiosidad(cfg: dict, tecnica: str) -> float:
+    """1 si nunca se votó, 0 con suficientes votos. Sin probar lo nuevo nunca se sabría si gusta."""
+    return max(0.0, 1 - len(votos(cfg).get(tecnica, [])) / cfg.get("motor", {}).get("curiosidad_votos", 10))

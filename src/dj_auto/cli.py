@@ -1,4 +1,4 @@
-"""Comandos: analizar, revisar, mezclar, dj, escuchar, resultados y estado"""
+"""Comandos: analizar, revisar, mezclar, dj, vivo, escuchar, resultados y estado"""
 
 from __future__ import annotations
 
@@ -28,15 +28,24 @@ def main() -> None:
     d.add_argument("inicio", help="género o parte del nombre de una canción")
     d.add_argument("--minutos", type=float, default=10)
     d.add_argument("--pedido", action="append", default=[], metavar="M:SS=TEXTO", help="a ese minuto alguien pide un género o canción")
+    d.add_argument("--ritmo", choices=["tranquilo", "normal", "rapido"], help="cuánto suena cada canción")
     d.add_argument("--semilla", type=int, default=1)
     d.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
+    v = sub.add_parser("vivo", help="toca por los parlantes y recibe pedidos por la consola mientras suena")
+    v.add_argument("inicio", help="género o parte del nombre de una canción")
+    v.add_argument("--ritmo", choices=["tranquilo", "normal", "rapido"], help="cuánto suena cada canción")
+    v.add_argument("--semilla", type=int, default=1)
+    v.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
     e = sub.add_parser("escuchar", help="página para opinar de las mezclas y hacer la prueba a ciegas")
     e.add_argument("--puerto", type=int, default=8766)
     e.add_argument("--sin-abrir", action="store_true")
     sub.add_parser("resultados", help="resultado de la prueba a ciegas")
+    sub.add_parser("aprendido", help="qué ha aprendido de tus votos")
     sub.add_parser("estado", help="cuenta canciones y veredictos")
     args = p.parse_args()
     cfg = config.cargar()
+    if getattr(args, "ritmo", None):
+        cfg["dj"]["ritmo"] = args.ritmo
 
     if args.orden == "analizar":
         from dj_auto.proceso import analizar
@@ -70,6 +79,17 @@ def main() -> None:
                 m, _, s = hora.partition(":")
                 pedidos.append(Pedido(int(m) * 60 + int(s), texto))
             crear(cfg, args.inicio, args.minutos, pedidos, args.perfil, args.semilla)
+        except ValueError as e:
+            sys.exit(str(e))
+    elif args.orden == "aprendido":
+        from dj_auto.motor.aprender import resumen
+
+        print(resumen(cfg))
+    elif args.orden == "vivo":
+        from dj_auto.motor.vivo import iniciar
+
+        try:
+            iniciar(cfg, args.inicio, args.perfil, args.semilla)
         except ValueError as e:
             sys.exit(str(e))
     elif args.orden == "escuchar":

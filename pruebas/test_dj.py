@@ -1,14 +1,16 @@
 """Sesión continua con canciones sintéticas: sin saltos en las uniones, con beat parejo y atendiendo pedidos."""
 
 import copy
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from conftest import FS
 from test_motor import CFG, detector, falsa  # noqa: F401
 
+from dj_auto.huella import ganchos
 from dj_auto.motor import gusto
-from dj_auto.motor.dj import DJ, Pedido
+from dj_auto.motor.dj import DJ, Estado, Pedido
 
 
 class BibliotecaFalsa:
@@ -40,7 +42,7 @@ class BibliotecaFalsa:
 @pytest.fixture(scope="module")
 def sesion(detector):  # noqa: F811
     cfg = copy.deepcopy(CFG)
-    cfg["dj"] |= {"minimo_s": 30, "maximo_s": 70, "resto_b_s": 60, "opciones": 1}
+    cfg["dj"] |= {"minimo_s": 30, "maximo_s": 70, "resto_b_s": 60, "opciones": 1, "ritmo": None}
     canciones = [falsa("a", 96, (3,), 1), falsa("b", 100, (0, 2, 4, 6), 2), falsa("c", 98, (1, 5), 3), falsa("d", 97, (2, 4), 4)]
     for c, g in zip(canciones, "xxxy"):
         c.genero = g
@@ -61,7 +63,7 @@ def test_no_repite_y_atiende_el_pedido(sesion):
 
 def test_un_pedido_que_no_se_puede_mezclar_no_se_pierde(detector):  # noqa: F811
     cfg = copy.deepcopy(CFG)
-    cfg["dj"] |= {"minimo_s": 30, "maximo_s": 70, "resto_b_s": 60, "opciones": 1}
+    cfg["dj"] |= {"minimo_s": 30, "maximo_s": 70, "resto_b_s": 60, "opciones": 1, "ritmo": None}
     canciones = [falsa("a", 96, (3,), 1), falsa("b", 100, (0, 2, 4, 6), 2), falsa("d", 97, (2, 4), 4)]
     for c, g in zip(canciones, "xxy"):
         c.genero = g
@@ -108,4 +110,35 @@ def test_el_gusto_sale_de_los_votos_con_prudencia(tmp_path):
         "\n".join(f'{{"sesion": "{s}", "archivo": "{a}", "nota": "{n}"}}' for s, a, n in votos), "utf-8")
     g = gusto.por_tecnica(cfg)
     assert 0.1 < g["corte"] < 0.5 < g["eco y salida"] < 0.9
-    assert g[""] > g["eco y salida"]   # lo que nunca se votó tiene impulso para que se pruebe
+    assert g["corte"] < g[""] < g["eco y salida"]
+    # Lo que nunca se votó tiene un impulso aparte para que se pruebe: no se hace pasar por gusto
+    assert gusto.curiosidad(cfg, "nueva") == 1 and gusto.curiosidad(cfg, "corte") == 0
+
+
+def test_tipos_de_entrada_y_cuanto_suena():
+    h = {"compases": np.arange(100), "frag_compas": np.arange(0, 100, 2), "hits": np.array([[24, 40, 0.9], [60, 76, 1.0]])}
+    assert [ganchos.clase_entrada(h, k) for k in (4, 16, 24, 22, 32, 52, 60)] == ["inicio", "inicio", "hit", "antes", "antes", "antes", "hit"]
+    mejor = lambda tipo: int(h["frag_compas"][ganchos.al_entrar(h, 0, tipo).argmax()])
+    assert mejor("inicio") == 0 and mejor("antes") in (16, 52) and mejor("hit") == 60
+    dj = DJ.__new__(DJ)
+    dj.cfg = copy.deepcopy(CFG)
+    a = SimpleNamespace(huella={"bpm": 96.0, "duracion": 260.0})
+    for ritmo, plan in CFG["dj"]["ritmos"].items():
+        dj.cfg["dj"]["ritmo"] = ritmo
+        for tipo, (menos, mas) in plan["suena"].items():
+            libre, (desde, hasta), tope = dj.ventana(Estado(a, 1.0, [], entro=10.0, tipo=tipo))
+            assert desde == min(10 + menos, tope - 45) and hasta <= tope and hasta - desde <= mas - menos
+    # Una canción que ya va por el final todavía tiene dónde buscar salida
+    _, (desde, hasta), tope = dj.ventana(Estado(a, 1.0, [], entro=150.0, tipo="inicio"))
+    assert hasta - desde >= 40 and hasta <= tope
+
+
+def test_la_ola_se_repite_y_un_pedido_no_la_mueve():
+    dj = DJ.__new__(DJ)
+    dj.cfg = copy.deepcopy(CFG)
+    ola = CFG["dj"]["ritmos"][CFG["dj"]["ritmo"]]["ola"]
+    e = Estado(None, 1.0, [])
+    vistos = []
+    for e.turno in range(2 * len(ola)):
+        vistos.append(list(dj.ola(e)))
+    assert vistos == ola + ola and {x[0] for x in ola} == {"inicio", "antes", "hit"}

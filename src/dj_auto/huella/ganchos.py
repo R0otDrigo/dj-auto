@@ -134,24 +134,53 @@ def con_estructura(h: dict, partes: list[dict]) -> dict:
     return r
 
 
+def bloques(h: dict) -> list[tuple[int, int]]:
+    """Momentos hit seguidos, unidos: el modelo parte un coro largo en varios, pero para quien baila es uno solo."""
+    salida: list[tuple[int, int]] = []
+    for a, b in sorted((int(a), int(b)) for a, b, _ in h["hits"]):
+        if salida and h.get("coros_seguros") and a <= salida[-1][1]:
+            salida[-1] = salida[-1][0], max(b, salida[-1][1])
+        else:
+            salida.append((a, b))
+    return salida
+
+
 def corta_coro(h: dict, mas: int) -> np.ndarray:
     """Por fragmento: True si A dejaría el frente en pleno coro. Solo se sabe con el modelo de estructura."""
     k = h["frag_compas"] + mas // 4
     r = np.zeros(len(k), bool)
     if h.get("coros_seguros"):
-        for a, b, _ in h["hits"]:
+        for a, b in bloques(h):
             r |= (k > a) & (k < b)
     return r
 
 
-def al_entrar(h: dict, mas: int) -> np.ndarray:
-    """Por fragmento: qué tan pronto llega un momento hit si B queda al frente `mas` beats después de su inicio."""
+def clase_entrada(h: dict, compas: int) -> str:
+    """Cómo entra una canción que queda al frente en ese compás: "hit", "antes" del hit o desde el "inicio"."""
+    faltan = [int(a) - compas for a, _, _ in h["hits"] if a >= compas - 1]
+    if faltan and min(faltan) <= 1:
+        return "hit"
+    primero = int(h["hits"][:, 0].min()) if len(h["hits"]) else len(h["compases"]) // 3
+    if compas < primero and compas <= 0.2 * len(h["compases"]):
+        return "inicio"
+    return "antes"
+
+
+def al_entrar(h: dict, mas: int, tipo: str = "hit") -> np.ndarray:
+    """Por fragmento: qué tan buena es la entrada si B queda al frente `mas` beats después de su inicio.
+
+    `tipo`: "hit" entra en el momento fuerte, "antes" lo prepara y "inicio" deja sonar la canción desde su comienzo.
+    """
     k = h["frag_compas"] + mas // 4
     r = np.full(len(k), 0.15)
+    if tipo == "inicio":
+        n = 0.2 * len(h["compases"])
+        es = np.array([clase_entrada(h, int(x)) == "inicio" for x in k])
+        return np.where(es, 1.0 - 0.4 * k / max(1.0, n), r)
+    pesos = [0.5, 0.9, 1.0] if tipo == "antes" else [1.0, 0.8, 0.65]
     for a, _, nota in h["hits"]:
         falta = a - k
-        # Entrar en el hit es lo mejor; 4 u 8 compases antes sirve de subida
-        valor = np.select([falta == 0, falta == 4, falta == 8], [1.0, 0.8, 0.65], 0.0)
+        valor = np.select([falta == 0, falta == 4, falta == 8], pesos, 0.0)
         r = np.maximum(r, valor * (0.6 + 0.4 * nota))
     return r
 
@@ -163,9 +192,9 @@ def al_salir(h: dict, mas: int) -> np.ndarray:
     for a, b, nota in h["hits"]:
         pasado = k - b
         valor = np.select([pasado == 0, (pasado > 0) & (pasado <= 4), (pasado > 4) & (pasado <= 8)], [1.0, 0.8, 0.6], 0.0)
-        # Si ahí mismo empieza otro momento hit, todavía no terminó del todo
-        sigue = 0.6 if any(x[0] == b for x in h["hits"]) else 1.0
-        r = np.maximum(r, valor * (0.6 + 0.4 * nota) * np.where(pasado == 0, sigue, 1.0))
-    for a, b, _ in h["hits"]:
-        r = np.where((k > a) & (k < b), 0.05, r)
+        r = np.maximum(r, valor * (0.6 + 0.4 * nota))
+    uniones = [b for _, b, _ in h["hits"]]
+    for a, b in bloques(h):
+        # Entre dos coros pegados el hit no ha terminado; si no queda otra, ahí se corta menos feo que a la mitad
+        r = np.where((k > a) & (k < b), np.where(np.isin(k, uniones), 0.2, 0.05), r)
     return r

@@ -16,7 +16,8 @@ import soundfile as sf
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
 from dj_auto.ficha import Biblioteca, genero
 from dj_auto.huella.cancion import preparar
-from dj_auto.motor import medir
+from dj_auto.huella.ganchos import clase_entrada
+from dj_auto.motor import aprender, medir
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.matriz import _parecido_tonal
 from dj_auto.motor.mezclar import explicar, generar, puntuar, repartir, tiempo
@@ -45,6 +46,32 @@ class Paso:
     union: int              # muestra de `audio` donde sigue B original
     sigue: int              # muestra de B donde continúa
     espera_s: float
+
+
+@dataclass
+class Estado:
+    """Lo que suena ahora. `cursor` y `entro` son de la canción; `reloj` es de la sesión."""
+
+    a: object
+    g: float                # volumen de la canción en la sesión
+    fichas: list[dict]      # de aquí salen las siguientes canciones
+    cursor: int = 0
+    entro: float = 0.0      # segundo de la canción en que quedó al frente
+    reloj: int = 0
+    tipo: str = "inicio"    # cómo entró: decide cuánto suena
+    turno: int = 0          # lugar en la ola de energía
+
+
+@dataclass
+class Parte:
+    """Un trozo de la sesión, ya decidido y listo para sonar."""
+
+    tipo: str               # "cancion", "transicion" o "final"
+    audio: np.ndarray
+    cancion: str            # la que suena, o la que entra si es una transición
+    genero: str
+    segundo: float          # segundo de la sesión en que empieza este trozo
+    paso: dict | None = None   # datos de la transición: técnica, medidas, pedido...
 
 
 class Biblioteca_DJ:
@@ -98,6 +125,13 @@ def _con(cfg: dict, a, desde: float, hasta: float) -> dict:
     return c
 
 
+def en_fase(x: np.ndarray, y: np.ndarray) -> int:
+    """Muestra de `y` desde la que la onda sigue mejor a `x`."""
+    c = np.correlate(y, x, "valid")
+    e = np.sqrt(np.convolve(y ** 2, np.ones(len(x)), "valid") + 1e-9)
+    return int(np.argmax(c / e))
+
+
 def unir(r, cruda_b: np.ndarray, total: int) -> tuple[int, int]:
     """Beat del final donde B ya va sola y a su tempo: (muestra en la transición, muestra en B)."""
     destino, orig = np.round(r.colocada.destino).astype(int), np.round(r.colocada.origen).astype(int)
@@ -107,13 +141,16 @@ def unir(r, cruda_b: np.ndarray, total: int) -> tuple[int, int]:
     x = r.b.sum(0)[p: p + n].mean(1)
     y = cruda_b[max(0, q - margen): q + n + margen].mean(1)
     if len(y) >= n + 2 * margen and np.abs(x).max() > 1e-4:
-        c = np.correlate(y, x, "valid")
-        e = np.sqrt(np.convolve(y ** 2, np.ones(n), "valid") + 1e-9)
-        q += int(np.argmax(c / e)) - margen
+        q += en_fase(x, y) - margen
     return p, q
 
 
 class DJ:
+    # En vivo se cambia por una función que recibe las mezclas válidas y dice si hay que dejar de buscar
+    interrumpir = staticmethod(lambda validas: False)
+    # Y por otra que recibe la muestra de A donde empezaría la mezcla y dice si todavía alcanza el tiempo
+    alcanza = staticmethod(lambda origen: True)
+
     def __init__(self, cfg: dict, perfil, detector, semilla: int = 1, avisar=print):
         self.cfg, self.perfil, self.detector, self.avisar = cfg, perfil, detector, avisar
         self.bib = Biblioteca_DJ(cfg, perfil)
@@ -123,11 +160,36 @@ class DJ:
         self.rechazos = 0
 
     def primera(self, fichas: list[dict]):
-        """Empieza con energía media: así queda lugar para subir. Entre las tres más cercanas, al azar."""
+        """Empieza con energía media: así queda lugar para subir. Entre las tres más cercanas, al azar.
+
+        No empieza por una de tempo muy distinto a las demás: casi ninguna podría seguirla.
+        """
+        siguen = np.array([sum(cercania(f, x, None) > 0.75 for x in fichas) for f in fichas])
+        fichas = [f for f, n in zip(fichas, siguen) if n >= np.median(siguen)]
         listas = [self.bib.cargar(f) for f in fichas]
         ritmo = np.array([np.median(c.huella["f_densidad"]) + 0.02 * c.huella["lufs"] for c in listas])
         orden = np.argsort(np.abs(ritmo - np.median(ritmo)))[:3]
         return listas[int(self.azar.choice(orden))]
+
+    def intensidad(self, c) -> float:
+        """Lugar de 0 a 1 entre las canciones ya cargadas: qué tan movida y fuerte es."""
+        fuerza = lambda h: float(np.median(h["f_densidad"]) + 0.02 * h["lufs"])
+        otras = np.array([fuerza(x.huella) for x in self.bib.listas.values()])
+        return float((otras < fuerza(c.huella)).sum() / max(1, len(otras) - 1))
+
+    @staticmethod
+    def tipo_entrada(b, c) -> str:
+        _, entra = c.tecnica.cruce(c.largo)
+        return clase_entrada(b.huella, int(b.huella["frag_compas"][c.j]) + entra // 4)
+
+    def plan(self) -> dict | None:
+        d = self.cfg["dj"]
+        return d["ritmos"][d["ritmo"]] if d.get("ritmo") else None
+
+    def ola(self, e: Estado) -> tuple[str, float | None]:
+        """Entrada e intensidad que tocan ahora: varias suben, una llega al pico y luego se descansa."""
+        p = self.plan()
+        return tuple(p["ola"][e.turno % len(p["ola"])]) if p else ("hit", None)
 
     def opciones(self, a, fichas: list[dict]) -> list[dict]:
         quedan = [f for f in fichas if f["id"] not in self.tocadas]
@@ -140,11 +202,17 @@ class DJ:
         return quedan[: self.cfg["dj"]["vecinas"]]
 
     def buscar_paso(self, a, fichas: list[dict], desde: float, hasta: float, ganancia: float, pronto: bool, simples: bool = False,
-                    cuidar_coro: bool = True, insistir: bool = False) -> Paso | None:
-        """La mejor transición válida desde A entre esos segundos. `simples`: solo técnicas que no superponen los dos ritmos."""
+                    cuidar_coro: bool = True, insistir: bool = False, ola: tuple[str, float | None] = ("hit", None)) -> Paso | None:
+        """La mejor transición válida desde A entre esos segundos. `simples`: solo técnicas que no superponen los dos ritmos.
+
+        `ola`: cómo conviene que entre B y qué intensidad debería tener.
+        """
         d, cfg = self.cfg["dj"], _con(self.cfg, a, desde, hasta)
+        cfg["motor"]["entrada"] = ola[0]
         todas = []
         for f in self.opciones(a, fichas):
+            if self.interrumpir([]):
+                return None
             b = self.bib.cargar(f, float(a.huella["bpm"]))
             cs, _, m = generar(a, b, cfg, cuidar_coro, False)
             if not cs:
@@ -154,10 +222,13 @@ class DJ:
             futuro = float(hits[:, 2].max()) if len(hits) else 0.0
             if simples:
                 cs = [c for c in cs if not c.tecnica.mezcla_larga]
+            fuera = d.get("peso_ola", 0) * abs(self.intensidad(b) - ola[1]) if ola[1] is not None else 0.0
             for c in repartir(cs, 6):
                 c.espera = float(a.huella["tiempos"][a.huella["frag"][c.i]]) - desde
                 c.orden = c.previo + d["mirar_adelante"] * futuro - (0.25 * c.espera / max(1.0, hasta - desde) if pronto else 0)
                 c.orden -= (0.04 if c.tecnica.nombre == "inventada" else 0.08) * self.historial[-2:].count(c.tecnica.nombre)
+                c.tipo = self.tipo_entrada(b, c)
+                c.orden += d.get("peso_entrada", 0) * (c.tipo == ola[0]) - fuera
                 todas.append((c, b, m))
         todas.sort(key=lambda x: -x[0].orden)
         # Alterna canciones para no gastar los intentos en una que no se deja mezclar
@@ -173,9 +244,15 @@ class DJ:
         for _, (c, b, m) in cola:
             if len(validas) >= d["opciones"] or n >= d["renders_max"] and validas or n >= 2 * d["renders_max"]:
                 break
+            if self.interrumpir(validas):
+                break
             clave = a.id, b.id, c.tecnica.nombre
             if corridas.get(clave, 0) >= (5 if insistir else 2):
                 continue  # el desvío del beat suele ser propio de la pareja: insistir igual no lo arregla
+            k = int(a.huella["frag"][c.i])
+            origen = int(round(muestras_beats(a.huella)[max(0, k - cfg["motor"]["antes_beats"])]))
+            if not self.alcanza(origen):
+                continue
             n += 1
             r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg)
             c.medidas = medir.medir(r, a, b, self.detector, cfg)
@@ -186,12 +263,12 @@ class DJ:
                 corridas[clave] = corridas.get(clave, 0) + any("beats separados" in x for x in c.rotas)
                 continue
             c.factores["limpieza"] = medir.limpieza(c.medidas, r, cfg["reglas"])
+            c.medidas["receta"] = r.receta
+            aprender.ajustar_gusto(cfg, c)
             c.puntaje, c.factores = puntuar(c, self.historial, cfg)
             total = r.a.shape[1]
             p, q = unir(r, b.capas.sum(0), total)
             c.medidas |= {"inicio": r.inicio, "entrada": r.entrada, "fin": r.fin, "notas": r.notas, "receta": r.receta}
-            k = int(a.huella["frag"][c.i])
-            origen = int(round(muestras_beats(a.huella)[max(0, k - cfg["motor"]["antes_beats"])]))
             validas.append(Paso(b, c, (r.a.sum(0) + r.b.sum(0)) * ganancia, origen, p, q, c.espera))
         if not validas:
             return None
@@ -201,103 +278,138 @@ class DJ:
         validas[k].candidata.motivo = explicar(validas[k].candidata, k, len(validas))
         return validas[k]
 
-    def tocar(self, inicio: str, minutos: float, pedidos: list[Pedido] = ()) -> dict:
-        d, fichas_genero = self.cfg["dj"], None
+    def empezar(self, inicio: str) -> Estado:
         fichas, actual = self.bib.pedir(inicio)
         a = self.primera(fichas) if len(fichas) > 1 else self.bib.cargar(fichas[0])
-        fichas_genero = self.bib.generos()[actual]
-        pendientes = sorted(pedidos, key=lambda p: p.segundo)
-        nivel = lambda c: float(10 ** ((self.cfg["motor"]["volumen_lufs"] - c.huella["lufs"]) / 20))
-        g, cursor, entro, reloj = nivel(a), 0, 0.0, 0   # cursor y entro son de la canción; reloj es de la sesión
         self.tocadas.append(a.id)
         self.corridas = {}   # parejas y técnicas que ya se midieron fuera de beat: se recuerda toda la sesión
-        piezas, pasos, canciones = [], [], [{"nombre": a.nombre, "genero": a.genero, "segundo": 0.0}]
+        return Estado(a, float(10 ** ((self.cfg["motor"]["volumen_lufs"] - a.huella["lufs"]) / 20)), self.bib.generos()[actual])
+
+    def ventana(self, e: Estado, margen: float = 0.0) -> tuple[float, tuple[float, float], float]:
+        """Segundos de la canción: desde cuándo se puede salir, entre cuáles conviene y el último posible. `margen`: tiempo para calcular en vivo."""
+        d = self.cfg["dj"]
+        libre = e.cursor / FS + margen + (self.cfg["motor"]["antes_beats"] + 1) * 60 / float(e.a.huella["bpm"])   # antes de esto aún se cruza lo anterior
+        tope = float(e.a.huella["duracion"]) - 12
+        p = self.plan()
+        menos, mas = p["suena"][e.tipo] if p else (d["minimo_s"], d["maximo_s"])
+        # Una canción corta sale antes: siempre queda lugar para buscar una buena salida
+        desde = max(libre, min(e.entro + menos, tope - 45) if p else e.entro + menos)
+        return libre, (desde, min(tope, desde + mas - menos)), tope
+
+    def paso_pedido(self, e: Estado, fichas: list[dict], desde: float, tope: float) -> Paso | None:
+        """Entra pronto. Si no hay mezcla válida, se busca un poco más lejos antes de rendirse."""
+        atender = self.cfg["dj"]["atender_s"]
+        lejos = 2.5 * atender
+        for ancho, simples, cuidar in ((atender, False, True), (lejos, True, True), (lejos, False, False)):
+            paso = self.buscar_paso(e.a, fichas, desde, min(tope, desde + ancho), e.g, True, simples, cuidar)
+            if paso:
+                return paso
+        return None
+
+    def paso_normal(self, e: Estado, normal: tuple[float, float], tope: float) -> Paso | None:
+        # Antes que cortar un coro, se busca más lejos en la canción
+        pronto = max(self.ventana(e)[0], e.entro + 0.6 * (normal[0] - e.entro))   # y luego algo antes de lo previsto
+        for desde, hasta, cuidar in ((*normal, True), (normal[0], tope, True), (min(pronto, normal[0]), tope, True), (normal[0], tope, False)):
+            paso = self.buscar_paso(e.a, e.fichas, desde, hasta, e.g, False, cuidar_coro=cuidar, ola=self.ola(e))
+            if paso:
+                return paso
+        # Último recurso antes de callar la música: sin atajos, y si no, con cualquier canción de la biblioteca
+        for opciones in (e.fichas, self.bib.fichas):
+            self.corridas = {}
+            paso = self.buscar_paso(e.a, opciones, normal[0], tope, e.g, False, cuidar_coro=opciones is e.fichas, insistir=True, ola=self.ola(e))
+            if paso:
+                return paso
+        return None
+
+    def coser(self, e: Estado, paso: Paso) -> tuple[np.ndarray, float, int]:
+        """Transición con el final cruzado hacia B original, volumen de B y muestra de B donde sigue."""
+        b, cruce = paso.b, int(0.012 * FS)
+        gb = e.g * 10 ** (np.clip(e.a.huella["lufs"] - b.huella["lufs"], -9, 9) / 20)
+        cruda = b.capas[:, paso.sigue: paso.sigue + cruce].sum(0) * gb
+        sube = np.linspace(0, 1, len(cruda), dtype=np.float32)[:, None]
+        trozo = paso.audio[: paso.union + len(cruda)].copy()
+        trozo[paso.union:] = trozo[paso.union:] * (1 - sube) + cruda * sube
+        return trozo, gb, paso.sigue + len(cruda)
+
+    def avanzar(self, e: Estado, paso: Paso, largo: int, gb: float, sigue: int, atendido: Pedido | None) -> dict:
+        """Pasa a la canción que entra y devuelve los datos de la transición. `largo`: muestras de la transición cosida."""
+        c, a, b = paso.candidata, e.a, paso.b
+        t0 = e.reloj + max(0, paso.origen - e.cursor)
+        seg = lambda k: round((t0 + c.medidas[k]) / FS, 2)
+        datos = {
+            "a": a.nombre, "b": b.nombre, "tecnica": c.tecnica.nombre, "descripcion": c.tecnica.descripcion, "beats": c.largo,
+            "sale_a": tiempo(a, c.i), "entra_b": tiempo(b, c.j), "entrada": c.tipo, "sono_s": round((paso.origen + c.medidas["entrada"]) / FS - e.entro, 1), "puntaje": round(c.puntaje, 3),
+            "factores": {k: round(v, 2) for k, v in c.factores.items()}, "motivo": c.motivo,
+            "pedido": atendido and {"texto": atendido.texto, "segundo": atendido.segundo,
+                                    "espera_s": round(seg("inicio") - atendido.segundo, 1)},
+            "en_sesion": [seg("inicio"), seg("entrada"), seg("fin")], "medidas": {k: v for k, v in c.medidas.items() if k not in ("inicio", "entrada", "fin")},
+        }
+        self.historial.append(c.tecnica.nombre)
+        self.tocadas.append(b.id)
+        self.avisar(f"  {datos['en_sesion'][0]:6.0f} s  {b.nombre} ({c.tecnica.nombre}{', PEDIDO' if atendido else ''})")
+        e.a, e.g, e.cursor, e.reloj = b, gb, sigue, t0 + largo
+        e.tipo, e.turno = c.tipo, e.turno + (atendido is None)
+        e.entro = (paso.sigue - (paso.union - c.medidas["entrada"])) / FS
+        self.bib.soltar([b])
+        return datos
+
+    def partes(self, inicio: str, minutos: float, pedidos: list[Pedido] = ()):
+        """Entrega cada `Parte` de la sesión apenas queda decidida."""
+        d, e = self.cfg["dj"], self.empezar(inicio)
+        pendientes = sorted(pedidos, key=lambda p: p.segundo)
         fin_sesion = minutos * 60
         while True:
-            beat = 60 / float(a.huella["bpm"])
-            libre = cursor / FS + (self.cfg["motor"]["antes_beats"] + 1) * beat   # antes de esto aún se cruza lo anterior
-            tope = float(a.huella["duracion"]) - 12
-            ahora = lambda s: (reloj + s * FS - cursor) / FS     # segundo de la sesión para un segundo de la canción
+            a, beat = e.a, 60 / float(e.a.huella["bpm"])
+            libre, normal, tope = self.ventana(e)
+            ahora = lambda s: (e.reloj + s * FS - e.cursor) / FS     # segundo de la sesión para un segundo de la canción
             paso, atendido = None, None
-            normal = (max(libre, entro + d["minimo_s"]), min(tope, max(libre, entro + d["minimo_s"]) + d["maximo_s"] - d["minimo_s"]))
             ultimo = ahora(normal[0]) >= fin_sesion
             if pendientes and pendientes[0].segundo < ahora(normal[1]):
                 pedido = pendientes[0]
-                en_cancion = cursor / FS + pedido.segundo - reloj / FS
-                if en_cancion > normal[0] + 5:
-                    # Todavía cabe un cambio normal antes del pedido
-                    paso = self.buscar_paso(a, fichas_genero, normal[0], en_cancion, g, False)
+                en_cancion = e.cursor / FS + pedido.segundo - e.reloj / FS
+                antes = en_cancion - d["atender_s"]
+                if antes > normal[0] + 5:
+                    # Todavía cabe un cambio normal, pero no pegado al pedido: la canción nueva lo haría esperar
+                    paso = self.buscar_paso(a, e.fichas, normal[0], antes, e.g, False, ola=self.ola(e))
                 if paso is None:
                     pend, nuevo = self.bib.pedir(pedido.texto)
                     if len(pend) == 1 and pend[0]["id"] == a.id:
                         pendientes.pop(0)
                         continue
-                    desde = max(libre, en_cancion + 4 * beat)
-                    # Si no hay mezcla válida pronto, se busca un poco más lejos antes de rendirse
-                    lejos = 2.5 * d["atender_s"]
-                    for ancho, simples, cuidar in ((d["atender_s"], False, True), (lejos, True, True), (lejos, False, False)):
-                        paso = self.buscar_paso(a, pend, desde, min(tope, desde + ancho), g, True, simples, cuidar)
-                        if paso:
-                            break
+                    paso = self.paso_pedido(e, pend, max(libre, en_cancion + 4 * beat), tope)
                     if paso:
                         pendientes.pop(0)
-                        fichas_genero, atendido = self.bib.generos()[nuevo], pedido
+                        e.fichas, atendido = self.bib.generos()[nuevo], pedido
                     else:
                         self.avisar(f"  '{pedido.texto}' no se deja mezclar con {a.nombre}: se intenta otra vez con la siguiente")
             elif ultimo:
                 break
             if paso is None:
-                # Antes que cortar un coro, se busca más lejos en la canción
-                for ancho, cuidar in ((normal[1], True), (tope, True), (tope, False)):
-                    paso = self.buscar_paso(a, fichas_genero, normal[0], ancho, g, False, cuidar_coro=cuidar)
-                    if paso:
-                        break
-            if paso is None:
-                # Último recurso antes de callar la música: sin atajos, y si no, con cualquier canción de la biblioteca
-                for opciones in (fichas_genero, self.bib.fichas):
-                    self.corridas = {}
-                    paso = self.buscar_paso(a, opciones, normal[0], tope, g, False, cuidar_coro=opciones is fichas_genero, insistir=True)
-                    if paso:
-                        break
+                paso = self.paso_normal(e, normal, tope)
             if paso is None:
                 self.avisar(f"  {a.nombre}: no hay ninguna salida válida, termina aquí")
                 break
-            c, b = paso.candidata, paso.b
-            piezas.append(a.capas[:, cursor: paso.origen].sum(0) * g)
-            reloj += max(0, paso.origen - cursor)
-            t0 = reloj
-            gb = g * 10 ** (np.clip(a.huella["lufs"] - b.huella["lufs"], -9, 9) / 20)
-            seg = lambda k: round((t0 + c.medidas[k]) / FS, 2)
-            pasos.append({
-                "a": a.nombre, "b": b.nombre, "tecnica": c.tecnica.nombre, "descripcion": c.tecnica.descripcion, "beats": c.largo,
-                "sale_a": tiempo(a, c.i), "entra_b": tiempo(b, c.j), "puntaje": round(c.puntaje, 3),
-                "factores": {k: round(v, 2) for k, v in c.factores.items()}, "motivo": c.motivo,
-                "pedido": atendido and {"texto": atendido.texto, "segundo": atendido.segundo,
-                                        "espera_s": round(seg("inicio") - atendido.segundo, 1)},
-                "en_sesion": [seg("inicio"), seg("entrada"), seg("fin")], "medidas": {k: v for k, v in c.medidas.items() if k not in ("inicio", "entrada", "fin")},
-            })
-            cruce = int(0.012 * FS)
-            cruda = b.capas[:, paso.sigue: paso.sigue + cruce].sum(0) * gb
-            sube = np.linspace(0, 1, len(cruda), dtype=np.float32)[:, None]
-            trozo = paso.audio[: paso.union + len(cruda)].copy()
-            trozo[paso.union:] = trozo[paso.union:] * (1 - sube) + cruda * sube
-            piezas.append(trozo)
-            reloj += len(trozo)
-            # `entro` es el segundo de B en que quedó al frente
-            entro = (paso.sigue - (paso.union - c.medidas["entrada"])) / FS
-            cursor = paso.sigue + len(cruda)
-            self.historial.append(c.tecnica.nombre)
-            self.tocadas.append(b.id)
-            canciones.append({"nombre": b.nombre, "genero": b.genero, "segundo": pasos[-1]["en_sesion"][1]})
-            self.avisar(f"  {pasos[-1]['en_sesion'][0]:6.0f} s  {b.nombre} ({c.tecnica.nombre}{', PEDIDO' if atendido else ''})")
-            a, g = b, gb
-            self.bib.soltar([a])
+            cuerpo = Parte("cancion", a.capas[:, e.cursor: paso.origen].sum(0) * e.g, a.nombre, a.genero, e.reloj / FS)
+            trozo, gb, sigue = self.coser(e, paso)
+            datos = self.avanzar(e, paso, len(trozo), gb, sigue, atendido)
+            yield cuerpo
+            yield Parte("transicion", trozo, e.a.nombre, e.a.genero, (e.reloj - len(trozo)) / FS, datos)
         # Final: 20 s más de la última canción con salida suave
-        cola = a.capas[:, cursor: cursor + int(max(20.0, fin_sesion - reloj / FS) * FS)].sum(0) * g
+        cola = e.a.capas[:, e.cursor: e.cursor + int(max(20.0, fin_sesion - e.reloj / FS) * FS)].sum(0) * e.g
         n = min(len(cola), 8 * FS)
         if n:
             cola[-n:] *= np.linspace(1, 0, n, dtype=np.float32)[:, None] ** 2
-        piezas.append(cola)
+        yield Parte("final", cola, e.a.nombre, e.a.genero, e.reloj / FS)
+
+    def tocar(self, inicio: str, minutos: float, pedidos: list[Pedido] = ()) -> dict:
+        piezas, pasos, canciones = [], [], []
+        for p in self.partes(inicio, minutos, pedidos):
+            piezas.append(p.audio)
+            if not canciones:
+                canciones.append({"nombre": p.cancion, "genero": p.genero, "segundo": 0.0})
+            if p.paso:
+                pasos.append(p.paso)
+                canciones.append({"nombre": p.cancion, "genero": p.genero, "segundo": p.paso["en_sesion"][1]})
         x = np.concatenate(piezas).astype(np.float32)
         pico = float(np.abs(x).max())
         if pico > self.cfg["motor"]["pico_maximo"]:

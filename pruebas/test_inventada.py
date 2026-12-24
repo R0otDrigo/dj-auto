@@ -7,8 +7,9 @@ import pytest
 from test_motor import CFG, FS, detector, falsa, pareja  # noqa: F401
 
 from dj_auto.huella import ganchos
+from dj_auto.huella.calcular import ataques
 from dj_auto.motor import estirar, medir, mezclar
-from dj_auto.tecnicas.inventada import COLA, Buscador, falta_frase
+from dj_auto.tecnicas.inventada import cambio_real, COLA, Buscador, falta_frase
 
 
 def buscador(semilla, **k):
@@ -64,6 +65,37 @@ def test_a_termina_su_frase_sobre_el_puente(pareja):  # noqa: F811
     assert falta_frase(otra)[i + 6] == 0 and (k is None or beats.max() < 8)
 
 
+def test_las_dos_acercan_su_tempo(detector):  # noqa: F811
+    """96 y 108 bpm: 12 % de diferencia. Cada una pone la mitad y el beat no se corta."""
+    a, b = falsa("a", 96, (3,), 1), falsa("b", 108, (0, 2, 4, 6), 2)
+    candidatas, _, m = mezclar.generar(a, b, CFG)
+    c = next(c for c in candidatas if c.tecnica.nombre == "inventada")
+    r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
+    med = medir.medir(r, a, b, detector, CFG)
+    assert med["separacion_ms"] <= CFG["reglas"]["separacion_ms"] and not med["clics_en"]
+    assert 60 * FS / r.beat == pytest.approx((96 * 108) ** 0.5, abs=0.5)
+    # Los primeros 8 beats son A sin tocar, para unir la sesión sin costura
+    k = int(a.huella["frag"][c.i])
+    ini = int(round(a.huella["tiempos"][k - 32] * FS))
+    n = int(7 * 60 / 96 * FS)
+    assert np.abs(r.a[:, :n] - a.capas[:, ini: ini + n]).max() < 1e-4
+    pasos = np.diff(detector.analizar(r.a.sum(0) + r.b.sum(0), FS).tiempos)
+    assert pasos.max() < 1.15 * 60 / 96 and pasos.min() > 0.85 * 60 / 108
+
+
+def test_la_medida_atrapa_un_desajuste_de_verdad(pareja, detector):  # noqa: F811
+    a, b = pareja
+    candidatas, _, m = mezclar.generar(a, b, CFG)
+    c = next(c for c in candidatas if c.tecnica.nombre == "inventada")
+    r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
+    assert medir.separacion(r, detector) <= CFG["reglas"]["separacion_ms"]
+    for ms in (30, -30):
+        n = int(ms * FS / 1000)
+        otra = copy.copy(r)
+        otra.b_cruda, otra.b_golpes = np.roll(r.b_cruda, n, 0), np.roll(r.b_golpes, n, 0)
+        assert medir.separacion(otra, detector) > CFG["reglas"]["separacion_ms"]
+
+
 def test_los_coros_del_modelo_mandan():
     h = copy.copy(falsa("a", 96, (3,), 1).huella)
     x = h["tiempos"][h["compases"]]
@@ -75,32 +107,107 @@ def test_los_coros_del_modelo_mandan():
     k = h["frag_compas"].tolist()
     corta, sale = ganchos.corta_coro(h, 0), ganchos.al_salir(h, 0)
     assert corta[k.index(20)] and corta[k.index(40)] and not corta[k.index(48)] and not corta[k.index(16)]
+    assert corta[k.index(24)] and corta[k.index(32)]   # inst y coro pegados son un solo momento hit
+    assert sale[k.index(40)] < sale[k.index(32)] < 0.35
     assert sale[k.index(48)] > 0.7 > sale[k.index(40)]
     assert ganchos.al_entrar(h, 0)[k.index(32)] > 0.7
     assert (h["en_seccion"][[8, 16, 32]] == 0).all()
 
 
 def test_estirar_en_varios_procesos_da_lo_mismo(monkeypatch):
+    if estirar._ayudantes() is None:
+        pytest.skip("este equipo no usa varios procesos")
     z = np.random.default_rng(0)
     x = np.sin(2 * np.pi * 220 * np.arange(20 * FS) / FS)[None].repeat(8, 0).astype(np.float32) * 0.3
     origen = np.arange(1, 30) * FS / 2 + z.normal(0, 400, 29)
     destino = np.arange(29) * FS * 0.52
     y = estirar.deformar(x, origen, destino, 5)
+    # Si un ayudante muere, el trabajo sale igual
+    for p in list(estirar._equipo._processes.values()):
+        p.kill()
+    assert np.abs(y - estirar.deformar(x, origen, destino, 5)).max() < 1e-5
+    assert estirar._equipo is None
     monkeypatch.setattr(estirar, "_ayudantes", lambda: None)
     assert np.abs(y - estirar.deformar(x, origen, destino, 5)).max() < 1e-5
     assert y.shape[1] == int(round(destino[-1]))
 
 
-def test_vigilante_detiene_y_deja_pasar(monkeypatch):
+def test_vigilante_detiene_y_deja_pasar(monkeypatch, tmp_path):
     import sys
+    import time
+
+    import psutil
 
     sys.path.insert(0, "herramientas")
     import vigilar
 
-    monkeypatch.setattr(sys, "argv", ["v", sys.executable, "-c", "print(1)"])
+    bien = lambda: (10**6, 0, 0)
+
+    def corre(codigo: str) -> tuple[int, float]:
+        monkeypatch.setattr(sys, "argv", ["v", sys.executable, "-c", codigo])
+        t0 = time.monotonic()
+        return vigilar.main(), time.monotonic() - t0
+
     monkeypatch.setattr(vigilar, "RAM_LIBRE_GB", 0.0)
-    monkeypatch.setattr(vigilar, "tarjeta", lambda: (10**6, 0, 0))
-    assert vigilar.main() == 0
-    monkeypatch.setattr(sys, "argv", ["v", sys.executable, "-c", "import time; time.sleep(20)"])
-    monkeypatch.setattr(vigilar, "RAM_LIBRE_GB", 10.0**6)
-    assert vigilar.main() == 3
+    monkeypatch.setattr(vigilar, "RAM_MINIMA_GB", 0.0)
+    monkeypatch.setattr(vigilar, "tarjeta", bien)
+    assert corre("print(1)")[0] == 0
+    # Un programa que abre un hijo: los dos deben morir, y pronto
+    nota = tmp_path / "hijo.txt"
+    largo = ("import subprocess, sys, time, pathlib; p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+             f"pathlib.Path({str(nota)!r}).write_text(str(p.pid)); time.sleep(60)")
+    with monkeypatch.context() as c:
+        c.setattr(vigilar, "RAM_LIBRE_GB", 10.0**6)
+        codigo, tardo = corre(largo)
+    assert codigo == 3 and tardo < 8
+    time.sleep(0.3)
+    assert not nota.exists() or not psutil.pid_exists(int(nota.read_text()))
+    # Poca memoria de video
+    with monkeypatch.context() as c:
+        c.setattr(vigilar, "tarjeta", lambda: (100, 50, 50))
+        codigo, tardo = corre(largo)
+    assert codigo == 3 and tardo < 8
+    # La tarjeta contestaba y deja de hacerlo
+    with monkeypatch.context() as c:
+        respuestas = iter([bien()])
+        c.setattr(vigilar, "tarjeta", lambda: next(respuestas, None))
+        c.setattr(vigilar, "SIN_RESPUESTA_S", 1.5)
+        codigo, tardo = corre(largo)
+    assert codigo == 3 and tardo < 8
+
+
+def test_la_medida_no_se_aprueba_sola():
+    """Un golpe suave de aguda 30 ms antes del bombo engaña al ataque; la segunda cuenta no confirma y no se corrige."""
+    t = np.arange(1, 40) * 0.5
+    def bateria(adorno):
+        x = np.zeros((21 * FS, 2), np.float32)
+        n = np.arange(int(0.08 * FS))
+        bombo = np.sin(2 * np.pi * 60 * n / FS) * np.exp(-n / (0.03 * FS))
+        aguda = np.random.default_rng(1).normal(0, 0.15, int(0.03 * FS))
+        for s in t:
+            p = int(s * FS)
+            x[p: p + len(n)] += bombo[:, None]
+            if adorno:
+                q = p - int(0.03 * FS)
+                x[q: q + len(aguda)] += aguda[:, None]
+        return x
+    a, b = bateria(False), bateria(True)
+    assert ataques(b, t)[0] < -0.02   # la medida principal sí cae en la trampa
+    assert abs(medir.confirmar(a, b, t, t)) < 0.006
+    assert medir.confirmar(a, a, t, t - 0.02) == pytest.approx(0.02, abs=0.004)
+
+    class Falso:
+        def analizar(self, x, fs):
+            return type("R", (), {"tiempos": t})
+
+    m = medir.Mezcla(a=None, b=None, a_cruda=a, b_cruda=b, inicio=0, entrada=0, fin=len(a), beat=0.5 * FS,
+                     juntas=(0, len(a)), a_golpes=a, b_golpes=b)
+    detalle = {}
+    assert medir.separacion(m, Falso(), detalle) < 1 and not detalle["ritmo"]["corregida"]
+
+
+def test_cambio_de_velocidad_real():
+    x = np.arange(33) * 100.0
+    assert cambio_real(x, x) == 0
+    y = np.r_[0, np.cumsum(np.r_[np.full(16, 100.0), np.full(16, 90.0)])]
+    assert cambio_real(x, y) == pytest.approx(1 / 0.9 - 1)

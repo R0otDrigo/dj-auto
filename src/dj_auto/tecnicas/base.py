@@ -32,6 +32,9 @@ class Mezcla:
     salto_intencional: bool = False
     notas: list[str] = field(default_factory=list)
     receta: dict = field(default_factory=dict)  # lo que inventó el motor, para aprender después de los votos
+    a_golpes: np.ndarray | None = None          # batería de cada canción sin apagar, para medir el ritmo
+    b_golpes: np.ndarray | None = None
+    estirado: float = 0.0                       # cambio de tempo más grande de las dos en el puente, medido en 8 beats
     colocada: "Entrada | None" = None           # dónde quedó cada beat de B
 
 
@@ -53,6 +56,10 @@ class Tecnica(ABC):
     @abstractmethod
     def factores(self, a: dict, b: dict, m, largo: int) -> dict[str, np.ndarray]:
         """Matrices de 0 a 1 para ritmo, armonia, frase, energia y voz."""
+
+    def viable(self, a, b, i: int, j: int, largo: int, cfg: dict) -> bool:
+        """Última revisión barata antes de gastar tiempo en el audio."""
+        return True
 
     @abstractmethod
     def render(self, a, b, i: int, j: int, largo: int, m, cfg: dict) -> Mezcla:
@@ -195,6 +202,17 @@ def sin_graves(x: np.ndarray, corte: float = 130) -> np.ndarray:
     return sosfiltfilt(butter(3, corte, "highpass", fs=FS, output="sos"), x, axis=0).astype(np.float32)
 
 
+def ceder_graves(x: np.ndarray, si: np.ndarray, no: np.ndarray, desde: int, hasta: int, corte: float = 130) -> np.ndarray:
+    """`x` completa donde manda `si` y sin graves donde manda `no`. Solo filtra entre `desde` y `hasta`: fuera de ahí `no` no suena."""
+    y, borde = x * si, FS // 2
+    toca = np.flatnonzero(no[max(0, desde): max(0, hasta), 0] > 0)
+    if len(toca):
+        p, q = max(0, desde) + int(toca[0]), max(0, desde) + int(toca[-1]) + 1
+        i = max(0, p - borde)
+        y[p:q] += sin_graves(x[i: q + borde], corte)[p - i: q - i] * no[p:q]
+    return y
+
+
 def igualar(a, b) -> float:
     """Volumen que deja a B tan fuerte como A."""
     return float(10 ** (np.clip(a.huella["lufs"] - b.huella["lufs"], -9, 9) / 20))
@@ -236,10 +254,18 @@ def beats_anticipo(a, b, i: int, j: int, k: int, m, cfg: dict) -> int:
     return n
 
 
-def colocar_b(a, b, i: int, j: int, k: int, juntas: int, origen: float, total: int, m, cfg: dict) -> Entrada:
-    """Pone el fragmento j de B en el beat `k` de A. Siguen el mismo tempo durante `juntas` beats más."""
-    n, kb = beats_anticipo(a, b, i, j, k, m, cfg), int(b.huella["frag"][j])
-    rejilla = muestras_beats(a.huella)[k - n: k + juntas + 1] - origen
+def colocar_b(a, b, i: int, j: int, k: int, juntas: int, origen: float, total: int, m, cfg: dict,
+              rejilla: np.ndarray | None = None) -> Entrada:
+    """Pone el fragmento j de B en el beat `k` de A. Siguen el mismo tempo durante `juntas` beats más.
+
+    `rejilla`: posiciones ya calculadas, cuando A también cambia de tempo.
+    """
+    kb = int(b.huella["frag"][j])
+    if rejilla is None:
+        n = beats_anticipo(a, b, i, j, k, m, cfg)
+        rejilla = muestras_beats(a.huella)[k - n: k + juntas + 1] - origen
+    else:
+        n = len(rejilla) - 1 - juntas
     x, destino, orig = tramo_b(b, kb - n, rejilla, total, cfg)
     x *= igualar(a, b)
     if n:

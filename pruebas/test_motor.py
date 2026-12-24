@@ -180,7 +180,7 @@ def test_las_reglas_detectan_cada_fallo(pareja, detector):
     assert "bajos" in rotas(r)
 
     r = _corte(pareja)
-    r.b_cruda = np.roll(r.b_cruda, int(0.045 * FS), 0)
+    r.b_cruda, r.b_golpes = (np.roll(x, int(0.03 * FS), 0) for x in (r.b_cruda, r.b_golpes))
     assert "separados" in rotas(r)
 
     r = _corte(pareja)

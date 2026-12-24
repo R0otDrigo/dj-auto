@@ -8,7 +8,7 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revis
 - Capas con Demucs y huella por fragmento de 8 beats. Listas las 18 canciones de reggaetón y cumbia.
 - Matriz de compatibilidad, 5 técnicas, reglas duras medidas sobre el audio, puntaje y sorteo con semilla.
 - `dj-auto mezclar A B` entrega 5 WAV y `reporte.json`. `dj-auto escuchar` abre la página de opinión y de prueba a ciegas.
-- 58 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
+- 79 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
 
 ## Mezclas Rakata → Dile, semilla 1
 
@@ -65,13 +65,22 @@ Con 65 votos casi ninguna medida los predice; lo más claro es la técnica (eco 
 
 La PC se colgó el 2026-12-23 al correr SongFormer sin tope de memoria. Todo trabajo pesado va con `herramientas/vigilar.py`.
 
+## Hoy (2026-12-24)
+
+- 92 votos, 51 buenos. Inventada 6 de 6; el resto de las sesiones `__v2`, 3 de 7.
+- Las canciones suenan más: ritmos `tranquilo`, `normal` y `rapido` en `config.yaml`, con olas de energía y tres tipos de entrada.
+- `dj-auto vivo`: ensayo de 5,5 min en tiempo real sin parlantes, sin huecos en las mezclas. Pedidos: 45 s y 129 s. **Falta probarlo con sonido real.**
+- `motor/aprender.py` se rehace con cada voto (0,03 s). Examen con 69 votos no vistos: 62 % contra 55 % del promedio por técnica. Ventaja pequeña y aún incierta.
+- Límite: aprende a elegir y combinar; no programa técnicas nuevas.
+- Danza Kuduro no encuentra pareja en reggaetón (va a otro tempo): el programa busca en otros géneros.
+- Lo que endurece la revisión de `revisor` está en `DECISIONES.md`.
+
 ## DJ continuo (`dj-auto dj`)
 
 - Recibe un género o canción, elige las siguientes por compatibilidad, mezcla sin parar y atiende pedidos de género o canción.
 - Da más oportunidad a las técnicas que el usuario vota buenas (`motor/gusto.py`).
 - Tres sesiones de unos 8 minutos: Reggaetón → Salsa, Cumbia → Gasolina, Electrónica → Merengue. Tardaron de 80 a 230 s en `potente`.
 - Los pedidos entraron entre 36 y 67 s después; la meta de 45 s no siempre se cumple.
-- Todavía no es en vivo: el pedido se escribe antes con su minuto. Tampoco planea la energía de toda la noche.
 
 ## Medido
 
@@ -88,7 +97,7 @@ En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 ## Falta
 
 - La regla de separación usa el detector de beats, que tiene un sesgo propio por canción. En 9 mezclas dio de 5 a 10 ms
-  donde los golpes de batería quedaban de 0 a 6 ms. Rechaza de más: en electrónica rechazó 6 de 10 con golpes a 12 ms o menos. Propuesta: medir con golpes de batería y dejar el límite en 20 ms. Falta que el usuario decida.
+  donde los golpes de batería quedaban de 0 a 6 ms. Rechaza de más: en electrónica rechazó 6 de 10 con golpes a 12 ms o menos. Desde el 2026-12-24 se mide con golpes de batería, con el mismo límite de 20 ms.
 - Repetir la medida del perfil `basico` con el anticipo de B.
 - Mezclas de VirtualDJ para la prueba a ciegas (pasa con 60 de 100) y fijar las 20 parejas de prueba.
 - El 30 de 30 de la fase 0 es sobre canciones con las que también se diseñó el decodificador: falta probar con nuevas.
@@ -100,15 +109,16 @@ En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 
 - **Debe funcionar con cualquier música, no solo con las canciones de prueba, y entrenarse con estilos variados.**
   Probar cada cambio con varias parejas y géneros, y comprobar con canciones que no se usaron para diseñar. El usuario pone las canciones.
-- Fase 3: pantalla llamativa tipo rocola, con las canciones a la vista. Usar la skill de diseño.
+- Interfaz: programa de Windows con ventana propia, local, con votos mientras suena. No rocola ni página web.
+- Después de las 36 canciones, probar con 500. Analizar en una PC potente y copiar el resultado a otra.
 - Motor: análisis matemático avanzado, no trucos simples.
 
 ## Siguiente paso
 
-1. Leer los votos de las tres sesiones y corregir.
-2. Hacer que funcione en vivo: tocar por los parlantes y recibir pedidos mientras suena.
-3. Curva de energía de la noche y más técnicas.
-4. Entrenar un modelo pequeño con los votos cuando alcancen; hoy no alcanzan.
-5. Fijar las 20 parejas de prueba y comparar a ciegas con VirtualDJ. La interfaz va al final.
-
-Pendiente de que el usuario decida: medir la separación con golpes de batería, con el mismo límite de 20 ms.
+1. Leer los votos de las sesiones `__v3` y corregir.
+2. Probar `dj-auto vivo` con parlantes.
+3. Interfaz: programa de Windows que use el modo en vivo.
+4. Ampliar las piezas que combina `inventada` (eco, loop, repeticiones, frenos, voz sobre el ritmo de la otra) para que improvise más.
+5. Ruta de las próximas 5 a 10 canciones que se rehace con cada pedido, pensando en 500 canciones.
+6. Medir en una PC sin tarjeta de video y con más canciones.
+7. Fijar las 20 parejas de prueba y comparar a ciegas con VirtualDJ.

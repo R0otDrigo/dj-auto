@@ -8,10 +8,10 @@ import numpy as np
 
 from dj_auto import tecnicas
 from dj_auto.huella import ganchos
-from dj_auto.motor import gusto, medir
+from dj_auto.motor import aprender, gusto, medir
 from dj_auto.motor.matriz import comparar, zonas
 
-FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "gusto")
+FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "gusto", "curiosidad")
 
 
 @dataclass
@@ -59,8 +59,9 @@ def generar(a, b, cfg: dict, cuidar_coro: bool = True, ceder: bool = True) -> tu
                 vale &= mascara
             f = {k: np.broadcast_to(x, vale.shape) for k, x in t.factores(ha, hb, m, largo).items()}
             # A sale con su momento hit completo y B queda al frente en el suyo, o justo antes
-            f["hit"] = 0.5 * ganchos.al_salir(ha, sale)[:, None] + 0.5 * ganchos.al_entrar(hb, entra)[None]
+            f["hit"] = 0.5 * ganchos.al_salir(ha, sale)[:, None] + 0.5 * ganchos.al_entrar(hb, entra, mc.get("entrada", "hit"))[None]
             f["gusto"] = np.float64(gustos.get(t.nombre, gustos.get("", 0.5)))
+            f["curiosidad"] = np.float64(gusto.curiosidad(cfg, t.nombre))
             mapas.append((t, largo, f, np.where(vale, _suma(f, mc["pesos"]), -np.inf)))
     if not any(np.isfinite(p).any() for *_, p in mapas):
         # Sin salidas buenas, es preferible cortar un coro a quedarse sin mezcla
@@ -72,8 +73,10 @@ def generar(a, b, cfg: dict, cuidar_coro: bool = True, ceder: bool = True) -> tu
     for t, largo, f, p in mapas:
         propias = zonas(p, ca, cb, mc["uniones_por_tecnica"], mc["zona_compases"])
         for i, j in dict.fromkeys(comunes + propias):
-            if np.isfinite(p[i, j]):
+            if np.isfinite(p[i, j]) and t.viable(a, b, i, j, largo, cfg):
                 salida.append(Candidata(t, i, j, largo, {k: float(x[i, j] if x.ndim else x) for k, x in f.items()}, float(p[i, j])))
+    if not salida and cuidar_coro and ceder:
+        return generar(a, b, cfg, False)
     return sorted(salida, key=lambda c: -c.previo), descartes, m
 
 
@@ -111,6 +114,7 @@ def mezclar(a, b, cfg: dict, detector, perfil: str, semilla: int, historial: lis
         c.medidas |= {"inicio_s": round(r.inicio / medir.FS, 2), "entrada_s": round(r.entrada / medir.FS, 2),
                       "fin_s": round(r.fin / medir.FS, 2), "notas": r.notas, "receta": r.receta}
         c.factores["limpieza"] = medir.limpieza(c.medidas, r, reglas) if not c.rotas else 0.0
+        aprender.ajustar_gusto(cfg, c)
         (rechazadas if c.rotas else validas).append(c)
         if c.rotas:
             c.medidas.pop("audio")
@@ -146,7 +150,8 @@ def tiempo(c, k: int) -> str:
 def explicar(c: Candidata, puesto: int, de: int) -> str:
     nombres = {"ritmo": "ritmos parecidos", "armonia": "notas compatibles", "frase": "cae en un cambio de frase",
                "energia": "energía adecuada", "voz": "las voces no se estorban", "hit": "respeta el momento hit de las dos", "gusto": "técnica que sueles votar buena", "limpieza": "medidas lejos de los límites",
-               "variedad": "técnica no usada hace poco"}
-    orden = sorted(c.factores.items(), key=lambda x: -x[1])
+               "variedad": "técnica no usada hace poco", "curiosidad": "técnica nueva que falta probar"}
+    # Lo ya probado tiene curiosidad 0: eso no es una debilidad de la mezcla
+    orden = sorted(((k, v) for k, v in c.factores.items() if k != "curiosidad" or v > 0.5), key=lambda x: -x[1])
     return (f"A favor: {', '.join(nombres[k] for k, _ in orden[:3])}. Más débil: {orden[-1][0]} ({orden[-1][1]:.2f}). "
             f"Sorteada en el puesto {puesto + 1} de {de}.")

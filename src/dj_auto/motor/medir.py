@@ -6,6 +6,7 @@ import numpy as np
 
 from dj_auto.analisis.volumen import nivel, ponderar
 from dj_auto.huella import voz as v
+from dj_auto.huella.calcular import ataques
 from dj_auto.tecnicas.base import BAJO, FS, VOZ, Mezcla
 
 
@@ -31,12 +32,53 @@ def clics(x: np.ndarray, uniones: list[int]) -> list[float]:
     return malos
 
 
-def separacion(m: Mezcla, detector) -> float:
-    """Distancia en ms entre los beats de A y los de B, detectados por separado en el audio."""
+def _golpe(bateria: np.ndarray, t: np.ndarray) -> float:
+    """Segundos entre los beats y la subida más fuerte de la batería, con la forma media de todos los beats.
+
+    Un adorno suave antes del bombo no la engaña: se mide cuánto sube el volumen, no en qué proporción.
+    """
+    n = FS // 1000
+    x = bateria.mean(1)
+    e = np.convolve((x[: len(x) // n * n].reshape(-1, n) ** 2).mean(1), np.ones(4) / 4, "same")
+    fuerza, sube = np.sqrt(e), np.zeros_like(e)
+    sube[6:-6] = np.maximum(fuerza[12:] - fuerza[:-12], 0)
+    c = np.round(t * FS / n).astype(int)
+    c = c[(c > 60) & (c < len(sube) - 60)]
+    if len(c) < 8:
+        return float("nan")
+    forma = sube[c[:, None] + np.arange(-60, 61)]
+    return float(np.median(forma / (forma.max(1, keepdims=True) + 1e-9), 0).argmax() - 60) * n / FS
+
+
+def confirmar(ga: np.ndarray, gb: np.ndarray, ta: np.ndarray, tb: np.ndarray) -> float:
+    """Segundos que el golpe de B va después del de A, respecto a sus beats, con otra cuenta que la usada al colocar."""
+    return _golpe(gb, tb) - _golpe(ga, ta)
+
+
+def separacion(m: Mezcla, detector, detalle: dict | None = None, duda_ms: float = 8) -> float:
+    """Distancia en ms entre los beats de A y los de B, detectados por separado en el audio.
+
+    El detector marca algunas canciones corridas siempre igual (One More Time, unos 22 ms). Por eso cada beat se
+    lleva al golpe real de la batería de su canción. Si una de las dos no tiene golpes claros, no se corrige ninguna.
+    Una corrección grande solo vale si otra cuenta la confirma: si no, la medida aprobaría sus propios errores.
+    """
     margen = int(8 * m.beat)
     a0, b1 = max(0, m.inicio - margen), min(len(m.a_cruda), m.fin + margen)
-    ta = detector.analizar(m.a_cruda[a0:b1], FS).tiempos * FS + a0
-    tb = detector.analizar(m.b_cruda[a0:b1], FS).tiempos * FS + a0
+    ta, tb = (detector.analizar(x[a0:b1], FS).tiempos for x in (m.a_cruda, m.b_cruda))
+    if m.a_golpes is not None and m.b_golpes is not None:
+        ga, gb = ataques(m.a_golpes[a0:b1], ta, 8), ataques(m.b_golpes[a0:b1], tb, 8)
+        if ga and gb and min(ga[1], gb[1]) >= 0.5:
+            cambio, otra = gb[0] - ga[0], confirmar(m.a_golpes[a0:b1], m.b_golpes[a0:b1], ta, tb)
+            vale = abs(cambio) * 1000 <= duda_ms or abs(otra - cambio) <= 0.012
+            if detalle is not None:
+                detalle["ritmo"] = {"cruda_ms": round(_distancia(m, ta * FS + a0, tb * FS + a0), 1), "correccion_ms": round(cambio * 1000, 1),
+                                    "confirmada_ms": round(otra * 1000, 1), "corregida": bool(vale)}
+            if vale:
+                ta, tb = ta + ga[0], tb + gb[0]
+    return _distancia(m, ta * FS + a0, tb * FS + a0)
+
+
+def _distancia(m: Mezcla, ta: np.ndarray, tb: np.ndarray) -> float:
     if m.juntas:
         ini, fin = m.juntas
         ta, tb = (t[(t >= ini - 0.1 * m.beat) & (t <= fin + 0.1 * m.beat)] for t in (ta, tb))
@@ -94,13 +136,15 @@ def medir(m: Mezcla, a, b, detector, cfg: dict) -> dict:
     ba, bb = _db(m.a[BAJO]) > ref(a) - 12, _db(m.b[BAJO]) > ref(b) + igual - 12
 
     y = ponderar(x, FS) ** 2
-    cuatro = int(4 * m.beat)
+    cuatro, detalle = int(4 * m.beat), {}
     saltos = [nivel(y[u: u + cuatro]) - nivel(y[max(0, u - cuatro): u])
               for u in sorted({m.inicio, m.entrada, m.fin}) if u + cuatro <= len(y)]
     return {
         "voces_juntas_beats": round(_racha(va[:n] & vb[:n]) / beat_s, 2),
         "bajos_juntos_beats": round(_racha(ba & bb) / beat_s, 2),
-        "separacion_ms": round(separacion(m, detector), 1),
+        "separacion_ms": round(separacion(m, detector, detalle, cfg["reglas"]["confirmar_ms"]), 1),
+        **detalle,
+        "estirado": round(m.estirado, 3),
         "hueco_s": round(hueco(y, m, cfg["reglas"]["hueco_db"]), 2),
         "salto_db": round(max(saltos, key=abs), 1) if saltos else 0.0,
         "pico": round(float(np.abs(x).max()), 3),
@@ -120,6 +164,8 @@ def reglas_rotas(med: dict, m: Mezcla, reglas: dict) -> list[str]:
         r.append(f"beats separados {med['separacion_ms']} ms")
     if abs(med["salto_db"]) > reglas["salto_intencional_db" if m.salto_intencional else "salto_db"]:
         r.append(f"salto de volumen de {med['salto_db']} dB")
+    if med.get("estirado", 0) > reglas["tempo_max"]:
+        r.append(f"una canción se estira {med['estirado'] * 100:.1f} %")
     if med.get("hueco_s", 0) > reglas["hueco_s"]:
         r.append(f"hueco casi en silencio de {med['hueco_s']} s")
     if med["pico"] >= 1:

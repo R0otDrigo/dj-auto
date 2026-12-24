@@ -78,6 +78,8 @@ motor:
   relevo_solape_beats: 1.5    # la voz de B puede empezar esto antes de que A termine su frase
   relevo_minimo_beats: 3      # con menos voz de B no vale la pena callar a A
   arranque_beats: 2.5         # si la frase siguiente de A empezó hace menos que esto, se calla ese arranque
+  solo_b: 0.04                # hasta esta diferencia de tempo solo se mueve B; con más, se acercan las dos
+  acercar_beats: 24           # beats en que A cambia de tempo antes del puente
   soltar_beats: 8             # la percusión y la melodía de A se apagan bajo B en este tiempo
   cuerpo_max_db: 4            # refuerzo máximo de graves de B al entrar, para que no caiga la fuerza
   frase_minima: 0.75          # 0.75 = solo se sale y se entra cada 4 compases de una sección
@@ -86,18 +88,43 @@ motor:
   error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento
   volumen_lufs: -14
   pico_maximo: 0.97
-  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, gusto: 0.25, limpieza: 0.03, variedad: 0.1}
+  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, gusto: 0.4, curiosidad: 0.15, limpieza: 0.03, variedad: 0.1}
+  freno_aprendizaje: 4.0      # más alto: el modelo del gusto cambia más despacio con cada voto
+  prudencia_votos: 6          # votos imaginarios al promedio: evita que dos votos manden
+  curiosidad_votos: 10        # con tantos votos una técnica deja de tener impulso por ser nueva
 
 # DJ continuo: una sesión que se mezcla sola
 dj:
-  minimo_s: 60                # lo menos que suena cada canción
-  maximo_s: 150               # lo más que suena antes de cambiar
+  minimo_s: 60                # lo menos y lo más que suena cada canción si `ritmo` está vacío
+  maximo_s: 150
+  ritmo: normal               # tranquilo, normal o rapido
+  # `ola`: cómo entra cada canción y qué tan intensa debe ser (0 a 1). Se repite toda la noche.
+  # `suena`: segundos al frente, de menos a más, según cómo entró.
+  ritmos:
+    tranquilo:
+      ola: [[inicio, 0.3], [inicio, 0.5], [antes, 0.7], [inicio, 0.5]]
+      suena: {inicio: [180, 250], antes: [150, 200], hit: [90, 130]}
+    normal:
+      ola: [[inicio, 0.4], [antes, 0.6], [hit, 0.9], [inicio, 0.6]]
+      suena: {inicio: [150, 210], antes: [120, 160], hit: [60, 95]}
+    rapido:
+      ola: [[antes, 0.5], [hit, 0.7], [hit, 0.95], [inicio, 0.5]]
+      suena: {inicio: [90, 140], antes: [75, 115], hit: [45, 75]}
+  peso_entrada: 0.15          # cuánto importa que la entrada sea la que pide la ola
+  peso_ola: 0.12              # cuánto importa que la canción tenga la intensidad de la ola
   atender_s: 45               # un pedido entra como mucho en este tiempo, si hay una mezcla válida
   vecinas: 12                 # canciones que se comparan a fondo en cada cambio
   opciones: 3                 # mezclas válidas entre las que elige
   renders_max: 12
   mirar_adelante: 0.2         # peso de que la canción elegida también tenga buena salida
   resto_b_s: 100
+  vivo:                       # `dj-auto vivo`, por los parlantes
+    margen_s: 15              # tiempo reservado para calcular antes de la primera salida posible
+    margen_max_s: 60          # si el cálculo no llega, el margen se duplica hasta aquí
+    vuelta_s: 90              # si no hay transición lista, la canción retrocede esto, a tiempo
+    salida_suave_s: 6
+    latencia_s: 2.0           # reserva de sonido en la tarjeta
+    salida: null              # nombre o número del aparato; vacío es el de Windows
 
 # Reglas duras del plan. No se ajustan para que una mezcla pase.
 reglas:
@@ -108,5 +135,6 @@ reglas:
   semitonos_max: 2
   salto_db: 3
   salto_intencional_db: 8     # tope para el loop, que baja a propósito; más que esto es un hueco
+  confirmar_ms: 8             # corrección de ritmo que necesita confirmarse con una segunda cuenta
   hueco_db: 18                # caída frente al volumen de la transición que cuenta como silencio
   hueco_s: 0.35

@@ -20,3 +20,6 @@ __pycache__/
 .claude/settings.local.json
 *.log
 !evaluacion/*.json
+
+# Mapa del código, se rehace solo
+graphify-out/

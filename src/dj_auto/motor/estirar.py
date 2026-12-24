@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import atexit
 import os
+import threading
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from multiprocessing import parent_process
 
 import numpy as np
 
@@ -13,6 +16,22 @@ _UNION = int(0.012 * FS)      # fundido entre tramos
 _CONTEXTO = int(0.25 * FS)    # audio extra para que el estirador arranque estable
 _BUSCAR = int(0.003 * FS)     # ajuste fino para unir tramos en fase
 _equipo: ProcessPoolExecutor | None = None
+
+
+def _seguir_al_padre() -> None:
+    """Si el programa se cierra de golpe, sus ayudantes también terminan."""
+    threading.Thread(target=lambda: (parent_process().join(), os._exit(0)), daemon=True).start()
+
+
+def _repartir(pedidos: list) -> list[np.ndarray]:
+    global _equipo
+    ayuda = _ayudantes() if sum(p[1] is not None for p in pedidos) > 1 else None
+    if ayuda:
+        try:
+            return list(ayuda.map(_estirar, pedidos))
+        except BrokenProcessPool:  # murió un ayudante: se hace aquí mismo y la próxima vez se crean otros
+            _equipo = None
+    return [_estirar(p) for p in pedidos]
 
 
 def _ayudantes() -> ProcessPoolExecutor | None:
@@ -24,7 +43,7 @@ def _ayudantes() -> ProcessPoolExecutor | None:
         nucleos = len(psutil.Process().cpu_affinity())
         if nucleos < 6 or os.environ.get("DJ_AUTO_UN_PROCESO"):
             return None
-        _equipo = ProcessPoolExecutor(min(8, nucleos // 3))
+        _equipo = ProcessPoolExecutor(min(8, nucleos // 3), initializer=_seguir_al_padre)
         atexit.register(_equipo.shutdown, wait=False, cancel_futures=True)
     return _equipo
 
@@ -69,12 +88,14 @@ def tramo(x: np.ndarray, a: float, b: float, largo: int, extra: int, semitonos: 
     return _estirar(_recortar(x, a, b, largo, extra, semitonos))
 
 
-def segmentar(origen: np.ndarray, destino: np.ndarray, error: float) -> list[tuple[int, int]]:
+def segmentar(origen: np.ndarray, destino: np.ndarray, error: float, corte: int = 0) -> list[tuple[int, int]]:
     """Agrupa beats mientras una sola velocidad los deje a menos de `error` muestras de su sitio."""
     cortes, i = [], 0
     while i < len(origen) - 1:
         j = i + 1
         for k in range(i + 2, len(origen)):
+            if i < corte < k:  # aquí se obliga a empezar un tramo nuevo
+                break
             recta = np.interp(origen[i: k + 1], [origen[i], origen[k]], [destino[i], destino[k]])
             if np.abs(recta - destino[i: k + 1]).max() > error:
                 break
@@ -84,7 +105,7 @@ def segmentar(origen: np.ndarray, destino: np.ndarray, error: float) -> list[tup
     return cortes
 
 
-def deformar(x: np.ndarray, origen: np.ndarray, destino: np.ndarray, error_ms: float, semitonos: float = 0) -> np.ndarray:
+def deformar(x: np.ndarray, origen: np.ndarray, destino: np.ndarray, error_ms: float, semitonos: float = 0, corte: int = 0) -> np.ndarray:
     """x (canales, muestras). `origen` y `destino` son posiciones en muestras de los mismos beats.
 
     La salida empieza en destino[0] y termina en destino[-1].
@@ -93,7 +114,7 @@ def deformar(x: np.ndarray, origen: np.ndarray, destino: np.ndarray, error_ms: f
     total = destino[-1] - destino[0]
     salida = np.zeros((x.shape[0], total + _UNION), np.float32)
     sube = np.sin(np.linspace(0, np.pi / 2, _UNION, dtype=np.float32)) ** 2
-    partes = segmentar(origen, destino, error_ms * FS / 1000)
+    partes = segmentar(origen, destino, error_ms * FS / 1000, corte)
 
     def pedido(par):
         """El tramo con un margen a cada lado, para poder correrlo sin estirarlo otra vez."""
@@ -104,8 +125,7 @@ def deformar(x: np.ndarray, origen: np.ndarray, destino: np.ndarray, error_ms: f
 
     # Los tramos no dependen entre sí: se estiran a la vez
     pedidos = [pedido(p) for p in partes]
-    ayuda = _ayudantes() if sum(p[1] is not None for p in pedidos) > 1 else None
-    listos = list(ayuda.map(_estirar, pedidos)) if ayuda else [_estirar(p) for p in pedidos]
+    listos = _repartir(pedidos)
     for n, ((i, j), ancho) in enumerate(zip(partes, listos)):
         largo, p, d = destino[j] - destino[i], destino[i] - destino[0], 0
         if n:

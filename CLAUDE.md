@@ -21,6 +21,8 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 .venv\Scripts\dj-auto.exe revisar                # página para escuchar, votar y corregir
 .venv\Scripts\dj-auto.exe mezclar Rakata "Don Omar - Dile"   # 5 transiciones con reporte
 .venv\Scripts\dj-auto.exe dj Cumbia --minutos 8 --pedido "4:00=Gasolina"   # sesión que se mezcla sola
+.venv\Scripts\dj-auto.exe vivo Reggaetón --ritmo normal   # por los parlantes, con pedidos por consola
+.venv\Scripts\dj-auto.exe aprendido              # qué ha aprendido de los votos
 .venv\Scripts\dj-auto.exe escuchar               # página para opinar y prueba a ciegas
 .venv\Scripts\dj-auto.exe resultados             # resultado a ciegas
 .venv\Scripts\dj-auto.exe estado                 # cuenta de veredictos
@@ -29,6 +31,8 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 
 Instalar dependencias: definir `$env:UV_PYTHON_INSTALL_DIR = "$PWD\.python"` y ejecutar `uv sync`.
 Python vive en `.python/` porque en AppData la app de Claude lo deja en una carpeta virtualizada.
+
+Mapa del código: `modelos\graphify\.venv\Scripts\graphify.exe extract src --code-only --out .` y luego `graphify.exe explain "Buscador"`.
 
 Todo trabajo pesado va con vigilante, para no colgar la PC: `.venv\Scripts\python.exe herramientas\vigilar.py <ruta completa del programa> ...`
 
@@ -42,6 +46,7 @@ Todo trabajo pesado va con vigilante, para no colgar la PC: `.venv\Scripts\pytho
 - Las correcciones se guardan aparte del análisis automático y no se pierden al volver a analizar.
 - `analisis/capas.py`: Demucs. `huella/`: rasgos por fragmento, voz y secciones. `huella/cancion.py` guarda todo en caché. `huella/ganchos.py`: momento hit.
 - `motor/`: `matriz.py` compara, `mezclar.py` elige, `estirar.py` ajusta tempo, `medir.py` aplica reglas duras, `sesion.py` escribe, `dj.py` arma sesiones continuas, `gusto.py` aprende de los votos.
+- `motor/vivo.py`: un hilo toca y otro calcula; nunca deja silencio. `motor/aprender.py`: modelo del gusto y recetas que heredan de las votadas buenas.
 - `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo.
 - `app/evaluar.py`: página de escucha. `servidor.py`: servidor local común.
 - Cierra las páginas abiertas antes de `uv sync`: bloquean `dj-auto.exe`.
