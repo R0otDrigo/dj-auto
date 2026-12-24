@@ -88,7 +88,11 @@ def crear(puerto: int, pagina: Path, leer: Callable[[str], object], audio: Calla
                 self.close_connection = True  # el navegador saltó a otro punto
 
         def do_POST(self):
-            cuerpo = self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1_000_000))
+            largo = self.headers.get("Content-Length", "0")
+            if not largo.isdigit():
+                self.close_connection = True
+                return self._json(400, {"error": "largo inválido"})
+            cuerpo = self.rfile.read(min(int(largo), 1_000_000))
             if not self._local() or self.headers.get("Content-Type") != "application/json":
                 return self._json(403, {"error": "solo local"})
             self._responder(lambda: cambiar(self.path, json.loads(cuerpo)))

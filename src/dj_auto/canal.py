@@ -135,11 +135,33 @@ def atar_hijos() -> None:
     k.SetInformationJobObject.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD]
     k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
     datos = Extendido()
-    datos.basico.banderas = 0x2000   # cerrar todo al soltar el grupo
+    datos.basico.banderas = 0x2000 | 0x800   # cerrar todo al soltar el grupo; solo el sonido puede pedir quedarse fuera
     _grupo = k.CreateJobObjectW(None, None)
     if not (k.SetInformationJobObject(_grupo, 9, ctypes.byref(datos), ctypes.sizeof(datos))
             and k.AssignProcessToJobObject(_grupo, k.GetCurrentProcess())):
         print("No se pudo atar a los procesos hijos")
+
+
+def tomar_sonido() -> str:
+    """Desde ahora solo suena quien tenga este turno. Un sonido que quedó sin motor lo mira, y se calla si cambió."""
+    from dj_auto.config import carpeta_datos
+
+    turno, p = f"{os.getpid()}-{time.time_ns()}", carpeta_datos() / "sonido.turno"
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(turno, "utf-8")
+    except OSError:   # sin turno no hay respaldo, pero sí sonido
+        return ""
+    return turno
+
+
+def turno_sonido() -> str:
+    from dj_auto.config import carpeta_datos
+
+    try:
+        return (carpeta_datos() / "sonido.turno").read_text("utf-8")
+    except OSError:
+        return ""
 
 
 def python() -> str:

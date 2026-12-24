@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import re
 
+from dj_auto import diario
 from dj_auto.config import carpeta
 
 
@@ -19,12 +19,11 @@ def votos(cfg: dict) -> dict[str, list[bool]]:
     marca = archivo.stat().st_mtime_ns, archivo.stat().st_size
     if _cache.get(str(archivo), (None,))[0] == marca:   # se pregunta varias veces por cada pareja
         return _cache[str(archivo)][1]
-    ultimos = {}
-    for linea in archivo.read_text("utf-8").splitlines():
-        if linea.strip():
-            x = json.loads(linea)
-            if x.get("reservada"):
-                continue
+    from dj_auto.motor.aprender import es_reservada, reservadas
+
+    ultimos, aparte = {}, reservadas(cfg)
+    for x in diario.leer(archivo):
+        if not x.get("reservada") and not x.get("rescate") and not es_reservada(cfg, x, None, aparte):
             ultimos[x["sesion"], x["archivo"]] = x["nota"] == "buena"
     salida: dict[str, list[bool]] = {}
     for (_, nombre), buena in ultimos.items():

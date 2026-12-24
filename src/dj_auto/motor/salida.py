@@ -159,7 +159,7 @@ class Parlantes(Salida):
         import sounddevice
 
         super().__init__(ajustes)
-        self.sd, self.cambio = sounddevice, threading.Lock()
+        self.sd, self.cambio, self.abiertas = sounddevice, threading.Lock(), 0
         self.volumen(volumen)
         self.nivel = self.meta
         self._abrir()
@@ -178,6 +178,7 @@ class Parlantes(Salida):
                                       latency=self.ajustes["respuesta_s"], callback=self._pedido)
         self.s.start()
         self.espera_s = float(self.s.latency)
+        self.abiertas += 1
 
     def _pedido(self, destino, n, tiempo, estado) -> None:
         self.cortes += bool(estado.output_underflow) and self.empezo
@@ -194,18 +195,18 @@ class Parlantes(Salida):
 
     def _recuperar(self) -> None:
         """Por ejemplo, se desconectaron los audífonos: prueba el mismo aparato y luego el de Windows."""
-        with self.cambio:
-            for intento in range(6):
-                if self.soltada:
+        elegido, intento, antes = self.ajustes["salida"], 0, self.abiertas
+        while not self.soltada:   # un parlante Bluetooth puede tardar en volver: la reserva espera
+            with self.cambio:     # entre intento e intento, la persona puede elegir otro aparato
+                if self.abiertas != antes:
                     return
                 try:
-                    if intento == 3:
-                        self.ajustes["salida"] = None
+                    self.ajustes["salida"] = elegido if intento < 3 or intento % 2 else None
                     return self._reabrir()
                 except (self.sd.PortAudioError, ValueError):
-                    if intento == 5:
-                        raise
-                    time.sleep(1)
+                    self.ajustes["salida"] = elegido
+            intento += 1
+            time.sleep(1)
 
     def cambiar(self, aparato) -> None:
         """Pasa a otro aparato sin perder lo que hay en la reserva. Si no abre, vuelve al anterior."""
@@ -275,7 +276,8 @@ JUNTAR_S = 0.5                    # sonido que se junta antes de empezar, para n
 class Aparte:
     """La salida en otro proceso. Desde aquí se ve igual que `Parlantes`, pero sigue sonando aunque este proceso se congele."""
 
-    def __init__(self, ajustes: dict | None = None, volumen: float = 1.0, muda: bool = False):
+    def __init__(self, ajustes: dict | None = None, volumen: float = 1.0, muda: bool = False, padre: int | None = None):
+        """`padre`: la ventana. Mientras exista, si este proceso muere la canción sigue sonando."""
         from dj_auto import canal
 
         self.ajustes = AJUSTES | (ajustes or {})
@@ -284,11 +286,17 @@ class Aparte:
         self.entregado = self.gastado = self.cortes = 0
         self.peor_s = 0.0 if muda else None
         self.soltada, self.fallo, self.espera_s = False, "", None
+        self.sin_aparato = False           # el parlante se fue y se está esperando a que vuelva
         self.respuestas: dict[int, str] = {}
         self.cambios = 0
         puestos = {k: self.ajustes[k] for k in AJUSTES}
-        self.p = subprocess.Popen([canal.python(), "-X", "utf8", "-m", "dj_auto.motor.salida", json.dumps(puestos | {"volumen": volumen, "muda": muda})],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        puestos |= {"volumen": volumen, "muda": muda, "padre": padre, "turno": canal.tomar_sonido() if padre else ""}
+        orden = [canal.python(), "-X", "utf8", "-m", "dj_auto.motor.salida", json.dumps(puestos)]
+        abrir = lambda extra: subprocess.Popen(orden, stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | extra)
+        try:   # fuera del grupo que Windows cierra junto con el motor
+            self.p = abrir(getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0) if padre else 0)
+        except OSError:
+            self.p = abrir(0)
         self.oye = threading.Thread(target=self._escuchar, name="sonido", daemon=True)
         self.oye.start()
         with self.turno:
@@ -333,6 +341,10 @@ class Aparte:
             self.entregado += len(x)
         self._mandar(b"a", np.ascontiguousarray(x, np.float32).tobytes())
 
+    def respaldo(self, **cancion) -> None:
+        """Lo que hace falta para seguir con la canción si este proceso muere: ver `Respaldo`."""
+        self._orden(respaldo=cancion)
+
     def volumen(self, v: float) -> None:
         self._orden(volumen=v)
 
@@ -371,6 +383,80 @@ class Aparte:
         self.oye.join(5)     # así las últimas cuentas ya están
 
 
+class Respaldo:
+    """La canción que sonaba, leída de sus capas. Al llegar al final vuelve atrás: la música no para hasta que alguien decida."""
+
+    TROZO = 5 * FS
+
+    def __init__(self, capas: str, pos: int, en: int, g: float, sale: int, entra: int):
+        """En la muestra `en` de la sesión, la canción va por `pos`. Suena hasta `sale` y vuelve a `entra`."""
+        from dj_auto.analisis.capas import CAPAS
+
+        import soundfile as sf
+
+        self.fs = [sf.SoundFile(os.path.join(capas, f"{c}.flac")) for c in CAPAS]
+        self.pos, self.en, self.g, self.sale, self.entra = pos, en, g, min(sale, min(f.frames for f in self.fs)), entra
+        self.sube = np.linspace(0, 1, int(0.012 * FS), dtype=np.float32)[:, None]
+        if not 0 <= self.entra < self.sale - self.TROZO:
+            self.entra = 0
+
+    def _leer(self, desde: int, n: int) -> np.ndarray:
+        y = np.zeros((n, 2), np.float32)
+        for f in self.fs:
+            f.seek(desde)
+            y += f.read(n, dtype="float32", always_2d=True, fill_value=0)
+        return y * 2 * self.g   # en el disco van a la mitad
+
+    def empezar(self, recibido: int) -> bool:
+        """Se pone donde iba la canción. Falso si iba en plena mezcla: entonces lo que sigue no pega con lo que sonaba."""
+        self.pos += max(0, recibido - self.en)
+        if self.pos >= self.sale:
+            self.pos = self.entra + (self.pos - self.sale) % (self.sale - self.entra)
+        return recibido >= self.en
+
+    def trozo(self) -> np.ndarray:
+        c = len(self.sube)
+        n = min(self.TROZO, self.sale - self.pos)
+        x = self._leer(self.pos, n)
+        self.pos += n
+        if self.pos >= self.sale:
+            if n > c:   # cruce corto entre el final y el punto al que vuelve
+                x[-c:] = x[-c:] * (1 - self.sube) + self._leer(self.entra, c) * self.sube
+            self.pos = self.entra + c
+        return x
+
+
+def _seguir_solo(s: Salida, r: Respaldo, recibido: int, padre: int, turno: str) -> None:
+    """El motor murió. La canción sigue hasta que otro sonido tome el turno, la ventana se cierre o la reserva no se pueda leer."""
+    import psutil
+
+    from dj_auto import canal
+
+    ventana, pega = psutil.Process(padre), r.empezar(recibido)
+    x = r.trozo()
+    with s.turno:
+        s.cupo = 4 * FS
+        if not pega:   # iba en plena mezcla: lo que quedaba baja mientras la canción que entraba sube
+            resto = s._tomar(s.hay)
+            k = min(len(resto), FS)
+            baja = np.linspace(1, 0, k, dtype=np.float32)[:, None] if k else np.zeros((0, 1), np.float32)
+            x[:FS] *= np.linspace(0, 1, FS, dtype=np.float32)[: len(x), None]
+            x[:k] += resto[:k] * baja
+            s.cola.clear()
+            s.hay = s.usado = 0
+        s.cola.append(x)
+        s.hay += len(x)
+    while turno and canal.turno_sonido() == turno and ventana.is_running() and not s.pausada:
+        with s.turno:
+            hay = s.hay
+        if hay < s.cupo:
+            x = r.trozo()
+            with s.turno:
+                s.cola.append(x)
+                s.hay += len(x)
+        time.sleep(0.2)
+
+
 def _proceso(puestos: dict) -> None:
     """El proceso del sonido: recibe audio y órdenes por stdin, y cuenta por stdout cuánto gastó."""
     # Se habla por copias: lo que impriman las librerías no se mezcla con las cuentas, y ninguna mira la entrada ocupada
@@ -381,15 +467,18 @@ def _proceso(puestos: dict) -> None:
 
     def contar(**x):
         with candado:
-            salida.write(json.dumps(x) + "\n")
-            salida.flush()
+            try:
+                salida.write(json.dumps(x) + "\n")
+                salida.flush()
+            except OSError:   # el motor ya no está para leerlo
+                pass
 
     try:
         import psutil
 
         if hasattr(psutil, "HIGH_PRIORITY_CLASS"):
             psutil.Process().nice(psutil.HIGH_PRIORITY_CLASS)   # gasta muy poco, pero no puede esperar
-        volumen, muda = puestos.pop("volumen"), puestos.pop("muda")
+        volumen, muda, padre, turno = (puestos.pop(k) for k in ("volumen", "muda", "padre", "turno"))
         s = (Muda if muda else Parlantes)(puestos, volumen)
     except Exception as x:
         return contar(fallo=f"{type(x).__name__}: {x}")
@@ -417,8 +506,12 @@ def _proceso(puestos: dict) -> None:
             if s.pedidos != antes:
                 antes, desde = s.pedidos, time.monotonic()
             elif time.monotonic() - desde > s.ajustes["sin_aparato_s"] and not s.tapada:   # el aparato dejó de pedir
+                aviso = threading.Timer(2, contar, kwargs={"sin_aparato": True})   # si vuelve enseguida no hace falta decir nada
+                aviso.start()
                 try:
                     s._recuperar()
+                    aviso.cancel()
+                    contar(sin_aparato=False)
                     desde = time.monotonic()
                 except Exception as x:
                     contar(fallo=f"{type(x).__name__}: {x}")
@@ -433,7 +526,7 @@ def _proceso(puestos: dict) -> None:
 
     contar(espera_s=getattr(s, "espera_s", 0.0))
     threading.Thread(target=cuentas, daemon=True).start()
-    pedido = False
+    pedido, respaldo = False, None
     while len(cabeza := entrada.read(CABEZA.size)) == CABEZA.size:
         tipo, largo = CABEZA.unpack(cabeza)
         datos = entrada.read(largo)
@@ -453,6 +546,12 @@ def _proceso(puestos: dict) -> None:
             s.volumen(x["volumen"])
         elif "pausar" in x:
             s.pausar(x["pausar"])
+        elif "respaldo" in x:
+            try:
+                respaldo = Respaldo(**x["respaldo"])
+            except Exception as e:   # sin respaldo la fiesta sigue igual
+                respaldo = None
+                print(f"Sin respaldo: {type(e).__name__}: {e}", file=sys.stderr)
         elif "apagar" in x:
             previas = None
             s.apagar(x["apagar"])
@@ -463,12 +562,17 @@ def _proceso(puestos: dict) -> None:
             break
     if pedido:
         empezar()
-    else:                    # el motor murió: se apaga suave lo que quede
-        s.apagar(0.5)
+    else:                    # el motor murió
+        if respaldo and padre and not s.soltada and not s.pausada:
+            try:
+                empezar()
+                _seguir_solo(s, respaldo, recibido, padre, turno)
+            except Exception as e:
+                print(f"El respaldo falló: {type(e).__name__}: {e}", file=sys.stderr)
+        s.apagar(1.0)
     s.cerrar()
     fin.set()
     contar(gastado=recibido, cortes=int(s.cortes), **({"peor_s": round(s.peor_s, 4)} if muda else {}))
-    salida.flush()
     os._exit(0)
 
 

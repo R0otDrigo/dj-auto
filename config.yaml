@@ -11,6 +11,7 @@ audio:
   extensiones: [.mp3, .wav, .flac, .m4a, .aac, .ogg, .opus, .wma, .aiff, .aif]
   frecuencia: 44100
   duracion_minima_s: 20
+  beats_minimos: 32           # con menos golpes no hay ritmo que mezclar: se avisa y no se guarda
 
 perfil: auto            # auto | potente | medio | basico
 perfiles:
@@ -52,6 +53,11 @@ capas:
   modelo: htdemucs
   solape: 0.25
 
+# Letra con tiempos, solo para la técnica "misma palabra". Se queda en la biblioteca de esta PC
+palabras:
+  modelo: large-v3-turbo      # o small, que pesa y tarda menos
+  prob_minima: 0.5            # con menos seguridad que esto, una palabra no sirve para unir
+
 huella:
   frecuencia: 22050
   salto: 256
@@ -80,6 +86,8 @@ motor:
   arranque_beats: 2.5         # si la frase siguiente de A empezó hace menos que esto, se calla ese arranque
   solo_b: 0.04                # hasta esta diferencia de tempo solo se mueve B; con más, se acercan las dos
   acercar_beats: 24           # beats en que A cambia de tempo antes del puente
+  palabra_ecos: 3             # veces que se repite la palabra que comparten, si hay lugar antes de la unión
+  palabra_eco_baja: 0.7       # cuánto baja en cada repetición
   soltar_beats: 8             # la percusión y la melodía de A se apagan bajo B en este tiempo
   cuerpo_max_db: 4            # refuerzo máximo de graves de B al entrar, para que no caiga la fuerza
   frase_minima: 0.75          # 0.75 = solo se sale y se entra cada 4 compases de una sección
@@ -114,10 +122,13 @@ dj:
   peso_entrada: 0.15          # cuánto importa que la entrada sea la que pide la ola
   peso_ola: 0.12              # cuánto importa que la canción tenga la intensidad de la ola
   ruta: 6                     # próximas canciones que planea; se rehace en cada cambio y con cada pedido
-  castigo_lejos: 0.25         # el puente con eco es para pedidos de otro tempo, no para seguir en el mismo género
+  castigo_lejos: 0.25         # el relevo de bases es para pedidos de otro tempo, no para seguir en el mismo género
   peso_hacia: 0.3             # si un pedido no cabe ahora, la siguiente canción se elige para acercarse a él
   peso_ruta: 0.08             # cuánto prefiere la que sigue en la ruta
   atender_s: 45               # un pedido entra como mucho en este tiempo, si hay una mezcla válida
+  pulso_dudoso: {intentos: 6, canciones: 3, veces: 3}   # si tantos intentos, con tantas canciones, quedan todos a más de `veces` el límite de separación, el problema es la que suena
+  castigo_pulso: 0.5          # esa canción queda para el final: de ella solo se sale con un relevo de bases
+  en_memoria: 4               # canciones con su audio cargado durante una búsqueda, además de las que ya sirven
   vecinas: 12                 # canciones que se comparan a fondo en cada cambio
   opciones: 3                 # mezclas válidas entre las que elige
   renders_max: 12
@@ -185,6 +196,7 @@ app:
   proximas: 6                 # canciones de la ruta que se muestran
   cierre_suave_s: 3           # al cerrar la ventana, el volumen baja en este tiempo
   cierre_max_s: 12            # si el motor no terminó en este tiempo, se cierra a la fuerza
+  otra_caida_s: 120           # si el motor muere, se vuelve a abrir solo; si muere otra vez antes de esto, se pregunta
   sin_respuesta_s: 12         # sin noticias del motor en este tiempo, la ventana avisa y ofrece reiniciarlo
   volver_votar_s: 12          # tras votar, tiempo para agregar un comentario
   hilos_agregar: 4            # núcleos para preparar música nueva sin estorbar a la que suena

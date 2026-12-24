@@ -34,4 +34,7 @@ def completar(cfg: dict, fichas: list[dict], avisar=print) -> int:
         lista.write_text(json.dumps(trabajos), "utf-8")
         subprocess.run([sys.executable, "-X", "utf8", str(RAIZ / "herramientas" / "vigilar.py"), str(python), "-I", "-X", "utf8",
                         str(RAIZ / "herramientas" / "songformer" / "correr.py"), str(repo), str(lista)], check=False)
-    return sum(Path(t["salida"]).exists() for t in trabajos)
+    hechas = sum(Path(t["salida"]).exists() for t in trabajos)
+    if hechas < len(trabajos):
+        avisar(f"SongFormer no pudo con {len(trabajos) - hechas} canciones: sus momentos hit quedan estimados y se intentará otra vez en el próximo análisis")
+    return hechas

@@ -7,9 +7,11 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`). Las metas de oído
 
 - **Ventana** (`dj-auto app`): lo que suena, lo que sigue, pedidos por canción o género, Buena/Mala tras cada cambio, avisos si un pedido no cabe, agregar música, hacer un edit, llevar la biblioteca a otra PC e instalar mejoras.
 - **DJ continuo** (`dj` y `vivo`): elige, mezcla sin parar, atiende pedidos y aprende de cada voto en esta PC, sin internet.
-- **7 técnicas**: cambio de bajo, corte en el uno, eco y salida, loop que se acorta, voz sobre ritmo, puente con eco (tempos lejanos) e inventada.
-  La inventada arma una receta nueva por pareja y cubre capas, adelanto del coro, filtro, freno y rampa de tempo del plan.
+- **9 técnicas**. Nuevas el 24 de diciembre: fusión por pistas, fusión con la voz de A y relevo de bases (tempos lejanos). Siguen cambio de bajo, eco y salida,
+  loop que se acorta, voz sobre ritmo, misma palabra (rara) e inventada. **Se quitaron el corte y el puente con eco**.
+- **Entrenar** (`entrenar`): arma solo uniones de parejas distintas para votarlas rápido. Falta su pantalla en la ventana.
 - **Edits con base** (`base`): 2 a 6 canciones sobre un solo ritmo, en WAV y MP3.
+- **Si algo falla**: si una canción no se deja mezclar a ritmo, sale con un relevo de bases y se avisa; si el motor muere, la canción sigue sonando y la ventana lo reabre sola; una canción dañada se aparta; un voto a medias no borra los demás; si se va el parlante, espera a que vuelva.
 - **Biblioteca portátil** (`exportar`, `importar`): una PC analiza y otra solo mezcla.
 - **Instalador** (`herramientas/empacar.py`): versión para PC sin tarjeta. Los modelos sin licencia clara se bajan aparte.
 - **Seis guías** en `.claude/skills/`, las del plan.
@@ -29,22 +31,26 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`). Las metas de oído
 En las mismas 11 mezclas de prueba, lo opaco pasó de hasta 10,7 s a 0 s. **Eso no prueba que gusten más: falta el oído.**
 Cada queja es ahora una prueba en `pruebas/test_transiciones.py`.
 
-## Sesiones `__v4`, para votar
+## Sesiones `__v4`: 3 buenas de 11
 
-| Sesión | Dura | Cálculo | El pedido entró en | Cambios |
-| --- | --- | --- | --- | --- |
-| Cumbia, con Gasolina pedida | 8,0 min | 129 s | 29 s | inventada, loop, inventada, voz sobre ritmo |
-| Electrónica, con merengue pedido | 8,2 min | 101 s | 13 s | inventada, puente con eco, loop, corte en el uno |
-| Reggaetón, con salsa pedida | 8,0 min | 224 s, junto con otros trabajos | 46 s | inventada, puente con eco, inventada |
+Todas cumplían las reglas (vacío 0 s, opaco 1,7 s, separación 17 ms como mucho). **Cumplir las reglas no significa que guste.**
+Quejas: se pierde el hit de A, voces cortadas, el final de A queda mal bajo B. Por eso se cambió la forma de mezclar.
 
-En los 11 cambios: vacío 0 s, opaco 1,7 s como mucho (límite 2,5) y separación de 17 ms como mucho (límite 20).
-Aviso: con estas mismas medidas, las `__v3` solo tenían 2 opacas de 17. Medir mejor no garantiza gustar más.
+## Fusión por pistas: PARA, falta escuchar
+
+Cinco uniones en `salidas/mezclas/entrenar-20261224-175407`, en la página `escuchar`. Medido con música real mientras se construía:
+
+- Fusión: 25 de 30 intentos cumplen, en 10 parejas. Relevo de bases: 5 de 6, en 3 parejas. Lo que falla es sobre todo salsa y cumbia en vivo, por el pulso que se mueve.
+- La corrección rescató mezclas de 22 a 27 ms y las dejó en menos de 20.
+- De 383 parejas al azar, 370 tienen alguna mezcla posible sin el corte ni el eco.
+
+**No se sabe si gusta más.** Si estas cinco no gustan, se corrige esto antes de seguir.
 
 Edits en `salidas/edits/`: dembow (103 s), cumbia (101 s) y dembow con mezcla de géneros (130 s). Ninguna regla rota; separación máxima 15,1 ms.
 
 ## Aprendizaje
 
-- 109 votos, 57 buenos. Inventada 9 de 13, loop 15 de 27, voz sobre ritmo 8 de 21, corte 8 de 19, eco 8 de 13, cambio de bajo 9 de 16.
+- 120 votos, 60 buenos. Inventada 10 de 18, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
 - Examen con votos no vistos: 54 % contra 52 % del promedio por técnica. **Todavía no es una ventaja comprobada**; por eso influye solo un 31 %.
 - El costo no crece: se rehace en unos 0,04 s aunque haya 5.000 votos.
 - Aprende a elegir y a combinar piezas. No programa piezas nuevas.
@@ -52,7 +58,7 @@ Edits en `salidas/edits/`: dembow (103 s), cumbia (101 s) y dembow con mezcla de
 
 ## Medido
 
-Pruebas: 186 de 186 pasan (24 de diciembre de 2026).
+Pruebas: 248 de 248 pasan (24 de diciembre de 2026).
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |
@@ -68,19 +74,30 @@ Pruebas: 186 de 186 pasan (24 de diciembre de 2026).
 - Estirar congelaba el motor hasta 2,9 s; ahora va en procesos ayudantes y lo peor es 0,05 s. Con 4 núcleos el ayudante usa 33 MB.
 - La memoria se protege sola: el vigilante espera turno y espacio, y guarda la misma parte de RAM en cualquier PC.
 
+## Revisión independiente (24 de diciembre de 2026)
+
+La hizo un agente que no participó. Encontró 2 fallos graves, 11 medios y 7 leves que las pruebas no veían. Se corrigieron todos los de código;
+los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Falta". Las pruebas nuevas están en `pruebas/test_robusto.py`.
+
+- Graves: una canción que no se podía medir dejaba sin mezclas a su género, y un voto a medias (corte de luz) dejaba al DJ sin mezclar.
+- También: la música paraba si el motor moría, perder el parlante 6 s terminaba la fiesta, y agregar una carpeta borraba géneros importados.
+- Las pruebas ignoraban la regla del salto de volumen. Ahora la exigen y las 8 técnicas de ese momento la cumplían.
+
 ## Falta
 
-- Medir una fiesta de varias horas (que la memoria no crezca). El script de medida existe; la corrida se detuvo.
-- Técnica "misma palabra" (necesita Whisper). Se empezó y se canceló: queda un borrador en `herramientas/whisper/`, sin usar.
-- Revisión por alguien que no participó (`revisor`): se canceló. La revisión la hizo el mismo autor y encontró un fallo: los votos reservados enseñaban por `gusto.py`. Ya está corregido.
+- Después de que gusten las cinco: botón "Muy buena", guardar una mezcla para una pareja, pantalla de entrenar, análisis por tandas y por género, y las opciones cuando un pedido no combina.
+- Repetir la fiesta larga y rehacer el instalador: el actual no tiene la fusión.
+- Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Buena, Mala y el ritmo de la fiesta (tranquilo, normal, rápido).
+- "Misma palabra" en una PC nueva: Whisper se instala a mano (`herramientas/whisper/`); el instalador no lo trae. Sin él, esa técnica no aparece y lo demás sigue igual.
 - En la ventana, sin probar de verdad: descargar las mejoras, agregar música mientras suena otra, un cambio de canción mientras se hace un edit y la advertencia de "no se puede mezclar" (solo con motor falso).
-- "Mezclar ya" con un pedido ya listo no lo adelanta: solo avisa que viene en camino.
+- Canciones de 3 tiempos (vals): se cuentan de 4 en 4, quedan como dudosas y solo se les permiten cortes y ecos.
+- El instalador sobre una versión anterior en una carpeta con tildes: sin probar.
 - Modelo 1 del plan: 36 canciones no alcanzan, memorizaría.
 - La medida de "dos voces juntas" usa las capas de cada canción, no una separación de la mezcla final.
 
 ## Solo lo puede cerrar el usuario
 
-1. Escuchar y votar las sesiones `__v4` y los tres edits.
+1. Escuchar y votar las cinco uniones de `entrenar` y los tres edits.
 2. Probar la ventana con parlantes reales.
 3. Instalar en otra PC, mejor una i5 sin tarjeta. El instalador no está firmado: Windows puede advertir.
 4. Mezclas de VirtualDJ de las 20 parejas, para la prueba a ciegas (pasa con 60 de 100).

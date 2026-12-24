@@ -152,6 +152,22 @@ def muestras_beats(h: dict) -> np.ndarray:
     return h["tiempos"] * FS
 
 
+def seguir_golpes(c, vecinos: int = 2) -> np.ndarray:
+    """Tiempos de los beats llevados al golpe real de la batería, en segundos. Sirve en música tocada en vivo, que se mueve de un beat a otro."""
+    ms, t = FS // 1000, c.huella["tiempos"]
+    x = c.capas[BATERIA].mean(1)
+    x = (x[: len(x) // ms * ms].reshape(-1, ms) ** 2).mean(1)
+    suma, piso, n = np.concatenate([[0.0], np.cumsum(x, dtype=np.float64)]), 0.02 * x.mean() + 1e-12, 12
+    i, sube = np.arange(n, len(x) - n), np.zeros(len(x))
+    sube[i] = np.log((suma[i + n] - suma[i]) / n + piso) - np.log((suma[i] - suma[i - n]) / n + piso)
+    k = np.round(t * FS / ms).astype(int)
+    dentro = (k > 50) & (k < len(x) - 50)
+    trozos = sube[np.clip(k, 50, len(x) - 51)[:, None] + np.arange(-40, 41)]
+    d = np.where(dentro & (trozos.max(1) > np.percentile(trozos.max(1), 35)), trozos.argmax(1) - 40.0, np.nan) * ms / FS
+    cerca = [d[max(0, j - vecinos): j + vecinos + 1] for j in range(len(d))]
+    return t + np.array([np.nanmedian(y) if np.isfinite(y).any() else 0.0 for y in cerca])
+
+
 def tramo_a(a, desde: float, largo: int) -> np.ndarray:
     """Copia de las capas de A desde una muestra, con silencio si se acaba."""
     x, i = a.capas, int(round(desde))

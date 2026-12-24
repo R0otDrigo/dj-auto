@@ -14,10 +14,13 @@ from pathlib import Path
 
 import numpy as np
 
+from dj_auto import diario
 from dj_auto.config import carpeta
 
 FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente")
-TECNICAS = ("eco y salida", "loop que se acorta", "cambio de bajo", "corte en el uno", "voz sobre ritmo", "inventada", "puente con eco")
+# Las que ya no se usan siguen aquí: sus votos todavía enseñan qué no gusta
+TECNICAS = ("eco y salida", "loop que se acorta", "cambio de bajo", "corte en el uno", "voz sobre ritmo", "inventada", "puente con eco", "misma palabra",
+            "fusión por pistas", "fusión con la voz de A", "relevo de bases")
 CUERPO = ("opaco_s", "vacio_s", "dura_s", "bateria_db")   # lo que se siente al oír; los votos viejos se midieron después
 MINIMO = 30        # votos para empezar a probar el modelo
 RECIENTES = 1000   # aprende de los últimos votos: el gusto cambia y el costo no crece con los años
@@ -38,19 +41,22 @@ def de_candidata(c) -> dict:
     return ejemplo({"tecnica": c.tecnica.nombre, "beats": c.largo, "factores": c.factores, "medidas": c.medidas})
 
 
-def _lineas(p: Path) -> list[dict]:
-    return [json.loads(x) for x in p.read_text("utf-8").splitlines() if x.strip()] if p.exists() else []
-
-
 def reservadas(cfg: dict) -> set[frozenset]:
-    """Las parejas de la prueba a ciegas. Sus votos se guardan, pero nunca enseñan: si no, la prueba no probaría nada."""
+    """Las parejas de la prueba a ciegas, por nombre y por identificador. Sus votos se guardan, pero nunca enseñan: si no, la prueba no probaría nada."""
     p = carpeta(cfg, "evaluacion") / "parejas_prueba.json"
-    return {frozenset((x["nombre_a"], x["nombre_b"])) for x in json.loads(p.read_text("utf-8"))["parejas"]} if p.exists() else set()
+    parejas = json.loads(p.read_text("utf-8"))["parejas"] if p.exists() else []
+    return {frozenset(x[k + c] for c in "ab") for x in parejas for k in ("nombre_", "") if k + "a" in x}
 
 
-def marca_reservada(cfg: dict, a: str | None, b: str | None) -> dict:
-    """Va dentro del voto: así no enseña aunque después se borre el audio o el reporte."""
-    return {"reservada": True} if frozenset((a, b)) in reservadas(cfg) else {}
+def es_reservada(cfg: dict, m: dict, de: dict | None = None, aparte: set[frozenset] | None = None) -> bool:
+    """`m`: una mezcla o un voto. El identificador manda: sigue siendo el mismo aunque se cambie el nombre del archivo."""
+    lee = lambda k: m.get(k, (de or {}).get(k))
+    return not (reservadas(cfg) if aparte is None else aparte).isdisjoint({frozenset((lee("a"), lee("b"))), frozenset(lee("ids") or ())})
+
+
+def marca_reservada(cfg: dict, m: dict, de: dict | None = None) -> dict:
+    """Va dentro del voto: así no enseña aunque después se borre el audio o el reporte. Un rescate tampoco enseña: no era una mezcla elegida."""
+    return ({"reservada": True} if es_reservada(cfg, m, de) else {}) | ({"rescate": True} if m.get("rescate") else {})
 
 
 def recordar(cfg: dict) -> list[dict]:
@@ -62,15 +68,15 @@ def recordar(cfg: dict) -> list[dict]:
     marca = votos.stat().st_mtime_ns, votos.stat().st_size
     if _cache.get(str(ev), (None,))[0] == marca:
         return _cache[str(ev)][1]
-    guardados = {(x["sesion"], x["archivo"]): x["mezcla"] for x in _lineas(memoria)}
-    notas = {}
-    for x in _lineas(votos):
+    guardados = {(x["sesion"], x["archivo"]): x["mezcla"] for x in diario.leer(memoria)}
+    notas, aparte = {}, reservadas(cfg)
+    for x in diario.leer(votos):
         clave = x["sesion"], x["archivo"]
-        if x.get("reservada"):
+        if x.get("reservada") or x.get("rescate") or es_reservada(cfg, x, None, aparte):
             continue
         notas.pop(clave, None)   # un voto cambiado cuenta como el más reciente
         notas[clave] = x["nota"] == "buena"
-    nuevos, reportes, aparte = [], {}, reservadas(cfg)
+    nuevos, reportes = [], {}
     if "salidas" in cfg["rutas"]:
         for s, a in notas:
             if (s, a) in guardados:
@@ -78,13 +84,12 @@ def recordar(cfg: dict) -> list[dict]:
             if s not in reportes:
                 r = carpeta(cfg, "salidas") / "mezclas" / s / "reporte.json"
                 todo = json.loads(r.read_text("utf-8")) if r.exists() else {"mezclas": []}
-                reportes[s] = {m["archivo"]: m for m in todo["mezclas"] if frozenset((m.get("a", todo.get("a")), m.get("b", todo.get("b")))) not in aparte}
+                reportes[s] = {m["archivo"]: m for m in todo["mezclas"] if not es_reservada(cfg, m, todo, aparte)}
             if a in reportes[s]:
                 guardados[s, a] = ejemplo(reportes[s][a])
                 nuevos.append({"sesion": s, "archivo": a, "mezcla": guardados[s, a]})
     if nuevos:
-        with memoria.open("a", encoding="utf-8") as f:
-            f.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in nuevos))
+        diario.anotar(memoria, *nuevos)
     r = [guardados[k] | {"sesion": k[0], "buena": v} for k, v in notas.items() if k in guardados]
     _cache[str(ev)] = marca, r, {}
     return r
@@ -93,13 +98,12 @@ def recordar(cfg: dict) -> list[dict]:
 def votar_en_vivo(cfg: dict, sesion: str, numero: int, paso: dict, buena: bool, comentario: str = "") -> None:
     """Guarda el voto de una transición que acaba de sonar. No hay audio ni reporte: se guardan sus medidas."""
     ev = carpeta(cfg, "evaluacion")
-    ev.mkdir(parents=True, exist_ok=True)
+    marca = marca_reservada(cfg, paso)
     clave = {"sesion": sesion, "archivo": f"{numero}-{paso['tecnica'].replace(' ', '-')}.wav"}
-    if frozenset((paso["a"], paso["b"])) not in reservadas(cfg):
-        with (ev / "aprendizaje.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps(clave | {"mezcla": ejemplo(paso)}, ensure_ascii=False) + "\n")
-    with (ev / "escuchas.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"fecha": time.strftime("%Y-%m-%dT%H:%M:%S")} | clave | {"nota": "buena" if buena else "mala", "comentario": comentario.strip(), "errores": [], "a": paso["a"], "b": paso["b"]} | marca_reservada(cfg, paso["a"], paso["b"]), ensure_ascii=False) + "\n")
+    if not marca:
+        diario.anotar(ev / "aprendizaje.jsonl", clave | {"mezcla": ejemplo(paso)})
+    diario.anotar(ev / "escuchas.jsonl", {"fecha": time.strftime("%Y-%m-%dT%H:%M:%S")} | clave | {
+        "nota": "buena" if buena else "mala", "comentario": comentario.strip(), "errores": [], "a": paso["a"], "b": paso["b"]} | marca)
 
 
 def _rasgos(xs: list[dict]) -> np.ndarray:
@@ -196,6 +200,13 @@ def familia(cfg: dict) -> tuple[list[dict], list[dict]]:
     """Recetas votadas buenas y malas."""
     r = [x for x in recordar(cfg) if x["receta"].get("capas")]
     return [x["receta"] for x in r if x["buena"]][-PARIENTES:], [x["receta"] for x in r if not x["buena"]][-PARIENTES:]
+
+
+def planes(cfg: dict, sobre: bool) -> tuple[list[dict], list[dict]]:
+    """Planes de fusión votados buenos y malos, con sus adornos. `sobre`: los que llevan la voz de A."""
+    r = [x for x in recordar(cfg) if x["receta"].get("plan") and bool(x["receta"].get("sobre")) == sobre]
+    junta = lambda x: x["receta"]["plan"] | {k: x["receta"].get(k) for k in ("filtro", "remate", "eco")}
+    return [junta(x) for x in r if x["buena"]][-PARIENTES:], [junta(x) for x in r if not x["buena"]][-PARIENTES:]
 
 
 def al_largo(capas, n: int) -> np.ndarray:

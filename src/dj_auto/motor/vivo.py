@@ -63,6 +63,7 @@ class Tramo:
     entra: int              # y aquí sigue
     puente: np.ndarray      # cruce corto entre los dos puntos
     cancion: object = None
+    g: float = 1.0          # volumen con el que está en la sesión
 
 
 @dataclass(eq=False)
@@ -109,7 +110,7 @@ def preparar_tramo(a, g: float, pico_maximo: float, desde: int = 0, vuelta_s: fl
         sale, entra = n - _CRUCE, 0
     sube = np.linspace(0, 1, _CRUCE, dtype=np.float32)[:, None]
     puente = x[sale: sale + _CRUCE] * (1 - sube) + x[entra: entra + _CRUCE] * sube
-    return Tramo(x, _tope(x, pico_maximo), sale, entra + _CRUCE, puente, a)
+    return Tramo(x, _tope(x, pico_maximo), sale, entra + _CRUCE, puente, a, float(g))
 
 
 class Linea:
@@ -257,7 +258,7 @@ class Vivo:
         self.margen = self.ajustes["margen_s"]
         self.saltar = False
         self.no_antes = 0               # muestra de la sesión para reintentar una búsqueda normal
-        self.fallidos: set[int] = set()   # pedidos que no se dejaron mezclar con la canción actual
+        self.fallidos: list[Pedido] = []   # pedidos que no se dejaron mezclar con la canción actual
         self.tardes = 0                 # veces seguidas que el cálculo llegó tarde
         self.entro_por_pedido = False
         self.buscando_normal = self.cortada = False
@@ -268,6 +269,7 @@ class Vivo:
         self.atendiendo: Pedido | None = None   # el pedido para el que se busca mezcla ahora
         self.ruta: list[dict] = []      # próximas canciones si nadie pide nada
         self.ruta_vieja = True
+        self.respaldada: Tramo | None = None   # la canción que el proceso del sonido puede seguir solo
         dj.interrumpir, dj.alcanza = self._interrumpir, self._alcanza
 
     # Desde la consola o la ventana
@@ -429,12 +431,22 @@ class Vivo:
         try:
             while (x := self.linea.leer(self.ajustes["bloque"])) is not None:
                 self.salida.escribir(x)
+                self._respaldar()
             self.salida.cerrar()
         except Exception as x:
             self.avisar(f"  La salida de audio falló y no se pudo recuperar: {x}")
             self.evento("error", codigo="sin_sonido", texto=str(x))
         finally:
             self.fin.set()
+
+    def _respaldar(self) -> None:
+        """Cada vez que cambia la canción, el proceso del sonido se entera de cómo seguir sin este."""
+        if self.respaldada is self.linea.tramo or not hasattr(self.salida, "respaldo"):
+            return
+        t, pos, en, _ = self.linea.donde()
+        self.respaldada = t
+        if t.cancion is not None and hasattr(t.cancion, "carpeta"):
+            self.salida.respaldo(capas=str(t.cancion.carpeta / "capas"), pos=int(pos), en=int(en), g=float(t.g * t.tope), sale=int(t.sale), entra=int(t.entra))
 
     # Hilo que calcula: es el único que usa el DJ
 
@@ -485,13 +497,19 @@ class Vivo:
         if not p:
             return
         e.cursor, e.reloj = p.paso.origen, p.inicio
-        self.pasos.append(self.dj.avanzar(e, p.paso, len(p.trozo), p.g, p.sigue, p.atendido))
+        bien = True
+        try:
+            self.pasos.append(self.dj.avanzar(e, p.paso, len(p.trozo), p.g, p.sigue, p.atendido))
+        except Exception as x:   # la canción nueva ya suena: el DJ tiene que seguir desde ella
+            bien = False
+            e.a, e.g, e.cursor, e.reloj = p.paso.b, p.g, p.sigue, p.inicio + len(p.trozo)
+            self.avisar(f"  No se guardaron los datos de este cambio ({type(x).__name__}: {x})")
         if p.atendido:
             self.pendientes = [x for x in self.pendientes if x is not p.atendido]
             e.fichas = p.fichas
-        self.entro_por_pedido = p.atendido is not None
+        self.entro_por_pedido = bien and p.atendido is not None
         self.tramo, self.margen, self.saltar = p.destino, self.ajustes["margen_s"], False
-        self.no_antes, self.tardes, self.fallidos, self.ruta_vieja = 0, 0, set(), True
+        self.no_antes, self.tardes, self.fallidos, self.ruta_vieja = 0, 0, [], True
 
     def _recibir(self, espera: float) -> None:
         try:
@@ -552,15 +570,14 @@ class Vivo:
         e, plan = self.e, self.linea.plan
         tramo, e.cursor, e.reloj, falta = self.linea.donde()
         if tramo is not self.tramo:   # empezó una transición recién: se confirma en la próxima vuelta
+            self.fin.wait(0.02)
             return
         margen = max(0.0, max(self.margen, min(self.ajustes["margen_max_s"], 2 * self._apuro())) - falta / FS)
         beat = 60 / float(e.a.huella["bpm"])
         libre, normal, tope = self.dj.ventana(e, margen)
-        pedido = next((p for p in self.pendientes if id(p) not in self.fallidos), None)
+        pedido = next((p for p in self.pendientes if not any(p is x for x in self.fallidos)), None)
         if plan and plan.atendido:
-            if self.saltar:
-                self.evento("aviso", codigo="ya_viene", pedido=plan.atendido.nombre)
-            pedido, self.saltar = None, False   # lo que viene ya es un pedido
+            pedido = None   # lo que viene ya es un pedido
         if normal[0] + 8 * beat >= tope:   # ya no queda canción para sonar el mínimo
             normal = libre, tope
         cabe = libre + 8 * beat < tope   # si no, se espera a que la canción vuelva atrás
@@ -610,17 +627,28 @@ class Vivo:
         if paso and self._programar(paso, pedido, self.dj.bib.generos()[nuevo]):
             return
         if paso is None and not self.cortada or self.tardes >= 3:
-            self.fallidos.add(id(pedido))
+            self.fallidos.append(pedido)
             self.tardes, pedido.intentos = 0, getattr(pedido, "intentos", 0) + 1
             self.avisar(f"  ADVERTENCIA: '{nombre}' no se puede mezclar bien con {e.a.nombre}. Queda anotado y se intenta con la siguiente")
             self.evento("advertencia", codigo="no_mezcla", pedido=nombre, n=getattr(pedido, "n", 0), cancion=e.a.nombre, intentos=pedido.intentos)
 
     def _para_saltar(self, libre: float, tope: float) -> None:
         e, plan = self.e, self.linea.plan
-        paso = self._buscar(False, lambda: self.dj.paso_pedido(e, e.fichas, libre, tope))
+        atendido, fichas, hacia = plan.atendido if plan else None, e.fichas, getattr(self.dj, "hacia", [])
+        if plan and not plan.tras_vuelta:   # solo sirve una que salga al menos un compás antes que la preparada
+            tope = min(tope, plan.paso.origen / FS + (self.dj.cfg["motor"]["antes_beats"] - 4) * 60 / float(e.a.huella["bpm"]))
+            if tope <= libre:
+                self.saltar = False
+                self.evento("aviso", codigo="ya_viene", pedido=getattr(atendido, "nombre", plan.paso.b.nombre))
+                return
+        if atendido:   # se adelanta el pedido, no se cambia por otra canción
+            fichas = self.dj.bib.pedir(atendido.texto)[0]
+        paso = self._buscar(False, lambda: self.dj.paso_pedido(e, fichas, libre, tope))
+        if paso is None:
+            self.dj.hacia = hacia   # nadie se quedó sin su pedido: no hace falta buscarle un puente
         if paso and plan and not plan.tras_vuelta and paso.origen >= plan.paso.origen:
             self.saltar = False   # la que ya estaba lista llega antes
-        elif paso and self._programar(paso):
+        elif paso and self._programar(paso, atendido, plan.fichas if atendido else None):
             self.saltar = False
         elif paso is None and not self.cortada or self.tardes >= 3:
             self.saltar, self.tardes = False, 0
@@ -635,6 +663,8 @@ class Vivo:
             self._llego_tarde()
             return False
         self.margen, self.tardes, self.ruta_vieja = self.ajustes["margen_s"], 0, True
+        if paso.candidata.medidas.get("rescate"):
+            self.evento("aviso", codigo="rescate", cancion=self.e.a.nombre, pedido=paso.b.nombre)
         self.avisar(f"  Lista: {paso.b.nombre} ({paso.candidata.tecnica.nombre}) en {max(0.0, self.linea.falta_plan()):.0f} s")
         return True
 

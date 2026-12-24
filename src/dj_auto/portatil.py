@@ -25,13 +25,14 @@ import numpy as np
 from dj_auto import audio as au
 from dj_auto.analisis import capas as modulo_capas
 from dj_auto.analisis import correccion
+from dj_auto.ajustes import proteger
 from dj_auto.config import carpeta
 from dj_auto.ficha import Biblioteca, genero, plano
 
 FORMATO = 1
 MANIFIESTO = "manifiesto.json"
 # Lista cerrada: cualquier otro nombre se rechaza, y con eso ninguna ruta puede salir de la biblioteca
-NOMBRE = re.compile(r"canciones/([0-9a-f]{16})/(ficha\.json|estructura\.json|huella-[0-9a-f]{10}\.npz|capas/(?:%s)\.flac)"
+NOMBRE = re.compile(r"canciones/([0-9a-f]{16})/(ficha\.json|estructura\.json|palabras\.json|huella-[0-9a-f]{10}\.npz|capas/(?:%s)\.flac)"
                     % "|".join(modulo_capas.CAPAS))
 PEQUENO = 32 * 2**20    # tope de fichas y huellas, que se leen enteras en memoria
 GRANDE = 4 * 2**30      # tope de una capa
@@ -108,6 +109,10 @@ def exportar(cfg: dict, destino: str | Path, genero_pedido: str | None = None, c
     if capas not in ("24", "16", "no"):
         raise ErrorBiblioteca(f"Opción de capas desconocida: {capas}")
     destino = Path(destino)
+    try:
+        proteger(cfg, destino)
+    except ValueError as e:
+        raise ErrorBiblioteca(str(e)) from None
     if destino.suffix.lower() != ".djauto":
         destino = destino.with_name(destino.name + ".djauto")
     fichas = Biblioteca(carpeta(cfg, "biblioteca")).todas()
@@ -152,6 +157,8 @@ def exportar(cfg: dict, destino: str | Path, genero_pedido: str | None = None, c
                 meter(z, f"{raiz}/ficha.json", json.dumps(datos, ensure_ascii=False).encode())
                 if (base / "estructura.json").exists():
                     meter(z, f"{raiz}/estructura.json", (base / "estructura.json").read_bytes())
+                if (base / "palabras.json").exists():
+                    meter(z, f"{raiz}/palabras.json", (base / "palabras.json").read_bytes())
                 for nombre, npz in _huellas(base):
                     meter(z, f"{raiz}/{nombre}", npz)
                 if capas != "no" and modulo_capas.existen(base / "capas"):
@@ -332,6 +339,13 @@ def importar(cfg: dict, archivo: str | Path, avisar=print) -> dict:
                                 raise ValueError("sus secciones tienen datos inválidos")
                         (d / "estructura.json").write_bytes(datos)
                         listos.append((d / "estructura.json", base / "estructura.json"))
+                    if "palabras.json" in piezas and not (base / "palabras.json").exists():
+                        datos = _sacar(z, piezas["palabras.json"])
+                        for w in json.loads(datos):
+                            if not (isinstance(w["palabra"], str) and all(math.isfinite(w[c]) for c in ("inicio", "fin", "prob"))):
+                                raise ValueError("sus palabras tienen datos inválidos")
+                        (d / "palabras.json").write_bytes(datos)
+                        listos.append((d / "palabras.json", base / "palabras.json"))
                     for pieza in piezas:
                         final = base / (Path(pieza).stem + ".pkl")
                         if pieza.endswith(".npz") and not final.exists():

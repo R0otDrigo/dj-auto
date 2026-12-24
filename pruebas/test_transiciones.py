@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from conftest import FS
 
+from dj_auto import config
 from dj_auto.huella import ganchos
 from dj_auto.motor import medir
 from dj_auto.motor.matriz import ambiente
@@ -12,6 +13,11 @@ from dj_auto.tecnicas.voz_sobre_ritmo import VozSobreRitmo
 
 REGLAS = {"voces_juntas_beats": 2, "bajos_juntos_beats": 0.5, "separacion_ms": 20, "tempo_max": 0.08, "salto_db": 3,
           "salto_intencional_db": 8, "mezcla_min_s": 2, "opaco_s": 2.5, "vacio_s": 1.5, "hueco_s": 0.35}
+
+
+def test_los_limites_de_estas_pruebas_son_los_del_programa():
+    reglas = config.cargar()["reglas"]
+    assert {k: reglas[k] for k in REGLAS} == REGLAS
 
 
 def musica(s: float, semilla: int = 0) -> np.ndarray:

@@ -30,6 +30,25 @@ CREATE TABLE IF NOT EXISTS canciones (
 """
 
 
+MARCA = "no-sirve.txt"   # queda junto a las capas de una canción que no se pudo medir
+
+
+def sirve(base: Path) -> bool:
+    """¿Está lista para la fiesta? Con capas pero sin poder medirse, no."""
+    from dj_auto.analisis.capas import existen
+
+    return existen(base / "capas") and not (base / MARCA).exists()
+
+
+def muy_corta(cfg: dict, ficha: dict) -> bool:
+    return ficha["duracion"] < cfg["dj"]["resto_b_s"]
+
+
+def utiles(cfg: dict, fichas: list[dict]) -> list[dict]:
+    """Sin las que no podrían mezclarse nunca: sin pulso, o tan cortas que no caben una entrada y una salida."""
+    return [f for f in fichas if f["bpm"] > 0 and not muy_corta(cfg, f)]
+
+
 def genero(ficha: dict) -> str:
     """El que se guardó al agregarla. Si no hay, la primera carpeta dentro de musica/, o vacío si está suelta."""
     if ficha.get("genero"):

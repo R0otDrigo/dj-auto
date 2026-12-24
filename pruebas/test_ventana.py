@@ -172,16 +172,23 @@ def test_pausa_volumen_ritmo_y_parar_con_dos_toques(armar):
     assert esperar(lambda: p.v.fase == "listo") and p.v.mandos.b_empezar.isVisible()
 
 
-def test_si_el_motor_muere_avisa_y_se_puede_reiniciar(armar):
+def test_si_el_motor_muere_vuelve_solo_y_si_muere_otra_vez_pregunta(armar):
     p = armar()
     p.empezar()
+    nombre = p.v._nombre(p.v.estado["cancion"]["id"])
+    p.v.motor.enviar("morir")
+    m = p.v.escenario.mensaje
+    assert esperar(lambda: p.v.rescate == nombre) and not p.v.caido          # la canción sigue en el proceso del sonido
+    assert m.titulo.text() == "Vuelvo en unos segundos" and f"{nombre} sigue sonando" in m.detalle.text()
+    assert esperar(lambda: p.v.fase == "sonando") and len(p.ordenes("empezar")) == 2 and not p.v.rescate
+    assert p.ordenes("empezar")[1]["inicio"] == "Cumbia"
     p.v.motor.enviar("morir")
     assert esperar(lambda: p.v.caido)
     m = p.v.escenario.mensaje
     assert m.titulo.text() == "El motor se detuvo" and m.isVisible() and "Reinícialo" in m.detalle.text()
     assert m.otro.text() == "Reiniciar y seguir con Cumbia"
     p.tocar(m.otro)
-    assert esperar(lambda: p.v.fase == "sonando") and len(p.ordenes("empezar")) == 2 and not p.v.caido
+    assert esperar(lambda: p.v.fase == "sonando") and len(p.ordenes("empezar")) == 3 and not p.v.caido
 
 
 def test_si_el_motor_se_traba_avisa_y_si_vuelve_sigue(armar):

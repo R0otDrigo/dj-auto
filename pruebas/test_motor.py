@@ -78,7 +78,7 @@ def falsa(nombre, bpm, silencios, semilla):
             continue
         a, b = int(tiempos[k + 1] * FS), int(tiempos[k + 7] * FS)
         s = np.arange(b - a) / FS
-        voz[a:b] = 0.25 * sum(np.sin(2 * np.pi * 220 * h * s) / h for h in (1, 2, 3)) * np.minimum(1, np.minimum(s, s[::-1]) * 50)
+        voz[a:b] = 0.1 * sum(np.sin(2 * np.pi * 220 * h * s) / h for h in (1, 2, 3)) * np.minimum(1, np.minimum(s, s[::-1]) * 50)
     for k, t in enumerate(tiempos[:-1]):
         a, b = int(t * FS), int(tiempos[k + 1] * FS)
         s = np.arange(b - a) / FS
@@ -110,7 +110,9 @@ def test_huella_recupera_lo_conocido(pareja):
     assert abs(h["frases"][0, 0] - esperado) < 0.06
 
 
-LEJANAS = {"puente con eco"}   # solo se usan cuando los tempos no se pueden acercar
+CON_LETRA = {"misma palabra"}   # necesita las palabras: se prueba igual en test_palabras.py
+CON_TONO = {"fusión con la voz de A"}   # pide notas compatibles: se prueba en test_fusion.py
+LEJANAS = {"relevo de bases"}   # solo se usan cuando los tempos no se pueden acercar
 
 
 @pytest.mark.parametrize("lejos", [False, True])
@@ -121,19 +123,24 @@ def test_las_tecnicas_cumplen_las_reglas(pareja, detector, lejos):
     for c in candidatas:
         vistas.setdefault((c.tecnica.nombre, c.largo), c)
     nombres = {t.nombre for t in tecnicas.todas()}
-    assert len(nombres) >= 7 and ({n for n, _ in vistas} >= LEJANAS if lejos else {n for n, _ in vistas} == nombres - LEJANAS)
-    for (nombre, _), c in vistas.items():
-        r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
-        med = medir.medir(r, a, b, detector, CFG)
-        assert not [x for x in medir.reglas_rotas(med, r, CFG["reglas"]) if "salto" not in x], (nombre, med)
-        # Unión exacta: antes de la transición la salida es A, muestra por muestra
-        inicio = int(round(a.huella["tiempos"][max(0, a.huella["frag"][c.i] - 32)] * FS))
-        limite = r.inicio - 500
-        assert limite > 0
-        original = a.capas[:, inicio: inicio + limite].sum(0)
-        assert np.abs(med["audio"][:limite] / med["ganancia"] - original).max() < 1e-4, nombre
-        # Después de la rampa solo queda B
-        assert np.abs(r.a[:, r.fin + 5 * int(r.beat):]).max() == 0
+    assert len(nombres) >= 7 and ({n for n, _ in vistas} >= LEJANAS if lejos else {n for n, _ in vistas} == nombres - LEJANAS - CON_LETRA - CON_TONO)
+    for c in vistas.values():
+        cumple(a, b, c, m, detector)
+
+
+def cumple(a, b, c, m, detector):  # noqa: F811
+    r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
+    med = medir.medir(r, a, b, detector, CFG)
+    assert not medir.reglas_rotas(med, r, CFG["reglas"]), (c.tecnica.nombre, med)
+    # Unión exacta: antes de la transición la salida es A, muestra por muestra
+    inicio = int(round(a.huella["tiempos"][max(0, a.huella["frag"][c.i] - 32)] * FS))
+    limite = r.inicio - 500
+    assert limite > 0
+    original = a.capas[:, inicio: inicio + limite].sum(0)
+    assert np.abs(med["audio"][:limite] / med["ganancia"] - original).max() < 1e-4, c.tecnica.nombre
+    # Después de la rampa solo queda B
+    assert np.abs(r.a[:, r.fin + 5 * int(r.beat):]).max() == 0
+    return r
 
 
 def test_b_se_oye_antes_de_entrar_y_en_su_frase(pareja):
@@ -150,17 +157,17 @@ def test_b_se_oye_antes_de_entrar_y_en_su_frase(pareja):
         if c.tecnica.nombre != "eco y salida" and any("canta" in x for x in r.notas):
             assert nivel.sum() * 0.01 * FS / r.beat >= 3, c.tecnica.nombre
             relevos += 1
-        if c.tecnica.nombre not in ("cambio de bajo", "voz sobre ritmo", "inventada"):  # estas mezclan ritmos a propósito
+        if c.tecnica.nombre not in ("cambio de bajo", "voz sobre ritmo", "inventada", "fusión por pistas", "fusión con la voz de A"):  # estas mezclan ritmos a propósito
             assert np.abs(r.b[:2, r.inicio: r.entrada - 500]).max() == 0
             assert r.entrada - r.inicio >= 15 * r.beat
         hechas += 1
     assert hechas >= 4 and relevos >= 3
 
 
-def _corte(pareja):
+def _buena(pareja):
     a, b = pareja
     candidatas, _, m = mezclar.generar(a, b, CFG)
-    c = next(c for c in candidatas if c.tecnica.nombre == "corte en el uno")
+    c = next(c for c in candidatas if c.tecnica.nombre == "eco y salida")
     return c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
 
 
@@ -168,32 +175,32 @@ def test_las_reglas_detectan_cada_fallo(pareja, detector):
     """Rompe a propósito una mezcla buena, un fallo cada vez."""
     a, b = pareja
     rotas = lambda r: " ".join(medir.reglas_rotas(medir.medir(r, a, b, detector, CFG), r, CFG["reglas"]))
-    base = rotas(_corte(pareja))
-    for palabra in ("voces", "bajos", "separados", "clic", "saturación"):
+    base = rotas(_buena(pareja))
+    for palabra in ("voces", "bajos", "separados", "clic", "saturación", "salto"):
         assert palabra not in base
     n = int(4 * FS)
 
-    r = _corte(pareja)
+    r = _buena(pareja)
     s = np.arange(n) / FS
     tono_ = np.stack([0.3 * np.sin(2 * np.pi * 300 * s)] * 2, 1)
     r.a[3, r.entrada: r.entrada + n] = tono_
     r.b[3, r.entrada: r.entrada + n] = tono_
     assert "voces" in rotas(r)
 
-    r = _corte(pareja)
+    r = _buena(pareja)
     r.a[1, r.entrada: r.entrada + n] = np.roll(a.capas[1], 0, 0)[FS: FS + n]
     assert "bajos" in rotas(r)
 
-    r = _corte(pareja)
+    r = _buena(pareja)
     r.b_cruda, r.b_golpes = (np.roll(x, int(0.03 * FS), 0) for x in (r.b_cruda, r.b_golpes))
     assert "separados" in rotas(r)
 
-    r = _corte(pareja)
+    r = _buena(pareja)
     r.b[2, r.entrada:r.entrada + 1] += 0.9
     assert "clic" in rotas(r)
 
-    r = _corte(pareja)
-    r.b *= 2.5
+    r = _buena(pareja)
+    r.b[:, r.entrada:] *= 2.5   # de golpe, justo al entrar
     assert "salto" in rotas(r)
 
 
@@ -204,11 +211,11 @@ def test_misma_semilla_mismo_resultado(pareja, detector):
     assert all(np.array_equal(p.medidas["audio"], q.medidas["audio"]) for p, q in zip(x["elegidas"], y["elegidas"]))
 
 
-def test_beat_poco_confiable_solo_permite_cortes_y_efectos(pareja):
+def test_beat_poco_confiable_no_junta_los_dos_ritmos(pareja):
     a, b = pareja
     dudosa = Cancion("a", "a", "x", False, a.huella, None)
     nombres = {c.tecnica.nombre for c in mezclar.generar(dudosa, b, CFG)[0]}
-    assert nombres and not nombres & {"cambio de bajo", "voz sobre ritmo"}
+    assert nombres and not nombres & {"cambio de bajo", "voz sobre ritmo", "fusión por pistas", "fusión con la voz de A"}
 
 
 def test_variedad_baja_al_repetir():

@@ -199,16 +199,16 @@ def test_errores_claros(biblioteca):
         pide("cumbia", ["uno", "dos"], compases=80)
 
 
-def test_sin_ffmpeg_queda_el_wav(tmp_path, monkeypatch):
+def test_sin_ffmpeg_queda_el_wav(cfg, tmp_path, monkeypatch):
     def falta():
         raise ErrorAudio("No encuentro FFmpeg")
 
     monkeypatch.setattr(br, "buscar_ffmpeg", falta)
-    ruta, archivos, aviso = br.exportar(np.zeros((FS, 2), np.float32), tmp_path / "e.mp3", ["mp3"])
+    ruta, archivos, aviso = br.exportar(np.zeros((FS, 2), np.float32), tmp_path / "e.mp3", ["mp3"], cfg)
     assert ruta == tmp_path / "e.wav" and archivos == [str(ruta)] and "FFmpeg" in aviso
 
 
-def test_exporta_para_compartir(tmp_path):
+def test_exporta_para_compartir(cfg, tmp_path):
     from dj_auto import audio
 
     try:
@@ -216,7 +216,7 @@ def test_exporta_para_compartir(tmp_path):
     except ErrorAudio:
         pytest.skip("sin FFmpeg")
     x = np.repeat(0.3 * np.sin(np.arange(2 * FS) * 0.05)[:, None], 2, 1).astype(np.float32)
-    ruta, archivos, aviso = br.exportar(x, tmp_path / "e.m4a", ["mp3"])
+    ruta, archivos, aviso = br.exportar(x, tmp_path / "e.m4a", ["mp3"], cfg)
     assert aviso == "" and ruta.suffix == ".m4a" and len(archivos) == 3
     for f in archivos:
         assert len(audio.leer(tmp_path / f)) == pytest.approx(2 * FS, abs=0.1 * FS)

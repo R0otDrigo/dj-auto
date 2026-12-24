@@ -8,7 +8,7 @@ from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
-from dj_auto import ajustes
+from dj_auto import ajustes, canal
 from dj_auto.app.ventana import estilo as es
 from dj_auto.app.ventana.biblioteca import PanelBiblioteca
 from dj_auto.app.ventana.controles import BarraVoto, Mandos
@@ -30,6 +30,8 @@ class Ventana(QMainWindow):
         self.canciones: list[dict] = []
         self.ultimo_inicio: str | None = None   # para seguir con lo mismo si el motor se cae
         self.al_volver: str | None = None
+        self.caidas = float("-inf")     # cuándo murió el motor la última vez
+        self.rescate = ""               # canción que sigue sonando sola mientras el motor vuelve
         self.silencio = 0                       # segundos sin noticias del motor
         self.llego = 0.0                        # cuándo llegó el último estado
         self.caido = self.cerrando = False
@@ -375,7 +377,9 @@ class Ventana(QMainWindow):
             seguir = f"Reiniciar y seguir con {self._nombre(self.ultimo_inicio)}" if self.ultimo_inicio else ""
             poner(*self.caida, "Reiniciar", seguir, alerta=True)
         elif self.fase in ("sonando", "terminando") and self.estado.get("cancion"):
-            pass
+            self.rescate = ""
+        elif self.rescate and self.fase != "terminando":
+            poner("Vuelvo en unos segundos", f"El motor se detuvo y lo estoy abriendo otra vez. {self.rescate} sigue sonando mientras tanto.")
         elif self.fase == "cargando" and not self.canciones:
             poner("Abriendo...", "La primera vez puede tardar un poco.")
         elif not self.canciones:
@@ -420,9 +424,16 @@ class Ventana(QMainWindow):
             self._caer("El motor no responde", "Si la música sigue sonando, puedes esperar un poco. Si no, reinícialo.")
 
     def al_morir(self, codigo: int) -> None:
-        if not self.cerrando:
-            print(f"El motor terminó con código {codigo}")
-            self._caer("El motor se detuvo", "La música paró, pero tus canciones y votos están a salvo. Reinícialo para seguir.")
+        if self.cerrando:
+            return
+        print(f"El motor terminó con código {codigo}")
+        c, antes, self.caidas = self.estado.get("cancion"), self.caidas, time.monotonic()
+        if c and self.fase == "sonando" and self.caidas - antes > self.app["otra_caida_s"]:
+            sigue = c.get("genero") or self.ultimo_inicio     # la canción sigue sola en el proceso del sonido
+            self.reiniciar(sigue)
+            self.rescate = self._nombre(c["id"])
+            return self._mostrar()
+        self._caer("El motor se detuvo", "Tus canciones y votos están a salvo. Reinícialo para seguir.")
 
     def _caer(self, titulo: str, detalle: str) -> None:
         self.caido, self.fase, self.estado, self.caida = True, "cargando", {}, (titulo, detalle)
@@ -432,6 +443,9 @@ class Ventana(QMainWindow):
 
     def reiniciar(self, inicio: str | None = None) -> None:
         self.motor.matar()
+        self.rescate = ""
+        if not inicio:
+            canal.tomar_sonido()   # si la canción seguía sola, se calla; con `inicio` sigue hasta que el motor nuevo suene
         self.caido, self.silencio, self.fase, self.estado, self.al_volver = False, 0, "cargando", {}, inicio
         self._quitar_errores()
         self.motor.abrir()

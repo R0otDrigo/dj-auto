@@ -37,6 +37,7 @@ def agregar(cfg, ruta, bpm, modelo="final0-viejo"):
     base = carpeta(cfg, "biblioteca") / id
     capas.guardar(base / "capas", np.stack([x * p for p in (0.4, 0.3, 0.2, 0.1)]))
     (base / "estructura.json").write_text(json.dumps([{"label": "intro", "start": 0.0, "end": 9.5}]), "utf-8")
+    (base / "palabras.json").write_text(json.dumps([{"palabra": "canción", "inicio": 1.0, "fin": 1.5, "prob": 0.9}]), "utf-8")
     preparar(cfg, b.leer(id), PERFIL)
     return id
 

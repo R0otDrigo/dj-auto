@@ -24,6 +24,11 @@ def main() -> None:
     m.add_argument("b", help="parte del nombre de la canción que entra")
     m.add_argument("--semilla", type=int, default=1)
     m.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
+    t = sub.add_parser("entrenar", help="arma uniones nuevas de parejas distintas para votarlas rápido")
+    t.add_argument("--cuantas", type=int, default=5)
+    t.add_argument("--tecnica", action="append", help="solo esta técnica; se puede repetir")
+    t.add_argument("--semilla", type=int)
+    t.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
     d = sub.add_parser("dj", help="una sesión que se mezcla sola a partir de un género o una canción")
     d.add_argument("inicio", help="género o parte del nombre de una canción")
     d.add_argument("--minutos", type=float, default=10)
@@ -78,11 +83,13 @@ def main() -> None:
         from dj_auto.proceso import analizar, reunir
 
         errores = analizar(cfg, args.max, args.perfil, args.repetir, archivos=reunir(cfg, leer()["fuentes"]))["errores"]
-        from dj_auto.analisis.estructura import completar
+        from dj_auto.analisis import estructura, palabras
         from dj_auto.config import carpeta
         from dj_auto.ficha import Biblioteca
 
-        completar(cfg, Biblioteca(carpeta(cfg, "biblioteca")).todas())
+        fichas = Biblioteca(carpeta(cfg, "biblioteca")).todas()
+        estructura.completar(cfg, fichas)
+        palabras.completar(cfg, fichas)
         if errores:
             sys.exit(1)
     elif args.orden == "revisar":
@@ -94,6 +101,17 @@ def main() -> None:
 
         try:
             probar(cfg, args.a, args.b, args.perfil, args.semilla)
+        except ValueError as e:
+            sys.exit(str(e))
+    elif args.orden == "entrenar":
+        from dj_auto import tecnicas
+        from dj_auto.motor import entrenar
+
+        nombres = {t.nombre for t in tecnicas.todas()}
+        if mal := set(args.tecnica or ()) - nombres:
+            sys.exit(f"No existe la técnica {', '.join(mal)}. Hay: {', '.join(sorted(nombres))}")
+        try:
+            entrenar.crear(cfg, max(1, args.cuantas), args.tecnica, args.semilla, args.perfil)
         except ValueError as e:
             sys.exit(str(e))
     elif args.orden == "dj":

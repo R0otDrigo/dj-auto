@@ -15,7 +15,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from dj_auto import servidor
+from dj_auto import diario, servidor
 from dj_auto.analisis.volumen import lufs
 from dj_auto.config import carpeta
 from dj_auto.motor import aprender
@@ -23,12 +23,8 @@ from dj_auto.motor import aprender
 PAGINA = Path(__file__).with_name("evaluar.html")
 
 
-def _lineas(archivo: Path) -> list[dict]:
-    return [json.loads(x) for x in archivo.read_text("utf-8").splitlines() if x.strip()] if archivo.exists() else []
-
-
 def resultados(cfg: dict) -> str:
-    votos = _lineas(carpeta(cfg, "evaluacion") / "votos.jsonl")
+    votos = diario.leer(carpeta(cfg, "evaluacion") / "votos.jsonl")
     if not votos:
         return "Todavía no hay votos a ciegas"
     n, g = len(votos), sum(v["gana"] == "nuestra" for v in votos)
@@ -42,9 +38,8 @@ def crear_servidor(cfg: dict, puerto: int):
     candado, pendientes, volumenes = threading.Lock(), {}, {}
 
     def guardar(nombre: str, dato: dict) -> None:
-        ev.mkdir(parents=True, exist_ok=True)
-        with candado, open(ev / nombre, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"fecha": datetime.now().isoformat(timespec="seconds"), **dato}, ensure_ascii=False) + "\n")
+        with candado:
+            diario.anotar(ev / nombre, {"fecha": datetime.now().isoformat(timespec="seconds"), **dato})
 
     def volumen(archivo: Path) -> float:
         clave = (archivo, archivo.stat().st_mtime)
@@ -53,7 +48,7 @@ def crear_servidor(cfg: dict, puerto: int):
         return volumenes[clave]
 
     def sesiones() -> list[dict]:
-        ultimas = {(x["sesion"], x["archivo"]): x for x in _lineas(ev / "escuchas.jsonl")}
+        ultimas = {(x["sesion"], x["archivo"]): x for x in diario.leer(ev / "escuchas.jsonl")}
         salida = []
         for r in sorted(mz.glob("*/reporte.json"), key=lambda p: -p.stat().st_mtime):
             d = json.loads(r.read_text("utf-8"))
@@ -72,7 +67,7 @@ def crear_servidor(cfg: dict, puerto: int):
 
     def turno(oyente: str) -> dict:
         """Siguiente pareja que esta persona no votó, con orden al azar y volumen igualado."""
-        hechas = {v["pareja"] for v in _lineas(ev / "votos.jsonl") if v["oyente"] == oyente}
+        hechas = {v["pareja"] for v in diario.leer(ev / "votos.jsonl") if v["oyente"] == oyente}
         quedan = [p for p in parejas() if p.name not in hechas]
         if not quedan:
             return {"quedan": 0}
@@ -116,7 +111,7 @@ def crear_servidor(cfg: dict, puerto: int):
                  "comentario": str(d.get("comentario", ""))[:1000], "errores": errores(d)}
             r = json.loads((mz / d["sesion"] / "reporte.json").read_text("utf-8"))
             m = next((m for m in r["mezclas"] if m["archivo"] == d["archivo"]), {})
-            x |= aprender.marca_reservada(cfg, m.get("a", r.get("a")), m.get("b", r.get("b")))
+            x |= aprender.marca_reservada(cfg, m, r)
             guardar("escuchas.jsonl", x)
             return x
         if ruta == "/api/turno":

@@ -75,6 +75,8 @@ def separacion(m: Mezcla, detector, detalle: dict | None = None, duda_ms: float 
                                     "confirmada_ms": round(otra * 1000, 1), "corregida": bool(vale)}
             if vale:
                 ta, tb = ta + ga[0], tb + gb[0]
+    if detalle is not None and m.juntas:
+        detalle["desfase"] = desfase(m, ta * FS + a0, tb * FS + a0)
     return _distancia(m, ta * FS + a0, tb * FS + a0)
 
 
@@ -93,6 +95,53 @@ def _distancia(m: Mezcla, ta: np.ndarray, tb: np.ndarray) -> float:
         return float("nan")
     recta = lambda t: _ajustar(t, en)
     return abs(recta(ta) - recta(tb)) / FS * 1000
+
+
+def desfase(m: Mezcla, ta: np.ndarray, tb: np.ndarray) -> dict:
+    """Hacia qué lado y cuánto se corre B, qué tan parejo es, y cuánto diría una cuenta que no usa el detector.
+
+    La segunda cuenta desliza la batería de B sobre la de A y busca dónde calzan mejor los golpes.
+    """
+    nada = {"ms": None, "dispersion_ms": None, "golpes_ms": None}
+    ini, fin = m.juntas
+    ta, tb = (t[(t >= ini - 0.1 * m.beat) & (t <= fin + 0.1 * m.beat)] for t in (ta, tb))
+    if len(ta) < 8 or len(tb) < 8 or m.a_golpes is None or m.b_golpes is None:
+        return nada
+    d = tb - ta[np.abs(tb[:, None] - ta[None]).argmin(1)]
+    # Cerca de medio beat el vecino salta de un lado al otro: se mide sobre el círculo del beat
+    angulo = np.angle(np.exp(2j * np.pi * d / m.beat).mean())
+    medio = angulo / (2 * np.pi) * m.beat
+    resto = (d - medio + m.beat / 2) % m.beat - m.beat / 2
+    n = FS // 500   # cuadros de 2 ms
+    def sube(x):
+        y = x[int(ini): int(fin)].mean(1)
+        e = np.sqrt((y[: len(y) // n * n].reshape(-1, n) ** 2).mean(1))
+        s = np.maximum(0, np.diff(np.convolve(e, np.ones(3) / 3, "same")))
+        return s / (s.std() + 1e-9)
+    ga, gb = sube(m.a_golpes), sube(m.b_golpes)
+    tope = int((0.06 * FS if abs(medio) < 0.045 * FS else 0.55 * m.beat) / n)
+    lados = np.arange(-tope, tope + 1)
+    calza = [float((ga[max(0, -k): len(ga) - max(0, k)] * gb[max(0, k): len(gb) - max(0, -k)]).mean()) for k in lados]
+    ms = 1000 / FS
+    return {"ms": round(float(medio * ms), 1), "dispersion_ms": round(float(np.percentile(np.abs(resto), 90) * ms), 1),
+            "golpes_ms": round(float(lados[int(np.argmax(calza))] * n * ms), 1)}
+
+
+def correccion(med: dict, rotas: list[str], reglas: dict, ya: dict) -> dict:
+    """Qué cambiar para que los golpes calcen, o vacío si no se puede arreglar. `ya`: lo que se cambió antes.
+
+    Solo si lo único malo es el ritmo. Si B va corrida de forma pareja y las dos cuentas dicen lo mismo, se mueve. Si el pulso
+    de alguna baila, cada beat se pega a su golpe real. Después se vuelve a medir con el mismo límite.
+    """
+    d = med.get("desfase") or {}
+    if not rotas or not all("beats separados" in x for x in rotas) or d.get("ms") is None:
+        return {}
+    parejo = d["dispersion_ms"] <= reglas["separacion_ms"]
+    if parejo and "correr" not in ya and abs(d["ms"]) >= 3 and abs(d["ms"] - d["golpes_ms"]) <= 12:
+        return {"correr": -d["ms"] * FS / 1000}
+    if "pegado" not in ya and med["separacion_ms"] <= 3 * reglas["separacion_ms"]:
+        return {"pegado": True}
+    return {}
 
 
 def _ajustar(t: np.ndarray, cerca: float) -> float:

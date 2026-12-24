@@ -11,7 +11,7 @@ from test_motor import CFG, detector, falsa  # noqa: F401
 from dj_auto import config
 from dj_auto.huella import ganchos
 from dj_auto.motor import dj as dj_mod
-from dj_auto.motor import gusto
+from dj_auto.motor import aprender, gusto
 from dj_auto.motor.dj import DJ, Estado, Pedido
 
 
@@ -194,3 +194,31 @@ def test_un_pedido_que_no_cabe_elige_una_cancion_puente():
     assert dj.hacia == [pedida] and primera() == "medio"
     dj.buscar_paso = lambda *x, **y: "paso"
     assert dj.paso_pedido(e, [pedida], 0.0, 100.0) == "paso" and dj.hacia == [] and primera() == "igual"
+
+
+def test_de_una_cancion_sin_pulso_claro_se_sale_sin_juntar_los_ritmos(detector, monkeypatch):  # noqa: F811
+    """Caso real: Llorarás. Con todas quedaba a medio beat, y la fiesta se quedaba pegada en ella."""
+    cfg = copy.deepcopy(CFG)
+    cfg["dj"] |= {"minimo_s": 30, "maximo_s": 70, "resto_b_s": 60, "opciones": 1, "ritmo": None}
+    canciones = [falsa(n, bpm, s, k) for k, (n, bpm, s) in enumerate([("a", 96, (3,)), ("b", 100, (0, 2, 4, 6)), ("c", 98, (1, 5)), ("d", 97, (2, 4))], 1)]
+    dj = DJ.__new__(DJ)
+    dj.cfg, dj.detector, dj.avisar, dj.bib = cfg, detector, lambda *_: None, BibliotecaFalsa(canciones)
+    dj.azar, dj.historial, dj.tocadas, dj.rechazos = np.random.default_rng(1), [], [], 0
+    real = dj_mod.medir.medir
+    monkeypatch.setattr(dj_mod.medir, "medir", lambda m, a, b, *r: real(m, a, b, *r) | ({"separacion_ms": 250.0} if a.id == "a" else {}))
+    e = dj.empezar("a")
+    libre, normal, tope = dj.ventana(e)
+    paso = dj.paso_normal(e, normal, tope)
+    assert dj.sin_pulso == {"a"} and dj.rechazos <= cfg["dj"]["pulso_dudoso"]["intentos"] + 3
+    c = paso.candidata
+    assert c.tecnica.nombre == "relevo de bases" and c.medidas["rescate"] == ["beats separados 250.0 ms"]
+    trozo, g, sigue = dj.coser(e, paso)
+    datos = dj.avanzar(e, paso, len(trozo), g, sigue, None)
+    assert datos["rescate"] and "rescate" not in datos["medidas"]        # el reporte lo dice
+    assert aprender.marca_reservada(cfg, datos) == {"rescate": True}     # y su voto no enseña
+    # Un pedido con esa canción sonando también se atiende así, y las demás siguen exigiendo ritmo
+    e.a = canciones[0]
+    assert dj.paso_pedido(e, [f for f in dj.bib.fichas if f["id"] == "c"], normal[0], tope).candidata.medidas["rescate"]
+    e = dj_mod.Estado(canciones[1], 1.0, dj.bib.fichas)
+    otro = dj.paso_normal(e, *dj.ventana(e)[1:])
+    assert "rescate" not in otro.candidata.medidas and dj.sin_pulso == {"a"} and otro.b.id != "a"

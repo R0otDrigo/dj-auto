@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
+from dj_auto import diario
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
 from dj_auto.ficha import Biblioteca
 from dj_auto.huella.cancion import preparar
@@ -47,8 +48,7 @@ def cargar_pareja(cfg: dict, texto_a: str, texto_b: str, perfil):
 
 def carpeta_libre(destino: Path, escuchas: Path) -> Path:
     """Una sesión con opiniones no se pisa: la siguiente se guarda como __v2, __v3..."""
-    lineas = escuchas.read_text("utf-8").splitlines() if escuchas.exists() else []
-    opinadas = {json.loads(x)["sesion"] for x in lineas if x.strip()}
+    opinadas = {x["sesion"] for x in diario.leer(escuchas)}
     base, n = destino, 1
     while destino.name in opinadas:
         n += 1
@@ -87,7 +87,7 @@ def probar(cfg: dict, texto_a: str, texto_b: str, perfil_pedido=None, semilla: i
             "factores": {k: round(v, 2) for k, v in c.factores.items()}, "motivo": c.motivo, "medidas": c.medidas,
         })
     reporte = {
-        "a": a.nombre, "b": b.nombre, "bpm": [round(float(x.huella["bpm"]), 1) for x in (a, b)],
+        "a": a.nombre, "b": b.nombre, "ids": [a.id, b.id], "bpm": [round(float(x.huella["bpm"]), 1) for x in (a, b)],
         "perfil": perfil.nombre, "semilla": semilla, "generadas": r["generadas"], "renderizadas": r["renderizadas"],
         "segundos": {"cargar": round(t1 - t0, 1), "mezclar": round(t2 - t1, 1)},
         "mezclas": mezclas,

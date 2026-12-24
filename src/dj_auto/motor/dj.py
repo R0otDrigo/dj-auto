@@ -15,13 +15,13 @@ import numpy as np
 import soundfile as sf
 
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
-from dj_auto.ficha import Biblioteca, genero
+from dj_auto.ficha import Biblioteca, genero, utiles
 from dj_auto.huella.cancion import preparar
 from dj_auto.huella.ganchos import clase_entrada
 from dj_auto.motor import aprender, medir
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.matriz import _parecido_tonal
-from dj_auto.motor.mezclar import explicar, generar, puntuar, repartir, tiempo
+from dj_auto.motor.mezclar import ensayar, explicar, generar, puntuar, repartir, tiempo
 from dj_auto.motor.sesion import _simple, ajuste_octava, buscar, carpeta_libre
 from dj_auto.tecnicas.base import muestras_beats
 
@@ -80,7 +80,7 @@ class Biblioteca_DJ:
 
     def __init__(self, cfg: dict, perfil):
         self.cfg, self.perfil = cfg, perfil
-        self.fichas = Biblioteca(carpeta(cfg, "biblioteca")).todas()
+        self.fichas = utiles(cfg, Biblioteca(carpeta(cfg, "biblioteca")).todas())
         self.separador, self.listas = None, {}
 
     def generos(self) -> dict[str, list[dict]]:
@@ -110,9 +110,17 @@ class Biblioteca_DJ:
             if c not in salvo:
                 c.soltar()
 
+    def aliviar(self, salvo: set[str], cuantas: int) -> None:
+        """El audio de una canción ocupa cientos de MB: quedan las de `salvo` y las últimas usadas."""
+        cargadas = [c for c in self.listas.values() if "capas" in c.__dict__ and c.id not in salvo]
+        for c in sorted(cargadas, key=lambda c: -getattr(c, "usada", 0))[cuantas:]:
+            c.soltar()
+
 
 def cercania(a: dict, ficha: dict, h: dict | None) -> float:
     """Comparación rápida entre canciones, para no estudiar a fondo una biblioteca enorme."""
+    if not (a["bpm"] > 0 and ficha["bpm"] > 0):
+        return 0.0
     r = np.log2(float(a["bpm"]) / ficha["bpm"])
     r = min(abs(r), abs(r - 1), abs(r + 1))
     return float(np.exp(-((r / 0.09) ** 2))) + (0.5 * _parecido_tonal(a["tono"], h["tono"]) if h else 0.25)
@@ -159,7 +167,10 @@ class DJ:
     alcanza = staticmethod(lambda origen: True)
 
     turno, _ruta = 0, (None, [])   # lugar en la ola y última ruta calculada
+    _lejos = (None, [])            # la que suena y con quiénes quedó muy fuera de beat (None: una que sí calzaba)
     hacia: list[dict] = []         # canciones pedidas que no cupieron con la que suena
+    apartadas: frozenset = frozenset()   # canciones que fallaron al cargar
+    sin_pulso: frozenset = frozenset()   # canciones de las que no se puede salir a ritmo: el pulso detectado no es claro
     motivos: Counter = Counter()   # qué reglas se rompen: dice dónde se va el tiempo
 
     def __init__(self, cfg: dict, perfil, detector, semilla: int = 1, avisar=print):
@@ -177,7 +188,9 @@ class DJ:
         """
         siguen = np.array([sum(cercania(f, x, None) > 0.75 for x in fichas) for f in fichas])
         fichas = [f for f, n in zip(fichas, siguen) if n >= np.median(siguen)]
-        listas = [self.bib.cargar(f) for f in fichas]
+        listas = [c for f in fichas if (c := self.probar(f))]
+        if not listas:
+            raise ValueError("ninguna de esas canciones se pudo preparar")
         ritmo = np.array([np.median(c.huella["f_densidad"]) + 0.02 * c.huella["lufs"] for c in listas])
         orden = np.argsort(np.abs(ritmo - np.median(ritmo)))[:3]
         return listas[int(self.azar.choice(orden))]
@@ -202,7 +215,26 @@ class DJ:
         p, self.turno = self.plan(), e.turno
         return tuple(p["ola"][e.turno % len(p["ola"])]) if p else ("hit", None)
 
+    def probar(self, ficha: dict, bpm: float | None = None):
+        """Carga una canción. Si está dañada se aparta el resto de la sesión: una sola no puede dejar sin mezclas a las demás."""
+        if ficha["id"] in self.apartadas:
+            return None
+        try:
+            return self.bib.cargar(ficha, bpm)
+        except MemoryError:
+            raise
+        except Exception as x:
+            self.apartar(ficha["id"], x)
+
+    def apartar(self, id: str, x: Exception) -> None:
+        nombre = next((Path(f.get("ruta", id)).stem for f in self.bib.fichas if f["id"] == id), id)
+        self.apartadas = self.apartadas | {id}
+        self.avisar(f"  {nombre} no se puede usar: {x}")
+
     def opciones(self, a, fichas: list[dict]) -> list[dict]:
+        fichas = [f for f in fichas if f["id"] not in self.apartadas]
+        if not any(f["id"] != a.id for f in fichas):
+            return []
         quedan = [f for f in fichas if f["id"] not in self.tocadas]
         if not quedan:  # ya sonaron todas: vuelven las más antiguas, nunca la actual
             quedan = [f for f in fichas if f["id"] != a.id]
@@ -237,7 +269,7 @@ class DJ:
         clave = a.id, len(self.tocadas), turno, cuantas, len(fichas), fichas[0]["id"] if fichas else ""
         if self._ruta[0] == clave:
             return self._ruta[1]
-        quedan = [f for f in fichas if f["id"] not in self.tocadas and f["id"] != a.id]
+        quedan = [f for f in fichas if f["id"] not in self.tocadas and f["id"] != a.id and f["id"] not in self.apartadas]
         if not quedan:   # ya sonaron todas: vuelven las más antiguas
             self._ruta = clave, self.opciones(a, fichas)[:cuantas]
             return self._ruta[1]
@@ -269,12 +301,15 @@ class DJ:
         return self._ruta[1]
 
     def buscar_paso(self, a, fichas: list[dict], desde: float, hasta: float, ganancia: float, pronto: bool, simples: bool = False,
-                    cuidar_coro: bool = True, insistir: bool = False, ola: tuple[str, float | None] = ("hit", None)) -> Paso | None:
+                    cuidar_coro: bool = True, insistir: bool = False, ola: tuple[str, float | None] = ("hit", None), rescate: bool = False) -> Paso | None:
         """La mejor transición válida desde A entre esos segundos. `simples`: solo técnicas que no superponen los dos ritmos.
 
         `ola`: cómo conviene que entre B y qué intensidad debería tener.
+        `rescate`: la base de A le pasa el turno a la de B, cada una a su tempo. Como los ritmos no suenan juntos, se permite que no calcen.
         """
         d, cfg = self.cfg["dj"], _con(self.cfg, a, desde, hasta)
+        if rescate:
+            cfg["reglas"] = cfg["reglas"] | {"rescate": True}
         cfg["motor"]["entrada"] = ola[0]
         todas = []
         # La ruta solo inclina la balanza en los cambios normales; un pedido manda sobre el plan
@@ -282,7 +317,9 @@ class DJ:
         for f in self.opciones(a, fichas):
             if self.interrumpir([]):
                 return None
-            b = self.bib.cargar(f, float(a.huella["bpm"]))
+            b = self.probar(f, float(a.huella["bpm"]))
+            if b is None:
+                continue
             cs, _, m = generar(a, b, cfg, cuidar_coro, False)
             if not cs:
                 continue
@@ -291,14 +328,16 @@ class DJ:
             futuro = float(hits[:, 2].max()) if len(hits) else 0.0
             if simples:
                 cs = [c for c in cs if not c.tecnica.mezcla_larga]
+            if rescate:
+                cs = [c for c in cs if c.tecnica.nombre == "relevo de bases"]
             fuera = d.get("peso_ola", 0) * abs(self.intensidad(b) - ola[1]) if ola[1] is not None else 0.0
             ayuda = 0.0 if pronto else d.get("peso_hacia", 0) * self.acerca(f, b.huella)
             for c in repartir(cs, 6):
                 c.espera = float(a.huella["tiempos"][a.huella["frag"][c.i]]) - desde
                 c.orden = c.previo + d["mirar_adelante"] * futuro - (0.25 * c.espera / max(1.0, hasta - desde) if pronto else 0)
                 c.orden -= (0.04 if c.tecnica.nombre == "inventada" else 0.08) * self.historial[-2:].count(c.tecnica.nombre)
-                c.orden += ayuda
-                c.orden -= d.get("castigo_lejos", 0) * (c.tecnica.nombre == "puente con eco" and not pronto)
+                c.orden += ayuda - d.get("castigo_pulso", 0) * (b.id in self.sin_pulso)
+                c.orden -= d.get("castigo_lejos", 0) * (c.tecnica.nombre == "relevo de bases" and not pronto)
                 c.tipo = self.tipo_entrada(b, c)
                 c.orden += d.get("peso_entrada", 0) * (c.tipo == ola[0]) - fuera + d.get("peso_ruta", 0) * previstas.get(b.id, 0)
                 todas.append((c, b, m))
@@ -313,8 +352,11 @@ class DJ:
             cola.append((x[0].orden - resta, x))
         cola.sort(key=lambda x: -x[0])
         validas, n, corridas = [], 0, self.corridas
+        if self._lejos[0] != a.id:
+            self._lejos = a.id, []
+        lejos = self._lejos[1]   # se suma entre búsquedas de la misma canción
         for _, (c, b, m) in cola:
-            if len(validas) >= d["opciones"] or n >= d["renders_max"] and validas or n >= 2 * d["renders_max"]:
+            if len(validas) >= (1 if rescate else d["opciones"]) or n >= d["renders_max"] and validas or n >= 2 * d["renders_max"]:
                 break
             if self.interrumpir(validas):
                 break
@@ -325,11 +367,29 @@ class DJ:
             origen = int(round(muestras_beats(a.huella)[max(0, k - cfg["motor"]["antes_beats"])]))
             if not self.alcanza(origen):
                 continue
+            if b.id in self.apartadas:
+                continue
+            try:
+                b.capas   # se leen del disco ahora
+            except MemoryError:
+                raise
+            except Exception as x:
+                self.apartar(b.id, x)
+                continue
             n += 1
-            r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg)
-            c.medidas = medir.medir(r, a, b, self.detector, cfg)
-            c.rotas = medir.reglas_rotas(c.medidas, r, cfg["reglas"])
+            b.usada = n + 1e6 * len(self.tocadas)
+            if hasattr(self.bib, "aliviar"):
+                self.bib.aliviar({a.id, b.id, *(v.b.id for v in validas)}, d.get("en_memoria", 4))
+            r = ensayar(c, a, b, m, self.detector, cfg)
             c.medidas.pop("audio")
+            if rescate and c.rotas and all("beats separados" in x for x in c.rotas):
+                c.medidas["rescate"], c.rotas = c.rotas, []
+            dudoso = d.get("pulso_dudoso")
+            lejos.append(b.id if dudoso and not c.medidas["separacion_ms"] <= dudoso["veces"] * cfg["reglas"]["separacion_ms"] else None)
+            if c.rotas and dudoso and None not in lejos and len(lejos) >= dudoso["intentos"] and len(set(lejos)) >= dudoso["canciones"]:
+                self.sin_pulso = self.sin_pulso | {a.id}   # con todas falla por mucho: seguir buscando no sirve
+                self.avisar(f"  {a.nombre}: su pulso no es claro, saldrá con un relevo de bases")
+                break
             if c.rotas:
                 self.rechazos += 1
                 self.motivos = self.motivos + Counter(re.sub(r"[-\d.,\[\] ]+", " ", x).strip() for x in c.rotas)
@@ -374,7 +434,10 @@ class DJ:
         atender = self.cfg["dj"]["atender_s"]
         lejos = 2.5 * atender
         for ancho, simples, cuidar in ((atender, False, True), (lejos, True, True), (lejos, False, False)):
-            paso = self.buscar_paso(e.a, fichas, desde, min(tope, desde + ancho), e.g, True, simples, cuidar)
+            if e.a.id in self.sin_pulso:
+                paso = self.rescatar(e, [fichas], desde, tope)
+            else:
+                paso = self.buscar_paso(e.a, fichas, desde, min(tope, desde + ancho), e.g, True, simples, cuidar)
             if paso:
                 self.hacia = []
                 return paso
@@ -382,23 +445,40 @@ class DJ:
         self.hacia = fichas
         return None
 
+    def rescatar(self, e: Estado, opciones: list[list[dict]], desde: float, tope: float) -> Paso | None:
+        """Nada cumplió: antes que quedarse pegado en una canción, se sale con un relevo de bases. No es una mezcla a ritmo y así se dice."""
+        for fichas in opciones:
+            for cuidar in (True, False):
+                self.corridas = {}
+                paso = None if self.interrumpir([]) else self.buscar_paso(e.a, fichas, desde, tope, e.g, False, cuidar_coro=cuidar, insistir=True, ola=self.ola(e), rescate=True)
+                if paso:
+                    return paso
+        return None
+
     def paso_normal(self, e: Estado, normal: tuple[float, float], tope: float) -> Paso | None:
         # Antes que cortar un coro, se busca más lejos en la canción
         pronto = max(self.ventana(e)[0], e.entro + 0.6 * (normal[0] - e.entro))   # y luego algo antes de lo previsto
         antes = ((min(pronto, normal[0]), normal[1], True),) if self.hacia else ()   # hay alguien esperando
         for desde, hasta, cuidar in (*antes, (*normal, True), (normal[0], tope, True), (min(pronto, normal[0]), tope, True), (normal[0], tope, False)):
+            if e.a.id in self.sin_pulso:
+                break
             paso = self.buscar_paso(e.a, e.fichas, desde, hasta, e.g, False, cuidar_coro=cuidar, ola=self.ola(e))
             if paso:
                 self.hacia = []
                 return paso
         # Último recurso antes de callar la música: sin atajos, y si no, con cualquier canción de la biblioteca
         for opciones in (e.fichas, self.bib.fichas):
+            if e.a.id in self.sin_pulso:
+                break
             self.corridas = {}
             paso = self.buscar_paso(e.a, opciones, normal[0], tope, e.g, False, cuidar_coro=opciones is e.fichas, insistir=True, ola=self.ola(e))
             if paso:
                 self.hacia = []
                 return paso
-        return None
+        paso = self.rescatar(e, [e.fichas, self.bib.fichas], normal[0], tope)
+        if paso:
+            self.hacia = []
+        return paso
 
     def coser(self, e: Estado, paso: Paso) -> tuple[np.ndarray, float, int]:
         """Transición con el final cruzado hacia B original, volumen de B y muestra de B donde sigue."""
@@ -416,13 +496,15 @@ class DJ:
         t0 = e.reloj + max(0, paso.origen - e.cursor)
         seg = lambda k: round((t0 + c.medidas[k]) / FS, 2)
         datos = {
-            "a": a.nombre, "b": b.nombre, "tecnica": c.tecnica.nombre, "descripcion": c.tecnica.descripcion, "beats": c.largo,
+            "a": a.nombre, "b": b.nombre, "ids": [a.id, b.id], "tecnica": c.tecnica.nombre, "descripcion": c.tecnica.descripcion, "beats": c.largo,
             "sale_a": tiempo(a, c.i), "entra_b": tiempo(b, c.j), "entrada": c.tipo, "sono_s": round((paso.origen + c.medidas["entrada"]) / FS - e.entro, 1), "puntaje": round(c.puntaje, 3),
             "factores": {k: round(v, 2) for k, v in c.factores.items()}, "motivo": c.motivo,
             "pedido": atendido and {"texto": atendido.texto, "segundo": atendido.segundo,
                                     "espera_s": round(seg("inicio") - atendido.segundo, 1)},
             "en_sesion": [seg("inicio"), seg("entrada"), seg("fin")], "medidas": {k: v for k, v in c.medidas.items() if k not in ("inicio", "entrada", "fin")},
         }
+        if rescate := datos["medidas"].pop("rescate", None):
+            datos["rescate"] = rescate
         self.historial.append(c.tecnica.nombre)
         self.tocadas.append(b.id)
         self.avisar(f"  {datos['en_sesion'][0]:6.0f} s  {b.nombre} ({c.tecnica.nombre}{', PEDIDO' if atendido else ''})")

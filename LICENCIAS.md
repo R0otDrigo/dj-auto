@@ -18,6 +18,8 @@ Revisado el 2026-12-22 en las páginas oficiales. Esto es un registro técnico, 
 | Inno Setup 6.7.3 | Licencia propia, gratuita | no aplica | Solo para armar. Pide comprar licencia a usuarios comerciales con ingresos de más de 5.000 USD al año |
 | sounddevice 0.5.6 | MIT | no aplica | Permitido. Incluye PortAudio, de licencia tipo MIT |
 | PySide6-Essentials y shiboken6 6.12.1 | LGPL-3.0 (o GPL) | no aplica | Permitido si la librería queda aparte y se puede reemplazar, con su aviso de licencia |
+| Whisper (`openai-whisper` 20250625, pesos `large-v3-turbo` y `small`), en `modelos/whisper/` | MIT | MIT, según su README | Permitido. Solo para "misma palabra". No va en el instalador. La letra transcrita tiene derechos de autor: se queda en la biblioteca del usuario |
+| tiktoken, more-itertools (MIT) y regex (Apache-2.0 y CNRI-Python), con Whisper | varias | no aplica | Permitido |
 | uv | Apache-2.0 o MIT | no aplica | Solo desarrollo |
 | Git | GPL-2.0 | no aplica | Solo desarrollo |
 | Graphify 0.9.133 (`graphifyy`), en `modelos/graphify/` | Apache-2.0 | no aplica | Solo desarrollo |

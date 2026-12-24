@@ -19,6 +19,7 @@ class ErrorAudio(Exception):
 
 @lru_cache
 def buscar_ffmpeg() -> str:
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"   # un ffmpeg.exe suelto en la carpeta actual no cuenta
     encontrado = shutil.which("ffmpeg")
     if encontrado:
         return encontrado

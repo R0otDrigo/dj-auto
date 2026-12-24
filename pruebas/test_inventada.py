@@ -47,8 +47,7 @@ def test_inventada_cumple_las_reglas(pareja, detector):  # noqa: F811
         assert med["bajos_juntos_beats"] <= CFG["reglas"]["bajos_juntos_beats"]
         assert not med["clics_en"] and r.receta["capas"]
         assert np.abs(r.a[:, r.fin + FS // 10:]).max() < 1e-4   # A se fue del todo
-        # La voz sintética entra y sale de golpe: su salto es de la canción, como en test_motor
-        buenas += not [x for x in medir.reglas_rotas(med, r, CFG["reglas"]) if "salto" not in x]
+        buenas += not medir.reglas_rotas(med, r, CFG["reglas"])
     assert buenas == len(propias)
 
 

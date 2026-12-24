@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 
-from dj_auto.config import carpeta_datos
+from dj_auto.config import carpeta, carpeta_datos
 
 INICIAL = {
     "fuentes": [],        # música fuera de `musica/`: [{"ruta": carpeta o archivo, "genero": "" para usar el nombre de la carpeta}]
@@ -37,9 +38,30 @@ def leer() -> dict:
         return dict(INICIAL)
 
 
+def _guardar_roto() -> None:
+    """Si el archivo no se puede leer, se aparta antes de escribir otro: ahí está la lista de carpetas de la persona."""
+    try:
+        if not isinstance(json.loads(archivo().read_text("utf-8")), dict):
+            raise ValueError
+    except ValueError:
+        archivo().replace(archivo().with_suffix(f".roto-{int(time.time())}.json"))
+    except OSError:
+        pass   # todavía no existe
+
+
+def proteger(cfg: dict, destino: Path) -> None:
+    """Las carpetas con música original son de solo lectura."""
+    destino = Path(destino).resolve()
+    for c in [carpeta(cfg, "musica"), *(Path(f["ruta"]) for f in leer()["fuentes"])]:
+        c = c.resolve()
+        if destino == c or destino.is_relative_to(c):
+            raise ValueError("Guárdalo en otro lugar: en esa carpeta solo va tu música original.")
+
+
 def guardar(**cambios) -> dict:
     datos = leer() | cambios
     archivo().parent.mkdir(parents=True, exist_ok=True)
+    _guardar_roto()
     temporal = archivo().with_suffix(f".{os.getpid()}.tmp")
     temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=1), "utf-8")
     temporal.replace(archivo())   # de una vez: un corte de luz no lo deja a medias

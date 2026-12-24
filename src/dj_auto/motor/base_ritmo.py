@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
+from dj_auto.ajustes import proteger
 from dj_auto.analisis.capas import existen
 from dj_auto.analisis.volumen import lufs, nivel, ponderar
 from dj_auto.audio import ErrorAudio, buscar_ffmpeg
@@ -31,7 +32,7 @@ from dj_auto.motor.estirar import FS, deformar
 from dj_auto.motor.matriz import _normal, _parecido_tonal
 from dj_auto.motor.sesion import _simple, buscar
 from dj_auto.tecnicas import piezas as pz
-from dj_auto.tecnicas.base import BAJO, BATERIA, MELODIA, VOZ, Mezcla, curva, muestras_beats
+from dj_auto.tecnicas.base import BAJO, BATERIA, MELODIA, VOZ, Mezcla, curva, muestras_beats, seguir_golpes
 
 MARGEN = 16                      # beats que se preparan antes y después de cada tramo, para unir y para medir
 ANTES = int(0.015 * FS)          # las vueltas de la base se cruzan justo antes del golpe
@@ -206,22 +207,6 @@ def ataque(x: np.ndarray, cerca: int, margen: int) -> int:
     e = np.convolve(np.abs(x[p: cerca + margen]).max(1), np.ones(64) / 64, "same")
     k = int(e.argmax())
     return p + int(np.flatnonzero(e[: k + 1] >= 0.15 * e[k])[0])
-
-
-def seguir_golpes(c, vecinos: int = 2) -> np.ndarray:
-    """Tiempos de los beats llevados al golpe real de la batería, en segundos. Sirve en música tocada en vivo, que se mueve de un beat a otro."""
-    ms, t = FS // 1000, c.huella["tiempos"]
-    x = c.capas[BATERIA].mean(1)
-    x = (x[: len(x) // ms * ms].reshape(-1, ms) ** 2).mean(1)
-    suma, piso, n = np.concatenate([[0.0], np.cumsum(x, dtype=np.float64)]), 0.02 * x.mean() + 1e-12, 12
-    i, sube = np.arange(n, len(x) - n), np.zeros(len(x))
-    sube[i] = np.log((suma[i + n] - suma[i]) / n + piso) - np.log((suma[i] - suma[i - n]) / n + piso)
-    k = np.round(t * FS / ms).astype(int)
-    dentro = (k > 50) & (k < len(x) - 50)
-    trozos = sube[np.clip(k, 50, len(x) - 51)[:, None] + np.arange(-40, 41)]
-    d = np.where(dentro & (trozos.max(1) > np.percentile(trozos.max(1), 35)), trozos.argmax(1) - 40.0, np.nan) * ms / FS
-    cerca = [d[max(0, j - vecinos): j + vecinos + 1] for j in range(len(d))]
-    return t + np.array([np.nanmedian(y) if np.isfinite(y).any() else 0.0 for y in cerca])
 
 
 def colocar(c, desde: int, hasta: int, beat: int, semitonos: int, cfg: dict, capas=slice(None), tiempos=None) -> np.ndarray:
@@ -502,9 +487,10 @@ def elegir_base(cfg: dict, bib, ritmo: str, fichas: list[dict]) -> tuple[Base, f
     return b, bpm
 
 
-def exportar(x: np.ndarray, ruta: Path, formatos: list[str]) -> tuple[Path, list[str], str]:
+def exportar(x: np.ndarray, ruta: Path, formatos: list[str], cfg: dict) -> tuple[Path, list[str], str]:
     """WAV de 16 bits y, con FFmpeg, los formatos para compartir. Devuelve la ruta pedida, los archivos y un aviso."""
     pedido, wav, aviso = ruta.suffix.lower(), ruta.with_suffix(".wav"), ""
+    proteger(cfg, ruta)   # nunca encima de la música original
     ruta.parent.mkdir(parents=True, exist_ok=True)
     sf.write(wav, x, FS, subtype="PCM_16")
     hechos = [str(wav)]
@@ -611,7 +597,7 @@ def crear_edit(cfg: dict, ritmo: str, textos: list[str], compases: int | None = 
     if salida is None:
         corto = lambda x: re.sub(r"[^\w-]+", "-", x.split(" - ")[-1]).strip("-")[:18]
         salida = carpeta(cfg, "salidas") / "edits" / ("-".join([corto(ritmo), *(corto(p.cancion.nombre) for p in ps)]) + f"__s{semilla}.wav")
-    ruta, archivos, aviso = exportar(r["audio"], Path(salida), cb["formatos"])
+    ruta, archivos, aviso = exportar(r["audio"], Path(salida), cb["formatos"], cfg)
     seg = lambda b: round(b * beat / FS, 2)
     hora = lambda c, b: f"{int(c.huella['tiempos'][b] // 60)}:{c.huella['tiempos'][b] % 60:04.1f}"
     reporte = {

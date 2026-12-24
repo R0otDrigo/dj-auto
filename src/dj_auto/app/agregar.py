@@ -16,8 +16,8 @@ from dj_auto import ajustes, canal, config
 def pendientes(cfg: dict, archivos: list, avisar=lambda n, total: None) -> tuple[list, list]:
     """Separa las canciones que ya están listas de las que faltan."""
     from dj_auto import audio
-    from dj_auto.analisis import capas
     from dj_auto.ficha import Biblioteca
+    from dj_auto.ficha import sirve
     from dj_auto.proceso import version_analisis
 
     base = config.carpeta(cfg, "biblioteca")
@@ -28,7 +28,7 @@ def pendientes(cfg: dict, archivos: list, avisar=lambda n, total: None) -> tuple
         try:
             id = audio.huella_archivo(x[0])
             f = b.leer(id)
-            (listas if f and f["modelo"] in versiones and capas.existen(base / id / "capas") else faltan).append(x)
+            (listas if f and f["modelo"] in versiones and sirve(base / id) else faltan).append(x)
         except OSError:
             faltan.append(x)   # al analizarla se explica el problema
     return listas, faltan
@@ -87,7 +87,7 @@ def correr(padre: int | None = None) -> None:
     puestos = ajustes.aplicar(cfg)
     try:
         ceder_el_paso(cfg)
-        from dj_auto.analisis import estructura
+        from dj_auto.analisis import estructura, palabras
         from dj_auto.ficha import Biblioteca
         from dj_auto.proceso import analizar, reunir
 
@@ -111,7 +111,10 @@ def correr(padre: int | None = None) -> None:
         if nuevas:
             emitir("progreso", n=len(faltan), total=len(faltan), hechas=len(faltan), cancion="", etapa="coros", faltan_s=None)
             memoria.esperar()
-            estructura.completar(cfg, Biblioteca(config.carpeta(cfg, "biblioteca")).todas())
+            fichas = Biblioteca(config.carpeta(cfg, "biblioteca")).todas()
+            estructura.completar(cfg, fichas)
+            memoria.esperar()
+            palabras.completar(cfg, fichas)
         emitir("fin", motivo="listo", nuevas=nuevas, ya=len(listas), errores=[{"cancion": Path(a).stem, "texto": t} for a, t in r["errores"]])
     except Exception as x:
         import traceback

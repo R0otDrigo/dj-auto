@@ -225,19 +225,25 @@ def test_calculo_lento_o_roto_no_calla_la_musica(canciones, detector):  # noqa: 
     sin_huecos_ni_golpes(x)
 
 
-def test_siguiente_adelanta_el_cambio():
-    """Sin motor: solo que la orden llegue a la búsqueda y reemplace al plan lejano."""
+def sin_motor():
+    """Un DJ de mentira: cada prueba dice qué encuentra al buscar. Devuelve también cómo se arma un paso que sale en el segundo `s`."""
     base = np.random.default_rng(3).uniform(-0.3, 0.3, (4, 200 * FS, 2)).astype(np.float32) / 2
     huella = {"tiempos": np.arange(1, 390) * 0.5, "unos": np.arange(389) % 4 == 0, "bpm": 120.0, "duracion": 200.0, "lufs": -14.0}
     a, b = (SimpleNamespace(id=n, nombre=n, genero="x", capas=base, huella=huella) for n in "ab")
     dj = DJ.__new__(DJ)
     dj.cfg, dj.avisar, dj.historial, dj.tocadas = copy.deepcopy(CFG), lambda *_: None, [], []
     dj.bib = BibliotecaViva([a, b])
-    vivo = Vivo(dj, SalidaSimulada(20), lambda *_: None)
     cand = SimpleNamespace(tecnica=SimpleNamespace(nombre="t", descripcion=""), largo=8, i=0, j=0, puntaje=1.0, factores={}, motivo="", tipo="hit",
                            medidas={"inicio": 0, "entrada": FS, "fin": 2 * FS})
     huella["frag"] = np.arange(0, 380, 8)
     paso = lambda s: SimpleNamespace(b=b, candidata=cand, origen=int(s * FS), union=5 * FS, sigue=10 * FS, audio=np.zeros((7 * FS, 2), np.float32))
+    return dj, paso
+
+
+def test_siguiente_adelanta_el_cambio():
+    """Que la orden llegue a la búsqueda y reemplace al plan lejano."""
+    dj, paso = sin_motor()
+    vivo = Vivo(dj, SalidaSimulada(20), lambda *_: None)
     dj.paso_normal = lambda e, normal, tope: paso(150)
     dj.paso_pedido = lambda e, fichas, desde, tope: paso(desde)
     vivo.empezar("a")
@@ -247,3 +253,55 @@ def test_siguiente_adelanta_el_cambio():
     assert orden.is_set() and esperar(lambda: vivo.pasos, 10)
     assert vivo.pasos[0]["en_sesion"][0] < 60
     cerrar(vivo)
+
+
+def test_si_falla_el_registro_de_un_cambio_el_dj_sigue_mezclando():
+    dj, paso = sin_motor()
+    vivo, avanzar, veces = Vivo(dj, SalidaSimulada(20), lambda *_: None), dj.avanzar, []
+    dj.paso_normal = lambda e, normal, tope: paso(max(40, normal[0]))
+
+    def falla_una(*a):
+        veces.append(1)
+        if len(veces) == 1:
+            raise KeyError("medida")
+        return avanzar(*a)
+
+    dj.avanzar = falla_una
+    vivo.empezar("a")
+    assert esperar(lambda: vivo.pasos, 30) and len(veces) == 2
+    assert vivo.e.a.id == "b"
+    cerrar(vivo)
+
+
+@pytest.mark.parametrize("hay_antes", [True, False])
+def test_siguiente_adelanta_un_pedido_ya_preparado(hay_antes):
+    """Con el pedido listo para el segundo 150: sale antes si se puede, sigue siendo ese pedido, y si no, se queda como estaba."""
+    dj, paso = sin_motor()
+    sucesos, topes = [], []
+    vivo = Vivo(dj, SalidaSimulada(4), lambda *_: None, lambda tipo, **x: sucesos.append(x.get("codigo")))
+    dj.paso_normal = lambda e, normal, tope: None
+
+    def paso_pedido(e, fichas, desde, tope):
+        topes.append(tope)
+        assert [f["id"] for f in fichas] == ["b"]
+        if len(topes) == 1:
+            return paso(150)
+        dj.hacia = ["no debe quedar"]
+        return paso(desde) if hay_antes else None
+
+    dj.paso_pedido = paso_pedido
+    vivo.empezar("a")
+    try:
+        vivo.pedir("b")
+        assert esperar(lambda: vivo.linea.plan, 10)
+        listo = vivo.linea.plan
+        vivo.siguiente()
+        assert esperar(lambda: len(topes) == 2 and not vivo.saltar, 10)
+        assert topes[1] < 150 + CFG["motor"]["antes_beats"] * 0.5   # no busca más allá de la que ya estaba lista
+        if hay_antes:
+            assert vivo.linea.plan is not listo and vivo.linea.plan.paso.origen < 60 * FS
+            assert vivo.linea.plan.atendido is listo.atendido and vivo.linea.plan.fichas is not None
+        else:
+            assert vivo.linea.plan is listo and "sin_salto" in sucesos and dj.hacia == []
+    finally:
+        cerrar(vivo)

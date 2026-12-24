@@ -26,7 +26,7 @@ AVISOS = {
     "cuda": "PyTorch con CUDA 13.0 para tarjetas NVIDIA (1,8 GB de descarga, 3 GB en disco, download.pytorch.org). Sirve desde la "
             "serie GTX 16 y RTX 20, con un controlador reciente. Es opcional: sin él, todo corre en el procesador.",
 }
-PESO_GB = {"demucs": 0.2, "songformer": 7, "cuda": 7}   # espacio libre que hace falta mientras se instala
+PESO_GB = {"beats": 0.2, "demucs": 0.2, "songformer": 7, "cuda": 7}   # espacio libre que hace falta mientras se instala
 
 
 class ErrorDescarga(RuntimeError):
@@ -91,6 +91,13 @@ def _bajar_todo(sitio: Path, nombre: str, avisar, paso) -> None:
             if grande := x["bytes"] > 2**20:
                 avisar(f"Descargando {n} ({x['bytes'] / 2**20:.0f} MB)...")
             bajar(x["url"], sitio / n, x["bytes"], x["sha256"], *[paso] * grande)
+
+
+def asegurar_beats(carpeta_modelos: Path, avisar=print, paso=lambda *_: None) -> None:
+    """El modelo del ritmo, comprobado antes de usarse. Si ya está, no consulta internet."""
+    if not _completo(carpeta_modelos, "beats"):
+        carpeta_modelos.mkdir(parents=True, exist_ok=True)
+        _bajar_todo(carpeta_modelos, "beats", avisar, paso)
 
 
 def asegurar_demucs(carpeta_modelos: Path, avisar=print, paso=lambda *_: None) -> None:
@@ -171,14 +178,21 @@ def instalar_cuda(avisar=print) -> None:
     if shutil.disk_usage(carpeta_datos()).free / 2**30 < PESO_GB["cuda"]:
         raise ErrorDescarga(f"Hacen falta {PESO_GB['cuda']} GB libres")
     final, temporal = carpeta_cuda(), carpeta_datos() / "cuda.parcial"
-    for viejo in (temporal, final):
+    anterior = carpeta_datos() / "cuda.anterior"
+    for viejo in (temporal, anterior):
         shutil.rmtree(viejo, ignore_errors=True)
     try:
         _pip(_python(), RAIZ / "herramientas" / "instalador" / "requisitos-cuda.txt", avisar, "--no-deps", "--target", str(temporal))
         prueba = "import sys; sys.path.insert(0, sys.argv[1]); import torch; x = torch.ones(8, device='cuda'); print(torch.__version__, float((x @ x).cpu()))"
         _correr([_python(), "-I", "-c", prueba, str(temporal)], avisar)
+        (temporal / "listo").touch()
+        if final.exists():   # la que funciona se quita recién cuando la nueva ya se probó
+            try:
+                final.rename(anterior)
+            except OSError as e:
+                raise ErrorDescarga("La versión anterior está en uso: cierra el programa y vuelve a intentarlo") from e
         temporal.rename(final)
-        (final / "listo").touch()
+        shutil.rmtree(anterior, ignore_errors=True)
     except BaseException:
         shutil.rmtree(temporal, ignore_errors=True)
         raise

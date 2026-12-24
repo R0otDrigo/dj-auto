@@ -16,8 +16,7 @@ import threading
 import time
 
 from dj_auto import ajustes, canal, config
-from dj_auto.analisis import capas
-from dj_auto.ficha import Biblioteca, artista_titulo, genero, plano
+from dj_auto.ficha import Biblioteca, artista_titulo, genero, muy_corta, plano, sirve, utiles
 
 
 def titulo(nombre: str) -> str:
@@ -32,7 +31,7 @@ def lista(cfg: dict, base=None) -> list[dict]:
         nombre = os.path.splitext(f["ruta"].rsplit("/", 1)[-1])[0]
         artista, t = artista_titulo(nombre)
         r.append({"id": f["id"], "nombre": nombre, "artista": artista, "titulo": t, "genero": genero(f), "duracion": round(f["duracion"], 1),
-                  "lista": capas.existen(base / f["id"] / "capas")})
+                  "lista": sirve(base / f["id"]) and not muy_corta(cfg, f), "corta": muy_corta(cfg, f)})
     return r
 
 
@@ -89,7 +88,7 @@ class Servicio:
     def _listas(self, fichas: list[dict]) -> list[dict]:
         """Solo las terminadas: separar una canción en plena fiesta atrasaría todo."""
         base = config.carpeta(self.cfg, "biblioteca")
-        return [f for f in ajustes.visibles(fichas) if capas.existen(base / f["id"] / "capas")]
+        return utiles(self.cfg, [f for f in ajustes.visibles(fichas) if sirve(base / f["id"])])
 
     def al_empezar(self, inicio: str, ritmo: str | None = None) -> None:
         if self.fase == "sonando":
@@ -167,7 +166,7 @@ class Servicio:
         hay = [c for c in self.canciones if c["id"] == texto] or [c for c in self.canciones if t and all(p in plano(c["nombre"]) for p in t.split())]
         if len(hay) == 1:
             if not hay[0]["lista"]:
-                self.emitir("advertencia", codigo="sin_preparar", pedido=titulo(hay[0]["nombre"]))
+                self.emitir("advertencia", codigo="muy_corta" if hay[0].get("corta") else "sin_preparar", pedido=titulo(hay[0]["nombre"]))
                 return None
             return hay[0]["id"], titulo(hay[0]["nombre"])
         self.emitir("advertencia", codigo="varias" if hay else "no_existe", pedido=texto, opciones=[titulo(c["nombre"]) for c in hay[:5]], cuantas=len(hay))
@@ -230,6 +229,10 @@ class Servicio:
         self.emitir("aparatos", lista=lista_, elegido=(self.cfg["dj"].get("vivo") or {}).get("salida"))
 
     def al_salida(self, aparato: str | None = None) -> None:
+        """Abrir un aparato puede tardar segundos: aparte, para que la pausa y el volumen sigan respondiendo."""
+        threading.Thread(target=self._salida, args=(aparato,), name="aparato", daemon=True).start()
+
+    def _salida(self, aparato: str | None) -> None:
         self.cfg["dj"]["vivo"] = (self.cfg["dj"].get("vivo") or {}) | {"salida": aparato}
         if self.vivo and self.fase == "sonando":
             try:
@@ -283,8 +286,12 @@ class Servicio:
         return r
 
     def _latir(self) -> None:
+        falta = False
         while not self.fin.is_set():
             try:
+                antes, falta = falta, self.fase == "sonando" and getattr(getattr(self.vivo, "salida", None), "sin_aparato", False)
+                if falta and not antes:
+                    self.emitir("advertencia", codigo="sin_aparato")
                 self.emitir("estado", **self._estado())
             except Exception as x:   # un estado que falla no detiene los siguientes
                 print(f"Estado con error: {type(x).__name__}: {x}")
@@ -318,7 +325,7 @@ def correr(muda: bool = False, padre: int | None = None) -> None:
     def crear_salida(ajustes_salida, volumen):
         from dj_auto.motor.salida import Aparte
 
-        return Aparte(ajustes_salida, volumen, muda)
+        return Aparte(ajustes_salida, volumen, muda, padre)
 
     emitir = canal.Canal(salida, lambda: threading.Thread(target=terminar, args=("la ventana dejó de leer",)).start())
     servicio = Servicio(cfg, emitir, crear_dj, crear_salida)
@@ -331,7 +338,10 @@ def correr(muda: bool = False, padre: int | None = None) -> None:
         """Lo lento se carga mientras la persona elige la música."""
         try:
             from dj_auto.analisis.beats import DetectorBeats
+            from dj_auto.modelos import asegurar_beats
             from dj_auto.motor import vivo  # noqa: F401
+
+            asegurar_beats(config.carpeta(cfg, "modelos"))
 
             t0, perfil = time.perf_counter(), config.elegir_perfil(cfg)
             config.limitar_equipo(perfil)

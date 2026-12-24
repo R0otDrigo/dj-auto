@@ -95,6 +95,25 @@ def repartir(candidatas: list[Candidata], cuantas: int) -> list[Candidata]:
     return salida
 
 
+def ensayar(c: Candidata, a, b, m, detector, cfg: dict):
+    """Arma la mezcla y la mide. Si los golpes no calzan, la corrige, la arma otra vez y la vuelve a medir con las mismas reglas."""
+    r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg)
+    c.medidas = medir.medir(r, a, b, detector, cfg)
+    c.rotas = medir.reglas_rotas(c.medidas, r, cfg["reglas"])
+    if not getattr(c.tecnica, "corregible", False):
+        return r
+    ya, med, rotas = {}, c.medidas, c.rotas
+    while cambio := medir.correccion(med, rotas, cfg["reglas"], ya):
+        ya |= cambio
+        otra = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg | {"motor": cfg["motor"] | ya})
+        med = medir.medir(otra, a, b, detector, cfg)
+        rotas = medir.reglas_rotas(med, otra, cfg["reglas"])
+        if not rotas:
+            med["corregida"] = {"antes_ms": c.medidas["separacion_ms"], "movida_ms": round(ya.get("correr", 0) / medir.FS * 1000, 1), "golpe_a_golpe": "pegado" in ya}
+            r, c.medidas, c.rotas = otra, med, rotas
+    return r
+
+
 def puntuar(c: Candidata, historial: list[str], cfg: dict) -> tuple[float, dict]:
     memoria = historial[-cfg["motor"]["memoria_variedad"]:]
     usos = memoria.count(c.tecnica.nombre) * (0.5 if c.tecnica.nombre == "inventada" else 1)  # cada receta ya es distinta
@@ -110,9 +129,7 @@ def mezclar(a, b, cfg: dict, detector, perfil: str, semilla: int, historial: lis
     candidatas, descartes, m = generar(a, b, cfg)
     validas, rechazadas = [], []
     for c in repartir(candidatas, mc["renders"][perfil]):
-        r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg)
-        c.medidas = medir.medir(r, a, b, detector, cfg)
-        c.rotas = medir.reglas_rotas(c.medidas, r, reglas)
+        r = ensayar(c, a, b, m, detector, cfg)
         c.medidas |= {"inicio_s": round(r.inicio / medir.FS, 2), "entrada_s": round(r.entrada / medir.FS, 2),
                       "fin_s": round(r.fin / medir.FS, 2), "notas": r.notas, "receta": r.receta}
         c.factores["limpieza"] = medir.limpieza(c.medidas, r, reglas) if not c.rotas else 0.0

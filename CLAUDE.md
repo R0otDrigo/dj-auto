@@ -21,6 +21,7 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 .venv\Scripts\dj-auto.exe analizar --perfil basico --repetir   # sin GPU y con 4 núcleos
 .venv\Scripts\dj-auto.exe revisar                # página para escuchar, votar y corregir
 .venv\Scripts\dj-auto.exe mezclar Rakata "Don Omar - Dile"   # 5 transiciones con reporte
+.venv\Scripts\dj-auto.exe entrenar --cuantas 5   # uniones nuevas de parejas distintas, para votar rápido
 .venv\Scripts\dj-auto.exe dj Cumbia --minutos 8 --pedido "4:00=Gasolina"   # sesión que se mezcla sola
 .venv\Scripts\dj-auto.exe vivo Reggaetón --ritmo normal   # por los parlantes, con pedidos por consola
 .venv\Scripts\dj-auto.exe base dembow Rakata Dile Ginza   # un edit: varias canciones sobre un solo ritmo
@@ -41,6 +42,7 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 
 ## Código
 
+- `diario.py`: votos y medidas, una línea por dato; aguanta un corte de luz. Usarlo siempre en vez de abrir esos `.jsonl` a mano.
 - `config.py`: configuración y perfiles. `audio.py`: lectura con FFmpeg.
 - `analisis/beats.py`: Beat This! con ajuste fino. `analisis/decodificar.py`: pulso y compás de toda la canción.
 - `analisis/correccion.py`: correcciones a mano.
@@ -57,4 +59,7 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 - `app/evaluar.py`: página de escucha. `servidor.py`: servidor local común.
 - Cierra las páginas abiertas antes de `uv sync`: bloquean `dj-auto.exe`.
 - `analisis/estructura.py` y `herramientas/songformer/`: coros con SongFormer en su propio entorno (`modelos/songformer/`).
+- `analisis/palabras.py`, `huella/palabras.py` y `herramientas/whisper/`: letra con tiempos, solo para `tecnicas/misma_palabra.py`. Nunca imprimir la letra.
 - `tecnicas/inventada.py`: arma una receta nueva de capas para cada pareja.
+- `tecnicas/fusion.py`: el puente por pistas; `inventar` elige el plan y `montar` pone los compases sobre la rejilla. `motor/entrenar.py`: uniones sueltas para votar.
+- `mezclar.ensayar`: arma, mide y corrige una mezcla. Usarlo siempre en vez de llamar a `render` y `medir` por separado.
