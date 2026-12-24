@@ -76,3 +76,7 @@
 | 2026-12-24 | Los experimentos van en `entrenar`, no en la fiesta | Lo eligió el usuario | Una de cada cinco en la fiesta |
 | 2026-12-24 | La duración del puente y si canta A encima de B lo deciden los votos | Lo eligió el usuario | Fijar 20 a 30 s |
 | 2026-12-24 | Una mezcla guardada se repetirá igual y esas dos canciones irán juntas más seguido. Falta hacerlo | Lo eligió el usuario | Repetirla solo si coinciden; variarla a veces |
+| 2026-12-24 | A sigue cantando hasta terminar una frase dentro del puente y B canta apenas A calla. Es una preferencia del plan, no una regla dura | Votos de las 5 primeras fusiones: 3 buenas de 5, con tres quejas de voz cortada o vacío largo. Había 16 a 25 s sin nadie cantando. En los 125 votos ese hueco solo no separa buenas de malas (0,44; azar 0,50), por eso no es una regla | Una regla de segundos sin voz |
+| 2026-12-24 | La voz de A solo va sobre el bajo de B si sus notas se llevan (0,6 o más) | Es el mismo límite de "fusión con la voz de A" | Dejarla siempre |
+| 2026-12-24 | Un plan pierde puntos si le pasa el ritmo a un tramo casi sin batería | Lo encontró una prueba al cambiar los votos | |
+| 2026-12-24 | `entrenar --pareja A B` repite una pareja exacta; las reservadas no se pueden pedir | Sirve para comparar una queja antes y después | |

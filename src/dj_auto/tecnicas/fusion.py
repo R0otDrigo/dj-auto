@@ -26,10 +26,12 @@ COLA = 1                    # compases de A que se preparan después del puente
 POSTERIOR = 8               # beats de A sin tocar que se incluyen antes del puente
 LLEGADA = 32                # beats en que B termina de llegar a su tempo si el puente no alcanzó
 PLANES = 600
+VOZ_VA = 0.6                # desde aquí la voz de A puede ir sobre las notas de B
 FILTROS, REMATES, ECOS = ("ninguno", "sube"), ("ninguno", "subida", "redoble"), ("no", "si")
-CAMPOS = ("base", "percusion", "bajo", "sale", "baja", "entra", "sube", "voz", "vuelta_a", "vuelta_b")
+CAMPOS = ("base", "percusion", "bajo", "sale", "baja", "entra", "sube", "calla", "voz", "vuelta_a", "vuelta_b")
 PESOS = {"energia": 0.5, "salto": 0.6, "choque": 4.0, "acordes": 1.5, "juntas": 2.0, "desnuda": 0.8, "suelta": 3.0,
-         "prepara": 0.6, "relevo": 0.35, "frase": 0.5, "prisa": 1.0}
+         "prepara": 0.6, "relevo": 0.35, "frase": 0.5, "prisa": 1.0, "mudo": 2.5, "cierre": 0.4, "pulso": 4.0}
+MUDO_S = 6.0                # segundos sin nadie cantando que no molestan; con más, el plan pierde puntos
 
 
 # --- Pista aparte: compases de una canción, uno tras otro ---
@@ -147,6 +149,51 @@ def hacer_rejilla(ta: np.ndarray, tb: np.ndarray, k: int, kb: int, puente: int, 
 
 # --- Inventar el plan ---
 
+def cierres_de(h: dict, k: int, beats: int) -> np.ndarray:
+    """Beats desde `k` donde A puede callar sin cortar una frase. El 0 es callar ya, si no está cantando."""
+    if len(h["frases"]) == 0:
+        return np.zeros(1)
+    x = np.interp(h["frases"], h["tiempos"], np.arange(len(h["tiempos"]))) - k
+    en_medio = ((x[:, 0] < -2.5) & (x[:, 1] > 0.12)).any()      # lo mismo que acepta `salida_posible`
+    fines = x[(x[:, 1] >= 1) & (x[:, 1] <= beats), 1]
+    if en_medio and not len(fines):
+        fines = x[(x[:, 0] < 0) & (x[:, 1] > 0), 1]
+    return fines if en_medio else np.r_[0.0, fines]
+
+
+def turnos(ha: dict, hb: dict, k: int, kb: int, puente: int, cierres: np.ndarray, calla_b: bool = False) -> dict:
+    """Quién canta en cada compás según dónde calla A y desde dónde se deja cantar a B, y cuántos segundos nadie canta.
+
+    `calla_b`: los acordes de B van en vuelta y su voz no puede ir encima: canta desde que queda al frente.
+    """
+    n = 4 * puente
+    oye = lambda h, i, j: np.array([h["voz_beat"][q] if 0 <= q < len(h["voz_beat"]) else 0.0 for q in range(i, j)])
+    a, b, luego = oye(ha, k, k + n), oye(hb, kb - n, kb), oye(hb, kb, kb + 32)
+    hay_b = len(hb["frases"]) and not calla_b
+    inicios = np.interp(hb["frases"][:, 0], hb["tiempos"], np.arange(len(hb["tiempos"]))) - (kb - n) if hay_b else np.zeros(0)
+    i, por_compas = np.arange(n), lambda x: x.reshape(puente, 4).mean(1)
+    canta_a, canta_b, mudo = np.zeros((len(cierres), puente)), np.zeros((len(cierres), puente + 1, puente)), np.zeros((len(cierres), puente + 1))
+    for e, fin in enumerate(cierres):
+        de_a = a * (i < fin)
+        canta_a[e] = por_compas(de_a)
+        for v in range(puente + 1):
+            sirven = inicios[(inicios >= max(4 * v, fin - 0.25)) & (inicios < n)]
+            de_b = b * (i >= np.floor(sirven.min())) if len(sirven) else np.zeros(n)
+            canta_b[e, v] = por_compas(de_b)
+            suena = np.r_[np.maximum(de_a, de_b), luego] > 0.4
+            borde = np.flatnonzero(np.diff(np.r_[True, suena, True].astype(int)))
+            largos = [q - p for p, q in zip(borde[::2], borde[1::2]) if p < n]
+            mudo[e, v] = max(largos, default=0) * 60 / ha["bpm"]
+    aire = np.array([min([x for x in np.interp(ha["frases"][:, 0], ha["tiempos"], np.arange(len(ha["tiempos"]))) - k - fin if x > -0.1] or [8.0]) for fin in cierres]) if len(ha["frases"]) else np.full(len(cierres), 8.0)
+    return {"cierres": np.asarray(cierres, float), "canta_a": canta_a, "canta_b": canta_b, "mudo": mudo, "aire": aire}
+
+
+def callar(plan_calla, cierres: np.ndarray, tope) -> np.ndarray:
+    """El cierre más parecido al que pide el plan, sin pasar de `tope` beats."""
+    i = np.abs(np.atleast_1d(plan_calla)[:, None] * 4 - cierres[None]).argmin(1)
+    return np.maximum(0, np.minimum(i, np.searchsorted(cierres, np.broadcast_to(tope, i.shape) + 1e-6, side="right") - 1))
+
+
 def notas(p: dict, d: dict, w: dict) -> np.ndarray:
     """Puntaje de cada plan. `p`: columnas con los planes; `d`: energía por compás de cada instrumento y datos de la pareja."""
     n, c = d["puente"], np.arange(d["puente"])[None] + 0.5
@@ -157,10 +204,12 @@ def notas(p: dict, d: dict, w: dict) -> np.ndarray:
     va = np.clip((col("sale") - c) / col("baja"), 0, 1)
     vb = np.clip((c - col("entra")) / col("sube"), 0, 1)
     bajo_a, bajo_b = c < col("bajo"), c >= col("bajo")
-    canta_b = (c >= col("voz")) * d["canta_b"][None] * (1 - d["canta_a"][None])
+    x = d["turnos"]
+    e = callar(p["calla"], x["cierres"], 4 * d["puente"])
+    canta_a, canta_b = x["canta_a"][e], x["canta_b"][e, p["voz"]]
     ga = np.where(col("vuelta_a") > 0, d["golpe_a_vuelta"][None], d["golpe_a"][None])
     gb = np.where(col("vuelta_b") > 0, d["golpe_b_vuelta"][None], d["golpe_b"][None])
-    ma, mb, vz_a, vz_b = va ** 2 * d["melodia_a"][None], vb ** 2 * d["melodia_b"][None], d["canta_a"][None] * d["voz_a"][None], canta_b * d["voz_b"][None]
+    ma, mb, vz_a, vz_b = va ** 2 * d["melodia_a"][None], vb ** 2 * d["melodia_b"][None], canta_a * d["voz_a"][None], canta_b * d["voz_b"][None]
     ea = ga * (de_a + 0.12 * cede) + bajo_a * d["bajo_a"][None] + ma + vz_a
     eb = gb * (de_b + 0.12 * asoma) + bajo_b * d["bajo_b"][None] + mb + vz_b
     total = ea + eb + 1e-9
@@ -168,15 +217,21 @@ def notas(p: dict, d: dict, w: dict) -> np.ndarray:
     previo = np.concatenate([np.full((len(db), 1), d["antes"]), db, np.full((len(db), 1), d["despues"])], 1)
     r = -w["energia"] * np.maximum(0, np.abs(db - d["meta"][None]) - 1.5).mean(1)
     r -= w["salto"] * np.maximum(0, np.abs(np.diff(previo, axis=1)) - 2.0).mean(1)
-    tenso = max(0.0, 0.85 - d["armonia"])
-    r -= w["choque"] * tenso * (np.minimum(ma + (vz_a if d["sobre"] else 0), mb) / total).mean(1) * 3
+    tenso, tensa_voz = max(0.0, 0.85 - d["armonia"]), max(0.0, 0.85 - d["armonia_voz"])
+    r -= w["choque"] * ((tenso * np.minimum(ma, mb) + tensa_voz * np.minimum(vz_a, mb)) / total).mean(1) * 3
     # Los acordes viven en el bajo: una melodía sobre el bajo de la otra canción solo va si las notas se llevan bien
-    r -= w["acordes"] * tenso * (bajo_a * vb * (mb > 0.02 * total) + bajo_b * np.maximum(va, (vz_a > 0) * d["sobre"])).mean(1)
+    r -= w["acordes"] * (tenso * (bajo_a * vb * (mb > 0.02 * total) + bajo_b * va) + tensa_voz * bajo_b * (vz_a > 0.02 * total)).mean(1)
+    # Callar a A y que nadie cante por mucho rato se siente vacío aunque la base suene. A calla mejor donde ella misma respira
+    r -= w["mudo"] * np.maximum(0, x["mudo"][e, p["voz"]] - MUDO_S) / 8
+    r += w["cierre"] * np.minimum(1, x["aire"][e] / 2)
     parte = ea / total
     r += w["juntas"] * np.minimum(1, (np.minimum(parte, 1 - parte) > 0.08).mean(1) / 0.6)
     # Batería y bajo solos: unos compases dan aire; muchos aburren
     desnuda = (ma + mb + vz_a + vz_b < 0.04 * total).sum(1)
     r -= w["desnuda"] * np.maximum(0, desnuda - 2) / 2
+    # La base no se cae: nadie le pasa el ritmo a un tramo que casi no tiene batería
+    pulso = ga * de_a + gb * de_b
+    r -= w["pulso"] * (pulso < 0.12 * np.maximum(pulso.max(1, keepdims=True), d["golpe_a"][:2].mean())).mean(1)
     # Que nadie se vaya de golpe: perder más de la mitad de lo suyo en un compás se oye como un corte
     suya = np.concatenate([np.ones((len(parte), 1)), parte, np.zeros((len(parte), 1))], 1)
     r -= w["suelta"] * np.maximum(0, -np.diff(suya, axis=1) - 0.45).max(1) / 0.55
@@ -187,31 +242,44 @@ def notas(p: dict, d: dict, w: dict) -> np.ndarray:
     return r
 
 
-def sortear_planes(puente: int, cuantos: int, azar, padres: list[dict]) -> dict[str, np.ndarray]:
-    """Planes al azar. La mitad son hijos de los votados buenos, con uno o dos cambios."""
+def sortear_planes(puente: int, cuantos: int, azar, padres: list[dict], cierres: np.ndarray, voz_libre: bool) -> dict[str, np.ndarray]:
+    """Planes al azar. La mitad son hijos de los votados buenos, con uno o dos cambios.
+
+    `voz_libre`: la voz de A va bien con las notas de B. Si no, calla antes de perder su propio bajo.
+    """
     par = lambda a, b: 2 * azar.integers(a // 2, b // 2 + 1, cuantos)
     p = {"base": par(2, puente), "percusion": azar.choice([0, 2, 4], cuantos), "sale": par(2, puente), "baja": azar.choice([1, 2, 4], cuantos),
          "entra": par(2, puente - 2), "sube": azar.choice([1, 2, 4], cuantos), "voz": par(2, puente),
          "vuelta_a": azar.integers(0, 2, cuantos), "vuelta_b": azar.integers(0, 2, cuantos)}
     p["bajo"] = np.where(azar.random(cuantos) < 0.6, p["base"], par(2, puente))
+    p["calla"] = cierres[azar.integers(0, len(cierres), cuantos)] / 4
     if padres:
         for i in range(cuantos // 2):
             x = padres[int(azar.integers(len(padres)))]
             escala = puente / x["compases"]
             muta = set(azar.choice(CAMPOS, int(azar.integers(1, 3)), replace=False))
             for k in CAMPOS:
-                if k not in muta:
+                if k == "calla" and k not in muta and k in x:      # los votos de antes no decían dónde callaba A
+                    p[k][i] = x[k] * escala
+                elif k != "calla" and k not in muta:
                     p[k][i] = 2 * round(x[k] * escala / 2) if k in ("base", "bajo", "sale", "entra", "voz") else x[k]
     p["base"], p["bajo"] = (np.clip(p[k], 2, puente) for k in ("base", "bajo"))
     p["sale"], p["entra"] = np.clip(p["sale"], 2, puente), np.clip(p["entra"], 2, puente - 2)   # primero respira la base de A
     p["baja"], p["sube"] = np.minimum(p["baja"], p["sale"]), np.minimum(p["sube"], puente - p["entra"])
     p["voz"] = np.maximum(p["voz"], p["entra"])       # nadie canta antes de que suene su música
+    p["calla"] = cierres[callar(p["calla"], cierres, 4 * puente if voz_libre else 4 * p["bajo"])] / 4
     return p
 
 
 def vector(p: dict, puente) -> np.ndarray:
     """El plan en números de 0 a 1, para saber cuánto se parecen dos."""
-    return np.stack([np.asarray(p[k], float) / (4 if k in ("percusion", "baja", "sube") else 1 if "vuelta" in k else puente) for k in CAMPOS], -1)
+    return np.stack([np.asarray(p.get(k, 0), float) / (4 if k in ("percusion", "baja", "sube") else 1 if "vuelta" in k else puente) for k in CAMPOS], -1)
+
+
+def parecido(u: np.ndarray, x: dict) -> np.ndarray:
+    """De 0 a 1: cuánto se parece cada plan a uno votado. Los campos que ese voto no conocía no cuentan."""
+    sabe = [k in x for k in CAMPOS]
+    return 1 - np.abs(u - vector(x, x["compases"]))[:, sabe].mean(1)
 
 
 def primer_b(p: dict):
@@ -226,31 +294,34 @@ def inventar(d: dict, razon: float, tope: float, azar, buenos: list[dict], malos
     """El mejor plan para esta pareja, su camino de tempo y su puntaje."""
     n, w = d["puente"], {k: x * float(azar.uniform(0.7, 1.4)) for k, x in PESOS.items()}   # cada fusión nace con gustos algo distintos
     padres = [buenos[i] for i in azar.permutation(len(buenos))[:4]]
-    p = sortear_planes(n, PLANES, azar, padres)
+    p = sortear_planes(n, PLANES, azar, padres, d["turnos"]["cierres"], d["armonia_voz"] >= VOZ_VA)
     entra, sale = np.maximum(0, primer_b(p)), np.minimum(n, ultimo_a(p))
     if d["sobre"]:
         sale = np.full(len(sale), n)
     r = notas(p, d, w)
     r = np.where(sale - entra >= min(4, n // 2), r, -np.inf)      # si no conviven, es un corte
+    sale = np.maximum(sale, np.ceil(p["calla"]).astype(int))
     lejos = abs(np.log(razon))
     r -= w["prisa"] * np.maximum(0, lejos * 100 / np.maximum(1, sale - np.minimum(entra, 2)) - 1.5)
     u = vector(p, n)
     if padres:
-        r += 0.8 * np.minimum(0.9, np.max([1 - np.abs(u - vector(x, x["compases"])).mean(1) for x in padres], 0))
+        r += 0.8 * np.minimum(0.9, np.max([parecido(u, x) for x in padres], 0))
     if malos:
-        r -= 1.2 * np.maximum(0, np.max([1 - np.abs(u - vector(x, x["compases"])).mean(1) for x in malos[-12:]], 0) - 0.8)
+        r -= 1.2 * np.maximum(0, np.max([parecido(u, x) for x in malos[-12:]], 0) - 0.8)
     for i in np.argsort(-r):
         if not np.isfinite(r[i]):
             return None
         ruta = camino(razon, n, int(entra[i]), int(sale[i]), tope)
         if ruta is not None:
-            return {k: int(p[k][i]) for k in CAMPOS} | {"compases": n}, ruta, float(r[i])
+            return {k: int(p[k][i]) for k in CAMPOS if k != "calla"} | {"calla": round(float(p["calla"][i]), 3), "compases": n}, ruta, float(r[i])
     return None
 
 
 def contar(p: dict, sobre: bool) -> str:
     """El plan en palabras, en el orden en que pasa."""
     pasos = [(0, f"sigue la base de A{' en vuelta' if p['vuelta_a'] else ''}" + (" y su voz" if sobre else ""))]
+    if not sobre and p["calla"]:
+        pasos.append((min(int(p["calla"]), p["compases"] - 1), "la voz de A termina su frase"))
     if p["percusion"]:
         pasos.append((max(0, p["base"] - p["percusion"]), "se asoman los platillos de B"))
     pasos += [(p["entra"], "entra la melodía de B"), (p["sale"], "termina de irse la melodía de A"),
@@ -284,6 +355,27 @@ def _requisitos(a, b, m, largo: int, reglas: dict) -> dict:
         "no hay beats suficientes": t.cabe(a, 16, 8)[:, None] & t.cabe(b, 0, 40)[None],
         "la cuenta del compás se rompe": regular_a[:, None] & (regular_b & t.compas_regular(b, 32))[None],
     }
+
+
+def sin_cantante(a: dict, b: dict, largo: int, base: float) -> np.ndarray:
+    """Segundos que pasarían sin que nadie cante, por cada salida de A y entrada de B. `base`: parte del puente donde A aún puede cantar."""
+    if not len(a["frases"]) or not len(b["frases"]):
+        return np.full((len(a["frag"]), len(b["frag"])), MUDO_S)     # en lo instrumental no falta nadie
+    en_beats = lambda h, x: np.interp(x, h["tiempos"], np.arange(len(h["tiempos"])))
+    fines, inicios = en_beats(a, a["frases"][:, 1]), np.r_[en_beats(b, b["frases"][:, 0]), np.inf]
+    ka, kb = a["frag"].astype(float), b["frag"].astype(float)
+    n = np.searchsorted(fines, ka + base * largo, side="right") - 1
+    calla = np.where(n >= 0, np.maximum(0, fines[np.maximum(n, 0)] - ka), 0.0)
+    # Si B no tiene música antes de su entrada, su voz espera a quedar al frente
+    desde = np.where(kb >= largo, kb - largo, kb - 2)[None] + np.where(kb >= largo, 1.0, 0.0)[None] * np.maximum(calla, largo / 4)[:, None]
+    canta = np.minimum(inicios[np.searchsorted(inicios, desde - 0.25)] - (kb[None] - largo), largo + 64)
+    return np.maximum(0, canta - calla[:, None]) * 60 / a["bpm"]
+
+
+def _voz(a: dict, b: dict, largo: int, base: float) -> np.ndarray:
+    """Factor de la voz: B entra al inicio de una frase y el rato sin cantante es corto."""
+    entrada = np.where(t.salida_limpia(b), 1.0, 0.5)[None]
+    return 0.2 + 0.8 * entrada * np.exp(-np.maximum(0, sin_cantante(a, b, largo, base) - MUDO_S) / 12)
 
 
 def _ritmo(m) -> np.ndarray:
@@ -322,26 +414,35 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     if repite_b:
         eb[:, 1:3] = pot(hb, acordes_b, db_igual)[:, 1:3]
     compas = lambda q: np.array([ha["voz_beat"][max(0, x): max(0, x) + 4].mean() if x + 4 < len(ha["voz_beat"]) else 0.0 for x in q])
-    termina = 0.0 if sobre or t.salida_posible(ha)[i] else float(falta_frase(ha)[i])
-    canta_a = np.minimum(1, 1.5 * compas(vivos_a[:puente])) if sobre else (np.arange(puente) < np.ceil(termina / 4)).astype(float)
-    canta_b = np.array([hb["voz_beat"][x: x + 4].mean() if x >= 0 else 0.0 for x in vivos_b])
+    # A sigue cantando hasta terminar una frase. Con sus acordes en vuelta solo termina la que ya empezó
+    voz_a_va = float(m.armonia_voz[i, j]) if sobre or m.semitonos[i, j] == 0 else 0.0
+    if sobre:
+        canta_b = np.array([hb["voz_beat"][x: x + 4].mean() if x >= 0 else 0.0 for x in vivos_b])
+        canta_a = np.minimum(1, 1.5 * compas(vivos_a[:puente]))
+        voces = {"cierres": np.array([4.0 * puente]), "canta_a": canta_a[None], "mudo": np.zeros((1, puente + 1)), "aire": np.zeros(1),
+                 "canta_b": np.array([[(np.arange(puente) >= x) * canta_b * (1 - canta_a) for x in range(puente + 1)]])}
+    else:
+        cierres = cierres_de(ha, k, 4 * puente - 1)
+        voces = turnos(ha, hb, k, kb, puente, cierres[:1] if repite_a else cierres, repite_b)
     suma = lambda x: 10 * np.log10(float(x.sum(1).mean()) + 1e-9)
     antes, despues = suma(fuerte_a), suma(fuerte_b)
     datos = {"puente": puente, "sobre": sobre, "armonia": armonia, "golpe_a": ea[:, 0], "golpe_b": eb[:, 0], "golpe_a_vuelta": ga, "golpe_b_vuelta": gb,
              "bajo_a": ea[:, 1], "bajo_b": eb[:, 1], "melodia_a": ea[:, 2], "melodia_b": eb[:, 2], "voz_a": ea[:, 3], "voz_b": eb[:, 3],
-             "canta_a": canta_a, "canta_b": canta_b, "antes": antes, "despues": despues, "meta": np.linspace(antes, despues, puente + 2)[1:-1]}
+             "turnos": voces, "armonia_voz": voz_a_va, "antes": antes, "despues": despues, "meta": np.linspace(antes, despues, puente + 2)[1:-1]}
     beats_a, beats_b = golpes(a, cfg), golpes(b, cfg)
     paso = lambda x, q: float(np.mean(np.diff(x[max(0, q - 8): q + 9])))
     razon = paso(beats_b, kb) / paso(beats_a, k)
     buenos, malos = aprender.planes(cfg, sobre)
     elegido = None if aparte else inventar(datos, razon, regla, azar, buenos, malos)
     if aparte:
-        r = int(azar.choice([puente // 2, puente // 2 + 1]))
-        elegido = dict(base=r, percusion=0, bajo=r, sale=r + 2, baja=4, entra=r - 2, sube=4, voz=r + 1, vuelta_a=int(ga.mean() > 1.5 * ea[:r, 0].mean()),
+        # A canta hasta donde llega su base; de los relevos posibles, el que menos rato deja sin cantante
+        prueba = {r: int(callar(r, voces["cierres"], 4 * r)[0]) for r in azar.permutation([puente // 2, puente // 2 + 1, puente // 2 + 2])}
+        r = int(min(prueba, key=lambda r: max(MUDO_S, voces["mudo"][prueba[r], r + 1]) - min(2, voces["aire"][prueba[r]])))
+        elegido = dict(base=r, calla=round(float(voces["cierres"][prueba[r]]) / 4, 3), percusion=0, bajo=r, sale=r + 2, baja=4, entra=r - 2, sube=4, voz=r + 1, vuelta_a=int(ga.mean() > 1.5 * ea[:r, 0].mean()),
                        vuelta_b=int(gb.mean() > 1.5 * eb[r:, 0].mean()), compases=puente), np.zeros(puente + 1), 0.0
     elif elegido is None:     # `viable` ya lo descartó salvo casos límite: mitad y mitad siempre existe
         medio = 2 * (puente // 4)
-        plan = dict(base=medio, percusion=0, bajo=medio, sale=min(puente, medio + 2), baja=2, entra=max(0, medio - 2), sube=2, voz=medio, vuelta_a=0, vuelta_b=0, compases=puente)
+        plan = dict(base=medio, percusion=0, bajo=medio, sale=min(puente, medio + 2), baja=2, entra=max(0, medio - 2), sube=2, voz=medio, calla=round(float(voces["cierres"][0]) / 4, 3), vuelta_a=0, vuelta_b=0, compases=puente)
         elegido = plan, camino(razon, puente, plan["entra"], puente if sobre else plan["sale"], regla), 0.0
     plan, ruta, nota = elegido
     ruta = np.linspace(0, 1, puente + 1) if ruta is None else ruta
@@ -380,7 +481,8 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     # Voces: frases completas, nunca dos a la vez
     en_salida = lambda s: float(np.interp(np.interp(s * t.FS, beats_a, np.arange(len(beats_a))) - k, np.arange(-atras, len(rej_a) - atras), rej_a))
     aqui = ha["tiempos"][k + (largo if sobre else 0)] if k + largo < len(ha["tiempos"]) or not sobre else ha["duracion"]
-    calla_a = ent if sobre else int(ini + termina * (rejilla[4] - rejilla[0]) / 4 + 0.05 * t.FS) if termina else ini
+    termina = 0.0 if sobre else 4 * plan["calla"]
+    calla_a = ent if sobre else int(np.interp(termina, np.arange(len(rejilla)), rejilla) + 0.05 * t.FS) if termina else ini
     if not termina:
         for p, q in ha["frases"]:            # una frase que apenas arranca no llega a sonar
             if p + 0.06 < aqui < q - 0.06 and (aqui - p) * ha["bpm"] / 60 <= mc["arranque_beats"] + 0.1:
@@ -390,7 +492,7 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
         sale, entra, canta = t.relevo(a, b, ya[t.VOZ], crudb[t.VOZ], int(marcas[max(0, puente - 4)]), ent, paso_b, cfg)
     else:
         sale = t.cambio(total, calla_a, False, int(0.04 * t.FS) if termina else int(0.008 * t.FS))
-        entra = t.voz_en_huecos(a, b, ya[t.VOZ] * sale, crudb[t.VOZ], int(marcas[min(plan["voz"], puente)]), ent, paso_b, cfg)
+        entra = t.voz_en_huecos(a, b, ya[t.VOZ] * sale, crudb[t.VOZ], max(int(marcas[min(plan["voz"], puente)]), calla_a - int(0.03 * t.FS)), ent, paso_b, cfg)
         if repite_b:                         # sus acordes están en vuelta: la voz de antes no va con ellos
             entra = t.cambio(total, ent, True) if hb["voz_umbral"] >= 0 else np.minimum(entra, t.cambio(total, ent - int(2 * paso_b), True))
     ya[t.VOZ] *= sale
@@ -437,7 +539,7 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     yb *= fader
 
     # Cuánto se estiró cada una mientras se oía
-    suena_a = 4 * (puente if sobre else min(puente, ultimo_a(plan)))
+    suena_a = 4 * (puente if sobre else min(puente, max(ultimo_a(plan), int(np.ceil(plan["calla"])))))
     suena_b = 4 * max(0, min(primer_b(plan), plan["voz"]))
     propio = lambda beats, inicio, n: beats[inicio: inicio + n + 1]
     estira = lambda orig, dest: cambio_real(orig, dest[: len(orig)]) if len(orig) > 8 else 0.0
@@ -456,7 +558,7 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     saltos |= {int(marcas[c]) for c in range(1, puente) for x in (golpes_b, acordes_b) if x[c] != x[c - 1] + 4}
     return t.Mezcla(
         a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=crudb[:3].sum(0), a_golpes=cruda[0], b_golpes=crudb[0], inicio=ini, entrada=ent, fin=ent, beat=paso_b,
-        colocada=colocada, estirado=estirado, juntas=None if aparte else (int(marcas[d1]), int(marcas[min(puente, max(d2, d1 + 2))])), ritmo_en=base if aparte else None, uniones=sorted({ini, base, bajo, ent, fin_a} | saltos),
+        colocada=colocada, estirado=estirado, juntas=None if aparte else (int(marcas[d1]), int(marcas[min(puente, max(d2, d1 + 2))])), ritmo_en=base if aparte else None, uniones=sorted({ini, base, bajo, ent, fin_a, calla_a} | saltos),
         notas=[f"Plan de {puente} compases: " + contar(plan, sobre), *extras, *([f"La voz de B canta {canta:.0f} beats antes de quedar al frente"] if canta >= 1 else []), *t.nota_cuerpo(db)],
         receta={"plan": plan, "sobre": sobre, "filtro": filtro, "remate": remate, "eco": con_eco, "nota": round(nota, 3)})
 
@@ -489,9 +591,8 @@ class Fusion(t.Tecnica):
             "la frase de A no cabe en el puente": (t.salida_posible(a) | (falta_frase(a) <= 8))[:, None]}
 
     def factores(self, a, b, m, largo):
-        entrada = np.where(t.salida_limpia(b), 1.0, 0.5)[None]
         return {"ritmo": _ritmo(m), "armonia": 0.25 + 0.75 * m.armonia, "frase": m.frase, "energia": m.energia,   # si las notas chocan, no se cruzan
-                "voz": np.broadcast_to(0.3 + 0.7 * entrada, m.ritmo.shape)}
+                "voz": _voz(a, b, largo, 0.7)}
 
     def viable(self, a, b, i, j, largo, cfg):
         return _viable(a, b, i, j, largo, cfg)
@@ -517,7 +618,7 @@ class VozFusion(t.Tecnica):
             "A casi no canta en ese tramo": (t.voz_media(a, 0, largo) >= 0.45)[:, None],
             "la voz de A se cortaría al salir": t.salida_posible(a, largo)[:, None] & t.cabe(a, 16, largo + 8)[:, None],
             # Su voz va sobre los acordes de B: las notas tienen que llevarse, y sin cambiarle el tono
-            "la voz de A no va con las notas de B": (m.armonia_voz >= 0.6) & (m.semitonos == 0),
+            "la voz de A no va con las notas de B": (m.armonia_voz >= VOZ_VA) & (m.semitonos == 0),
         }
 
     def factores(self, a, b, m, largo):
@@ -546,9 +647,7 @@ class Relevo(t.Tecnica):
             "la frase de A no cabe en el puente": (t.salida_posible(a) | (falta_frase(a) <= 8))[:, None]}
 
     def factores(self, a, b, m, largo):
-        entrada = np.where(t.salida_limpia(b), 1.0, 0.5)[None]
-        return {"ritmo": np.full(m.ritmo.shape, 0.4), "armonia": m.armonia, "frase": m.frase, "energia": m.energia,
-                "voz": np.broadcast_to(0.3 + 0.7 * entrada, m.ritmo.shape)}
+        return {"ritmo": np.full(m.ritmo.shape, 0.4), "armonia": m.armonia, "frase": m.frase, "energia": m.energia, "voz": _voz(a, b, largo, 0.6)}
 
     def render(self, a, b, i, j, largo, m, cfg):
         return _render(self, a, b, i, j, largo, m, cfg, aparte=True)

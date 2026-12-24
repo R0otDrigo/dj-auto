@@ -21,7 +21,7 @@ from dj_auto.motor import aprender, gusto, medir
 from dj_auto.motor.dj import cercania
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.mezclar import ensayar, explicar, generar, puntuar, tiempo
-from dj_auto.motor.sesion import _simple, ajuste_octava
+from dj_auto.motor.sesion import _simple, ajuste_octava, buscar
 
 ANTES_S, DESPUES_S = 12, 18
 
@@ -45,7 +45,9 @@ def orden_tecnicas(cfg: dict, azar, cuantas: int) -> list[str]:
     return [str(x) for x in azar.choice(nombres, cuantas, p=peso / peso.sum())]
 
 
-def crear(cfg: dict, cuantas: int = 5, pedidas: list[str] | None = None, semilla: int | None = None, perfil_pedido=None, avisar=print) -> Path:
+def crear(cfg: dict, cuantas: int = 5, pedidas: list[str] | None = None, semilla: int | None = None, perfil_pedido=None, avisar=print,
+          juntar: list[tuple[str, str]] = ()) -> Path:
+    """`juntar`: canciones que deben unirse en las primeras; sirve para repetir una pareja que no gustó."""
     from dj_auto.analisis.beats import DetectorBeats
 
     perfil = elegir_perfil(cfg, perfil_pedido)
@@ -55,12 +57,19 @@ def crear(cfg: dict, cuantas: int = 5, pedidas: list[str] | None = None, semilla
     detector = DetectorBeats(perfil, carpeta(cfg, "modelos"), cfg["beats"])
     fichas = utiles(cfg, Biblioteca(carpeta(cfg, "biblioteca")).todas())
     destino = carpeta(cfg, "salidas") / "mezclas" / f"entrenar-{time.strftime('%Y%m%d-%H%M%S')}"
+    exactas = [(buscar(fichas, x), buscar(fichas, y)) for x, y in juntar]
+    for fa, fb in exactas:
+        if not any((fa["id"], fb["id"]) == (x["id"], y["id"]) for x, y in parejas(cfg, fichas, azar, usadas)):
+            raise ValueError("Esa pareja está reservada para la prueba a ciegas o es la misma canción")
     destino.mkdir(parents=True)
     quiero = [pedidas[k % len(pedidas)] for k in range(cuantas)] if pedidas else orden_tecnicas(cfg, azar, cuantas)
     separador = None
-    for nombre in quiero:
+    for k, nombre in enumerate(quiero):
         hecha, miradas, armadas = None, 0, 0
-        for fa, fb in parejas(cfg, fichas, azar, usadas) if nombre != "relevo de bases" else sorted(parejas(cfg, fichas, azar, usadas), key=lambda x: cercania(*x, None) > 0.5):
+        lista = [exactas[k]] if k < len(exactas) else parejas(cfg, fichas, azar, usadas)
+        if nombre == "relevo de bases":
+            lista = sorted(lista, key=lambda x: cercania(*x, None) > 0.5)
+        for fa, fb in lista:
             if miradas >= 60 or armadas >= 8:
                 break
             miradas += 1
@@ -70,8 +79,8 @@ def crear(cfg: dict, cuantas: int = 5, pedidas: list[str] | None = None, semilla
             cs = [c for c in cs if c.tecnica.nombre == nombre]
             # Entre las mejores uniones de la pareja, una duración al azar: así se descubre cuál gusta más
             largos = list(dict.fromkeys(c.largo for c in cs))
-            for largo in azar.permutation(largos)[:2]:
-                c = next(c for c in cs if c.largo == largo)
+            orden = [next(c for c in cs if c.largo == n) for n in azar.permutation(largos)[:2]]
+            for c in orden + ([c for c in cs if c not in orden][:6] if k < len(exactas) else []):
                 r, armadas = ensayar(c, a, b, m, detector, cfg), armadas + 1
                 x = c.medidas.pop("audio")
                 if not c.rotas:

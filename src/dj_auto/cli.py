@@ -27,6 +27,7 @@ def main() -> None:
     t = sub.add_parser("entrenar", help="arma uniones nuevas de parejas distintas para votarlas rápido")
     t.add_argument("--cuantas", type=int, default=5)
     t.add_argument("--tecnica", action="append", help="solo esta técnica; se puede repetir")
+    t.add_argument("--pareja", action="append", nargs=2, default=[], metavar=("A", "B"), help="une estas dos canciones; se puede repetir")
     t.add_argument("--semilla", type=int)
     t.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
     d = sub.add_parser("dj", help="una sesión que se mezcla sola a partir de un género o una canción")
@@ -111,7 +112,7 @@ def main() -> None:
         if mal := set(args.tecnica or ()) - nombres:
             sys.exit(f"No existe la técnica {', '.join(mal)}. Hay: {', '.join(sorted(nombres))}")
         try:
-            entrenar.crear(cfg, max(1, args.cuantas), args.tecnica, args.semilla, args.perfil)
+            entrenar.crear(cfg, max(1, args.cuantas), args.tecnica, args.semilla, args.perfil, juntar=args.pareja)
         except ValueError as e:
             sys.exit(str(e))
     elif args.orden == "dj":

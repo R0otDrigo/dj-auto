@@ -133,10 +133,16 @@ def test_no_corrige_si_las_dos_cuentas_no_coinciden():
     assert medir.correccion(med(80.0, 78.0), [*rota, "saturación"], reglas, {}) == {}
 
 
-def _datos(puente=12):
+def _callada(puente):
+    """A ya no canta y B canta desde donde la dejen."""
+    return {"cierres": np.zeros(1), "canta_a": np.zeros((1, puente)), "mudo": np.zeros((1, puente + 1)), "aire": np.zeros(1),
+            "canta_b": np.array([[np.arange(puente) >= v for v in range(puente + 1)]], float)}
+
+
+def _datos(puente=12, turnos=None):
     plano = np.full(puente, 0.02)
     return {"puente": puente, "sobre": False, "armonia": 0.8, **{k: plano for k in ("golpe_a", "golpe_b", "golpe_a_vuelta", "golpe_b_vuelta")},
-            **{k: plano / 3 for k in ("bajo_a", "bajo_b", "melodia_a", "melodia_b", "voz_a", "voz_b")}, "canta_a": np.zeros(puente), "canta_b": np.ones(puente),
+            **{k: plano / 3 for k in ("bajo_a", "bajo_b", "melodia_a", "melodia_b", "voz_a", "voz_b")}, "armonia_voz": 0.8, "turnos": turnos or _callada(puente),
             "antes": -14.0, "despues": -14.0, "meta": np.full(puente, -14.0)}
 
 
@@ -148,6 +154,46 @@ def test_los_planes_nuevos_se_parecen_a_los_que_gustaron():
         return np.mean(parecido), len({tuple(p.values()) for p in planes})
     (sin, _), (con, distintos) = cerca([]), cerca([bueno])
     assert con > sin + 0.05 and distintos >= 6      # aprende de lo que gustó sin copiarlo siempre
+
+
+def _voces(tiempos, frases):
+    """Una canción de mentira a 120 BPM que solo canta en esas frases (en beats)."""
+    canta = np.array([any(p <= x < q for p, q in frases) for x in range(tiempos)], float)
+    return {"tiempos": np.arange(tiempos) * 0.5, "frases": np.array(frases, float).reshape(-1, 2) * 0.5, "voz_beat": canta, "bpm": 120.0}
+
+
+def test_a_solo_calla_al_final_de_una_frase():
+    h = _voces(200, [(90, 98), (104, 110), (112, 126), (128, 160)])
+    assert fusion.cierres_de(h, 100, 47) == pytest.approx([0, 10, 26])       # ya había callado: puede no volver a cantar
+    assert fusion.cierres_de(h, 94, 47) == pytest.approx([4, 16, 32])        # está cantando: termina esa frase
+    assert fusion.cierres_de(_voces(200, []), 100, 47) == pytest.approx([0])
+
+
+def test_no_calla_a_quien_canta_para_dejar_un_hueco_largo():
+    # Queja del usuario: A callaba muy pronto y quedaba un rato largo sin voz
+    a, b = _voces(300, [(60, 99.5), (100, 115), (116, 131), (132, 170)]), _voces(300, [(84, 95), (100, 140)])
+    cierres = fusion.cierres_de(a, 100, 47)
+    voces = fusion.turnos(a, b, 100, 100, 12, cierres)
+    assert voces["mudo"][0].min() >= 15 and voces["mudo"].min() <= 4         # callar de una deja 16 s; terminar la frase, casi nada
+    for s in range(12):
+        plan = fusion.inventar(_datos(12, voces), 1.03, 0.08, np.random.default_rng(s), [], [])[0]
+        assert voces["mudo"][int(fusion.callar(plan["calla"], cierres, 48)[0]), plan["voz"]] <= fusion.MUDO_S
+        assert min(abs(cierres / 4 - plan["calla"])) < 0.01
+
+
+def test_la_voz_de_a_no_queda_sobre_el_bajo_de_b_si_no_se_llevan():
+    a, b = _voces(300, [(60, 99.5), (100, 115), (116, 131), (132, 143)]), _voces(300, [(100, 140)])
+    d = _datos(12, fusion.turnos(a, b, 100, 100, 12, fusion.cierres_de(a, 100, 47))) | {"armonia_voz": 0.3}
+    for s in range(12):
+        plan = fusion.inventar(d, 1.03, 0.08, np.random.default_rng(s), [], [])[0]
+        assert plan["calla"] <= plan["bajo"]
+
+
+def test_se_prefieren_uniones_donde_alguien_canta_pronto():
+    h = lambda frases, *frag: _voces(400, frases) | {"frag": np.array(frag)}
+    a, b = h([(60, 99), (100, 130), (132, 300)], 100), h([(150, 160), (164, 200), (300, 340)], 170, 250)
+    s = fusion.sin_cantante(a, b, 48, 0.7)
+    assert s[0] == pytest.approx([6, 34])        # 12 beats entre la frase de A y la de B, contra 68
 
 
 def test_los_planes_votados_se_recuerdan_por_tipo(cfg, tmp_path):

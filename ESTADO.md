@@ -38,27 +38,34 @@ Quejas: se pierde el hit de A, voces cortadas, el final de A queda mal bajo B. P
 
 ## Fusión por pistas: PARA, falta escuchar
 
-Cinco uniones en `salidas/mezclas/entrenar-20261224-175407`, en la página `escuchar`. Medido con música real mientras se construía:
+Primera tanda (`entrenar-20261224-175407`): **3 buenas de 5**. Quejas: la voz de A se corta pronto, queda un rato largo sin nadie cantando y se pierde el hit de A.
+Causa medida: A callaba al empezar el puente aunque seguía cantando, y nadie cantaba por 16 a 25 s. Ahora A termina sus frases y B canta apenas A calla.
 
-- Fusión: 25 de 30 intentos cumplen, en 10 parejas. Relevo de bases: 5 de 6, en 3 parejas. Lo que falla es sobre todo salsa y cumbia en vivo, por el pulso que se mueve.
-- La corrección rescató mezclas de 22 a 27 ms y las dejó en menos de 20.
+| Pareja repetida | Sin cantante antes | Ahora |
+| --- | --- | --- |
+| Dile → Nunca Es Suficiente | 17 s | menos de 4 s |
+| Ginza → Llorarás | 25 s | menos de 4 s en el puente |
+| Rakata → Tití Me Preguntó | 16 s | 4 s |
+
+Segunda tanda, **falta escuchar**: `entrenar-20261224-182552`, esas tres y dos nuevas. Que el hueco sea corto no prueba que guste.
+
+- Antes de este cambio, la fusión cumplió en 25 de 30 intentos (10 parejas) y el relevo de bases en 5 de 6 (3 parejas). Lo que falla es sobre todo salsa y cumbia en vivo, por el pulso que se mueve.
+- La corrección rescata mezclas de 22 a 27 ms y las deja en menos de 20.
 - De 383 parejas al azar, 370 tienen alguna mezcla posible sin el corte ni el eco.
-
-**No se sabe si gusta más.** Si estas cinco no gustan, se corrige esto antes de seguir.
 
 Edits en `salidas/edits/`: dembow (103 s), cumbia (101 s) y dembow con mezcla de géneros (130 s). Ninguna regla rota; separación máxima 15,1 ms.
 
 ## Aprendizaje
 
-- 120 votos, 60 buenos. Inventada 10 de 18, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
-- Examen con votos no vistos: 54 % contra 52 % del promedio por técnica. **Todavía no es una ventaja comprobada**; por eso influye solo un 31 %.
+- 125 votos, 63 buenos. Fusión por pistas 2 de 3, fusión con la voz de A 1 de 1, relevo de bases 0 de 1, inventada 10 de 18, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
+- Examen con votos no vistos: 55 % contra 50 % del promedio por técnica. **Todavía no es una ventaja comprobada**; influye un 43 %.
 - El costo no crece: se rehace en unos 0,04 s aunque haya 5.000 votos.
 - Aprende a elegir y a combinar piezas. No programa piezas nuevas.
 - 20 parejas reservadas en `evaluacion/parejas_prueba.json`: sus votos se guardan y no enseñan.
 
 ## Medido
 
-Pruebas: 248 de 248 pasan (24 de diciembre de 2026).
+Pruebas: 253 de 253 pasan (24 de diciembre de 2026).
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |
