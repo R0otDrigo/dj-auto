@@ -1,4 +1,4 @@
-"""Comandos: analizar, revisar, mezclar, escuchar, resultados y estado"""
+"""Comandos: analizar, revisar, mezclar, dj, escuchar, resultados y estado"""
 
 from __future__ import annotations
 
@@ -24,6 +24,12 @@ def main() -> None:
     m.add_argument("b", help="parte del nombre de la canción que entra")
     m.add_argument("--semilla", type=int, default=1)
     m.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
+    d = sub.add_parser("dj", help="una sesión que se mezcla sola a partir de un género o una canción")
+    d.add_argument("inicio", help="género o parte del nombre de una canción")
+    d.add_argument("--minutos", type=float, default=10)
+    d.add_argument("--pedido", action="append", default=[], metavar="M:SS=TEXTO", help="a ese minuto alguien pide un género o canción")
+    d.add_argument("--semilla", type=int, default=1)
+    d.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
     e = sub.add_parser("escuchar", help="página para opinar de las mezclas y hacer la prueba a ciegas")
     e.add_argument("--puerto", type=int, default=8766)
     e.add_argument("--sin-abrir", action="store_true")
@@ -46,6 +52,18 @@ def main() -> None:
 
         try:
             probar(cfg, args.a, args.b, args.perfil, args.semilla)
+        except ValueError as e:
+            sys.exit(str(e))
+    elif args.orden == "dj":
+        from dj_auto.motor.dj import Pedido, crear
+
+        try:
+            pedidos = []
+            for x in args.pedido:
+                hora, _, texto = x.partition("=")
+                m, _, s = hora.partition(":")
+                pedidos.append(Pedido(int(m) * 60 + int(s), texto))
+            crear(cfg, args.inicio, args.minutos, pedidos, args.perfil, args.semilla)
         except ValueError as e:
             sys.exit(str(e))
     elif args.orden == "escuchar":

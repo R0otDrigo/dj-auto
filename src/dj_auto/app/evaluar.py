@@ -62,7 +62,8 @@ def crear_servidor(cfg: dict, puerto: int):
             for m in d["mezclas"]:
                 m["volumen"] = min(1.0, 10 ** ((bajo - volumen(r.parent / m["archivo"])) / 20))
                 m["opinion"] = ultimas.get((r.parent.name, m["archivo"]))
-            salida.append({"sesion": r.parent.name, "a": d["a"], "b": d["b"], "mezclas": d["mezclas"]})
+            salida.append({"sesion": r.parent.name, "a": d["a"], "b": d["b"], "mezclas": d["mezclas"],
+                           "completa": d.get("completa"), "canciones": d.get("canciones", [])})
         return salida
 
     def parejas() -> list[Path]:

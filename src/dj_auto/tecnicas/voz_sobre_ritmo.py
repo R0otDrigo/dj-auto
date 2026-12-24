@@ -54,5 +54,5 @@ class VozSobreRitmo(t.Tecnica):
         yb[t.VOZ] = e.cruda[t.VOZ] * entra
         db = t.dar_cuerpo(yb, cruda, ini, paso, cfg)
         return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=fin, fin=fin,
-                        beat=paso, juntas=(e.desde, fin), uniones=[ini, fin],
+                        beat=paso, colocada=e, juntas=(e.desde, fin), uniones=[ini, fin],
                         notas=t.nota_anticipo(e) + t.nota_cuerpo(db) + ([f"Voz de A transpuesta {semitonos:+d} semitonos"] if semitonos else []))

@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 VENTANA = 8  # compases
+MAXIMO = 20
 
 
 def _z(x: np.ndarray) -> np.ndarray:
@@ -79,10 +80,11 @@ def encontrar(h: dict) -> dict:
             break
         if h["en_seccion"][i] % 4 or any(i < b and i + VENTANA > a for a, b, _ in hits):
             continue
-        # Si lo que sigue mantiene la fuerza, el momento dura 16 compases
-        k = i + VENTANA
-        sigue = k + VENTANA <= n and nota[k] >= 0.45 and fuerza[k] > fuerza[i] - 1.5
-        fin = k + VENTANA if sigue and not any(k < b and k + VENTANA > a for a, b, _ in hits) else k
+        # Dura mientras los 4 compases siguientes mantengan la fuerza y el canto, o hasta otro momento hit
+        fin = i + VENTANA
+        while (fin + 4 <= n and fin - i < MAXIMO and not any(a <= fin < b for a, b, _ in hits)
+               and e[fin: fin + 4].mean() > fuerza[i] - 1.0 and v[fin: fin + 4].mean() >= 0.7 * canto[i]):
+            fin += 4
         hits.append((int(i), int(fin), float(nota[i])))
     return {"hit": nota, "hits": np.array(sorted(hits)).reshape(-1, 3)}
 

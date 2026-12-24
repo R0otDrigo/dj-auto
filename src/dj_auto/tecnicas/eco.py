@@ -49,4 +49,4 @@ class Eco(t.Tecnica):
         fin = t.soltar(ya, cruda, ent, paso, m.armonia[i, j], cfg) if suelta else ent + int(4 * paso_b)
         db = t.dar_cuerpo(yb, cruda, ent, paso, cfg)
         return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=e.desde, entrada=ent,
-                        fin=fin, beat=paso, juntas=(e.desde, fin) if e.beats else None, uniones=[ent], notas=t.nota_anticipo(e) + t.nota_cuerpo(db))
+                        fin=fin, beat=paso, colocada=e, juntas=(e.desde, fin) if e.beats else None, uniones=[ent], notas=t.nota_anticipo(e) + t.nota_cuerpo(db))

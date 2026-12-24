@@ -8,10 +8,10 @@ import numpy as np
 
 from dj_auto import tecnicas
 from dj_auto.huella import ganchos
-from dj_auto.motor import medir
+from dj_auto.motor import gusto, medir
 from dj_auto.motor.matriz import comparar, zonas
 
-FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit")
+FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "gusto")
 
 
 @dataclass
@@ -41,6 +41,7 @@ def generar(a, b, cfg: dict) -> tuple[list[Candidata], dict, object]:
         "A sale a mitad de una frase musical": (m.extra["frase_a"] >= mc["frase_minima"])[:, None],
         "B entra a mitad de una frase musical": (m.extra["frase_b"] >= mc["frase_minima"])[None],
     }
+    gustos = gusto.por_tecnica(cfg)
     mapas = []
     for t in tecnicas.todas():
         for largo in t.largos:
@@ -56,6 +57,7 @@ def generar(a, b, cfg: dict) -> tuple[list[Candidata], dict, object]:
             # A sale con su momento hit completo y B queda al frente en el suyo, o justo antes
             sale, entra = t.cruce(largo)
             f["hit"] = 0.5 * ganchos.al_salir(ha, sale)[:, None] + 0.5 * ganchos.al_entrar(hb, entra)[None]
+            f["gusto"] = np.float64(gustos.get(t.nombre, 0.5))
             mapas.append((t, largo, f, np.where(vale, _suma(f, mc["pesos"]), -np.inf)))
     if not mapas:
         return [], descartes, m
@@ -67,7 +69,7 @@ def generar(a, b, cfg: dict) -> tuple[list[Candidata], dict, object]:
         propias = zonas(p, ca, cb, mc["uniones_por_tecnica"], mc["zona_compases"])
         for i, j in dict.fromkeys(comunes + propias):
             if np.isfinite(p[i, j]):
-                salida.append(Candidata(t, i, j, largo, {k: float(x[i, j]) for k, x in f.items()}, float(p[i, j])))
+                salida.append(Candidata(t, i, j, largo, {k: float(x[i, j] if x.ndim else x) for k, x in f.items()}, float(p[i, j])))
     return sorted(salida, key=lambda c: -c.previo), descartes, m
 
 
@@ -139,7 +141,7 @@ def tiempo(c, k: int) -> str:
 
 def explicar(c: Candidata, puesto: int, de: int) -> str:
     nombres = {"ritmo": "ritmos parecidos", "armonia": "notas compatibles", "frase": "cae en un cambio de frase",
-               "energia": "energía adecuada", "voz": "las voces no se estorban", "hit": "respeta el momento hit de las dos", "limpieza": "medidas lejos de los límites",
+               "energia": "energía adecuada", "voz": "las voces no se estorban", "hit": "respeta el momento hit de las dos", "gusto": "técnica que sueles votar buena", "limpieza": "medidas lejos de los límites",
                "variedad": "técnica no usada hace poco"}
     orden = sorted(c.factores.items(), key=lambda x: -x[1])
     return (f"A favor: {', '.join(nombres[k] for k, _ in orden[:3])}. Más débil: {orden[-1][0]} ({orden[-1][1]:.2f}). "

@@ -86,7 +86,18 @@ motor:
   error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento
   volumen_lufs: -14
   pico_maximo: 0.97
-  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.25, limpieza: 0.1, variedad: 0.1}
+  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.2, gusto: 0.25, limpieza: 0.03, variedad: 0.1}
+
+# DJ continuo: una sesión que se mezcla sola
+dj:
+  minimo_s: 60                # lo menos que suena cada canción
+  maximo_s: 150               # lo más que suena antes de cambiar
+  atender_s: 45               # un pedido entra como mucho en este tiempo, si hay una mezcla válida
+  vecinas: 12                 # canciones que se comparan a fondo en cada cambio
+  opciones: 3                 # mezclas válidas entre las que elige
+  renders_max: 12
+  mirar_adelante: 0.2         # peso de que la canción elegida también tenga buena salida
+  resto_b_s: 100
 
 # Reglas duras del plan. No se ajustan para que una mezcla pase.
 reglas:

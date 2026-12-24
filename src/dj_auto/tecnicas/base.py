@@ -31,6 +31,7 @@ class Mezcla:
     uniones: list[int] = field(default_factory=list)
     salto_intencional: bool = False
     notas: list[str] = field(default_factory=list)
+    colocada: "Entrada | None" = None           # dónde quedó cada beat de B
 
 
 class Tecnica(ABC):
@@ -148,10 +149,11 @@ def tramo_a(a, desde: float, largo: int) -> np.ndarray:
     return y
 
 
-def tramo_b(b, desde_beat: int, destino_ini: np.ndarray, total: int, cfg: dict) -> np.ndarray:
+def tramo_b(b, desde_beat: int, destino_ini: np.ndarray, total: int, cfg: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Capas de B con sus primeros beats sobre `destino_ini` y vuelta gradual a su tempo.
 
     `destino_ini` son posiciones de salida para los beats 0..n de B desde `desde_beat`.
+    Devuelve también la posición de cada beat en la salida y en la canción original.
     """
     orig = muestras_beats(b.huella)[desde_beat:]
     n, rampa = len(destino_ini) - 1, cfg["motor"]["rampa_beats"]
@@ -170,7 +172,7 @@ def tramo_b(b, desde_beat: int, destino_ini: np.ndarray, total: int, cfg: dict) 
     p = int(round(destino[0]))
     largo = min(total - p, y.shape[1])
     salida[:, p: p + largo] = y[:, :largo]
-    return salida.reshape(4, 2, total).transpose(0, 2, 1)
+    return salida.reshape(4, 2, total).transpose(0, 2, 1), destino, orig
 
 
 def curva(total: int, puntos: list[tuple[float, float]]) -> np.ndarray:
@@ -215,6 +217,8 @@ class Entrada:
     cruda: np.ndarray      # capas de B igualadas de volumen, sin automatizar
     desde: int             # muestra donde empieza a oírse
     beats: int             # beats de anticipo; 0 si no se puede hacer
+    destino: np.ndarray    # muestra de salida de cada beat de B
+    origen: np.ndarray     # muestra de esos beats en la canción B
     canta: float = 0.0     # beats que la voz de B suena antes de entrar
 
 
@@ -233,7 +237,8 @@ def colocar_b(a, b, i: int, j: int, k: int, juntas: int, origen: float, total: i
     """Pone el fragmento j de B en el beat `k` de A. Siguen el mismo tempo durante `juntas` beats más."""
     n, kb = beats_anticipo(a, b, i, j, k, m, cfg), int(b.huella["frag"][j])
     rejilla = muestras_beats(a.huella)[k - n: k + juntas + 1] - origen
-    x = tramo_b(b, kb - n, rejilla, total, cfg) * igualar(a, b)
+    x, destino, orig = tramo_b(b, kb - n, rejilla, total, cfg)
+    x *= igualar(a, b)
     if n:
         # Si el anticipo abre a mitad de una frase cantada, ese resto se calla: B empieza en su frase siguiente
         tb = b.huella["tiempos"][kb - n: kb + 1]
@@ -241,7 +246,7 @@ def colocar_b(a, b, i: int, j: int, k: int, juntas: int, origen: float, total: i
             if p + 0.03 < tb[0] < q:
                 fin = int(np.interp(q + 0.03, tb, rejilla[: n + 1]))
                 x[VOZ] *= cambio(total, fin, True)
-    return Entrada(x, int(round(rejilla[0])), n)
+    return Entrada(x, int(round(rejilla[0])), n, destino, orig)
 
 
 def voz_en_huecos(a, b, voz_a: np.ndarray, voz_b: np.ndarray, desde: int, hasta: int, beat: float, cfg: dict) -> np.ndarray:

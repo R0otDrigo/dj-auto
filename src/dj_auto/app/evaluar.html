@@ -70,15 +70,31 @@ function tarjeta(s, m, n) {
   const detalle = el('details', {}, el('summary', { textContent: 'Por qué la eligió y qué se midió' }),
     el('p', { textContent: m.motivo }), ...med.notas.map(t => el('p', { textContent: t })),
     el('p', { className: 'gris', textContent: `Puntaje ${m.puntaje}. Beats separados ${med.separacion_ms} ms, voces juntas ${med.voces_juntas_beats} beats, bajos juntos ${med.bajos_juntos_beats} beats, salto de volumen ${med.salto_db} dB.` }));
-  return el('section', { className: 'mezcla' }, el('h3', { textContent: `${n}. ${m.tecnica[0].toUpperCase()}${m.tecnica.slice(1)}` }),
+  return el('section', { className: 'mezcla' }, el('h3', { textContent: `${n}. ${m.a ? `${m.a} → ${m.b}: ${m.tecnica}` : m.tecnica[0].toUpperCase() + m.tecnica.slice(1)}` }),
     el('p', { textContent: `${m.descripcion}.` }),
     el('p', { className: 'gris', textContent: `Sale en ${m.sale_a} y entra en ${m.entra_b}. La transición va de ${hora(med.inicio_s)} a ${hora(med.fin_s)} de este audio.` }),
     audio, el('div', { className: 'fila' }, saltar), ...marcador([audio], errores), comentario, el('div', { className: 'fila' }, ...votos), aviso, detalle);
 }
+let verTodas = false;
 async function nuestras() {
   const l = await api('/api/sesiones');
-  $('nuestras').replaceChildren(...(l.length ? l.flatMap(s => [el('h2', { textContent: `${s.a} → ${s.b}` }), ...s.mezclas.map((m, i) => tarjeta(s, m, i + 1))])
-    : [el('p', { textContent: 'Todavía no hay mezclas. Crea una con dj-auto mezclar.' })]));
+  // Lo ya calificado se esconde: solo queda lo nuevo
+  const grupos = l.map(s => [s, s.mezclas.map((m, i) => [m, i + 1]).filter(([m]) => verTodas || !m.opinion)]).filter(([, ms]) => ms.length);
+  const faltan = l.reduce((n, s) => n + s.mezclas.filter(m => !m.opinion).length, 0), hechas = l.reduce((n, s) => n + s.mezclas.length, 0) - faltan;
+  const ver = el('button', { textContent: verTodas ? 'Ver solo las nuevas' : `Ver también las ${hechas} calificadas` });
+  ver.onclick = () => { verTodas = !verTodas; nuestras(); };
+  $('nuestras').replaceChildren(el('div', { className: 'fila' }, el('p', { textContent: faltan ? `Te faltan ${faltan} por calificar.` : 'No te falta ninguna por calificar.' }), ver),
+    ...grupos.flatMap(([s, ms]) => [el('h2', { textContent: `${s.a} → ${s.b}` }), ...completa(s), ...ms.map(([m, n]) => tarjeta(s, m, n))]));
+}
+function completa(s) {
+  if (!s.completa) return [];
+  const audio = el('audio', { controls: true, preload: 'metadata', src: `/audio/mezcla/${encodeURIComponent(s.sesion)}/${encodeURIComponent(s.completa)}` });
+  const lista = s.canciones.map(c => {
+    const b = el('button', { textContent: `${hora(c.segundo).split('.')[0]} ${c.nombre}` });
+    b.onclick = () => { audio.currentTime = Math.max(0, c.segundo - 20); audio.play(); };
+    return b;
+  });
+  return [el('p', { textContent: 'Sesión completa. Pulsa una canción para oír cómo entra. Los cambios se califican abajo.' }), audio, el('div', { className: 'fila' }, ...lista)];
 }
 
 let oyente = '';

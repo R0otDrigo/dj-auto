@@ -55,5 +55,5 @@ class Loop(t.Tecnica):
         yb = t.anticipar(a, b, ya, e, ent, m.armonia[i, j], paso, cfg)
         db = t.dar_cuerpo(yb, cruda, ent, paso, cfg)
         return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), inicio=min(ini, e.desde), entrada=ent, fin=ent,
-                        beat=paso, juntas=(e.desde, ent) if e.beats else None, uniones=uniones, salto_intencional=True,
+                        beat=paso, colocada=e, juntas=(e.desde, ent) if e.beats else None, uniones=uniones, salto_intencional=True,
                         notas=["El volumen baja en el loop y sube al caer B a propósito", *t.nota_anticipo(e), *t.nota_cuerpo(db)])

@@ -1,0 +1,89 @@
+"""Sesión continua con canciones sintéticas: sin saltos en las uniones, con beat parejo y atendiendo pedidos."""
+
+import copy
+
+import numpy as np
+import pytest
+from conftest import FS
+from test_motor import CFG, detector, falsa  # noqa: F401
+
+from dj_auto.motor import gusto
+from dj_auto.motor.dj import DJ, Pedido
+
+
+class BibliotecaFalsa:
+    def __init__(self, canciones):
+        self.canciones = canciones
+        self.listas = {(c.id, "[]"): c for c in canciones}
+        self.fichas = [{"id": c.id, "bpm": float(c.huella["bpm"]), "g": c.genero} for c in canciones]
+
+    def generos(self):
+        g = {}
+        for f in self.fichas:
+            g.setdefault(f["g"], []).append(f)
+        return g
+
+    def pedir(self, texto):
+        g = self.generos()
+        if texto in g:
+            return g[texto], texto
+        f = next(f for f in self.fichas if f["id"] == texto)
+        return [f], f["g"]
+
+    def cargar(self, ficha, bpm=None):
+        return self.listas[ficha["id"], "[]"]
+
+    def soltar(self, salvo):
+        pass
+
+
+@pytest.fixture(scope="module")
+def sesion(detector):  # noqa: F811
+    cfg = copy.deepcopy(CFG)
+    cfg["dj"] |= {"minimo_s": 30, "maximo_s": 70, "resto_b_s": 60, "opciones": 1}
+    canciones = [falsa("a", 96, (3,), 1), falsa("b", 100, (0, 2, 4, 6), 2), falsa("c", 98, (1, 5), 3), falsa("d", 97, (2, 4), 4)]
+    for c, g in zip(canciones, "xxxy"):
+        c.genero = g
+    dj = DJ.__new__(DJ)
+    dj.cfg, dj.detector, dj.avisar, dj.bib = cfg, detector, lambda *_: None, BibliotecaFalsa(canciones)
+    dj.azar, dj.historial, dj.tocadas, dj.rechazos = np.random.default_rng(1), [], [], 0
+    return dj.tocar("x", 2.5, [Pedido(60, "y")]), {c.nombre: c for c in canciones}
+
+
+def test_no_repite_y_atiende_el_pedido(sesion):
+    r, canciones = sesion
+    nombres = [c["nombre"] for c in r["canciones"]]
+    assert len(nombres) >= 3 and all(x != y for x, y in zip(nombres, nombres[1:]))
+    pedido = [p for p in r["pasos"] if p["pedido"]]
+    assert len(pedido) == 1 and canciones[pedido[0]["b"]].genero == "y"
+    assert 0 <= pedido[0]["pedido"]["espera_s"] <= CFG["dj"]["atender_s"] * 2.5
+
+
+def test_las_uniones_no_dejan_huecos_ni_golpes(sesion):
+    r, _ = sesion
+    x = r["audio"]
+    assert np.isfinite(x).all() and np.abs(x).max() <= CFG["motor"]["pico_maximo"] + 1e-6
+    salto = np.abs(np.diff(x.mean(1)))
+    normal = np.percentile(salto, 99.99)
+    assert salto.max() < 3 * normal
+    bloques = np.sqrt((x[: len(x) // FS * FS].reshape(-1, FS, 2) ** 2).mean((1, 2)))
+    assert bloques[:-9].min() > 0.05 * np.median(bloques)
+
+
+def test_el_beat_sigue_parejo_en_toda_la_sesion(sesion, detector):  # noqa: F811
+    r, _ = sesion
+    t = detector.analizar(r["audio"], FS).tiempos
+    pasos = np.diff(t)
+    medio = np.median(pasos)
+    assert (np.abs(pasos - medio) < 0.08 * medio).mean() > 0.97
+
+
+def test_el_gusto_sale_de_los_votos_con_prudencia(tmp_path):
+    cfg = {"rutas": {"evaluacion": str(tmp_path)}}
+    assert gusto.por_tecnica(cfg) == {}
+    votos = [("s", f"{n}-eco-y-salida.wav", "buena") for n in range(6)] + [("s", f"{n}-corte.wav", "mala") for n in range(6)]
+    votos += [("t", "1-corte.wav", "mala"), ("t", "1-corte.wav", "buena")]  # vale el último voto
+    (tmp_path / "escuchas.jsonl").write_text(
+        "\n".join(f'{{"sesion": "{s}", "archivo": "{a}", "nota": "{n}"}}' for s, a, n in votos), "utf-8")
+    g = gusto.por_tecnica(cfg)
+    assert 0.5 < g["corte"] + 0.3 and g["corte"] < 0.5 < g["eco y salida"] < 0.9
