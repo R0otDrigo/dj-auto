@@ -3,11 +3,14 @@
 Uso: python herramientas/vigilar.py <comando y argumentos>
 Mira la RAM varias veces por segundo y la tarjeta de video en otro hilo, porque consultarla puede ser lento.
 Si algo pasa su límite, cierra el comando y todo lo que abrió. En Windows, si el vigilante muere, el comando también.
+Solo corre un trabajo pesado a la vez: si hay otro, espera su turno.
 """
 
 import ctypes
+import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -103,7 +106,29 @@ def cerrar(p: subprocess.Popen) -> None:
             pass
 
 
+def turno():
+    """Espera a que termine el otro trabajo pesado. El turno se suelta solo al cerrar este programa, aunque se caiga."""
+    if sys.platform != "win32":
+        return None
+    import msvcrt
+
+    f, avisado, t0 = open(os.path.join(tempfile.gettempdir(), "dj-auto-turno.lock"), "a+b"), False, time.monotonic()
+    while True:
+        try:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            if avisado:
+                print(f"[vigilante] esperó su turno {time.monotonic() - t0:.0f} s", flush=True)
+            return f
+        except OSError:
+            if not avisado:
+                print("[vigilante] hay otro trabajo pesado: esperando turno", flush=True)
+                avisado = True
+            time.sleep(0.5)
+
+
 def main() -> int:
+    mio = turno()  # noqa: F841  se suelta al terminar este proceso
     t = Tarjeta()
     t.start()
     # Nace en pausa: así ningún hijo alcanza a salir antes de quedar atado
