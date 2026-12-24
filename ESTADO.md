@@ -113,12 +113,28 @@ En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 - Después de las 36 canciones, probar con 500. Analizar en una PC potente y copiar el resultado a otra.
 - Motor: análisis matemático avanzado, no trucos simples.
 
+## Votos de las sesiones `__v3` (2026-12-24)
+
+**6 buenas de 17. Bajó frente a las `__v2` (9 de 13).** Son pocas para saber cuánto es suerte, pero los comentarios se repiten.
+Total: 109 votos, 57 buenos. Inventada 9 de 13, loop 15 de 27, voz sobre ritmo 8 de 21.
+Examen del modelo: 57 % contra 52 % del promedio por técnica (antes 62 % contra 55 %). La ventaja sigue sin confirmarse.
+
+Lo que dijo el usuario, por tema:
+
+- **Cortes bruscos de A** (Titanium → Wake Me Up, El Tiburón → Abusadora, La Rebelión → La Vida Es Un Carnaval; esta última además corta la voz y malogra el hit).
+- **Suena opaco**: pasa en muchas mezclas, y pide no hacerlo. Revisar filtros (`barrido`) y graves/agudos que se quitan en los puentes y loops.
+- **Transición vacía**: que siga sonando una voz mientras cambia (Hawái → Dile); hueco largo en el eco de El Cantante → La Rebelión.
+- **Los loops no quedan** en muchas parejas. Los ve útiles solo para mantener la base; prefiere usar instrumentos de A para llegar al ritmo de B.
+- **Se pierde el ambiente** entre canciones (Noche de Sexo → Hawái): continuar el movimiento que se está bailando.
+- **Preparar el hit de B**, no soltarlo de frente. En Gasolina → Noche de Sexo se corta una palabra de B.
+
 ## Siguiente paso
 
-1. Leer los votos de las sesiones `__v3` y corregir.
-2. Probar `dj-auto vivo` con parlantes.
-3. Interfaz: programa de Windows que use el modo en vivo.
-4. Ampliar las piezas que combina `inventada` (eco, loop, repeticiones, frenos, voz sobre el ritmo de la otra) para que improvise más.
-5. Ruta de las próximas 5 a 10 canciones que se rehace con cada pedido, pensando en 500 canciones.
-6. Medir en una PC sin tarjeta de video y con más canciones.
-7. Fijar las 20 parejas de prueba y comparar a ciegas con VirtualDJ.
+1. Medir cada queja sobre esos audios antes de cambiar nada: brillo (agudos) durante el puente, voz cortada, vacío y caída de A.
+2. Corregir: salida gradual de A, sin opacar, sin vacíos y con subida antes del hit de B. Loop solo como base.
+3. Medir la continuidad de ambiente (ritmo, densidad, energía) entre canciones y usarla al elegir.
+4. Después, piezas nuevas para `inventada` (eco, repeticiones, frenos).
+5. Probar `dj-auto vivo` con parlantes.
+6. Interfaz: programa de Windows que use el modo en vivo.
+7. Ruta de las próximas 5 a 10 canciones, pensando en 500. Medir en una PC sin tarjeta de video y una fiesta larga.
+8. Fijar las 20 parejas de prueba y comparar a ciegas con VirtualDJ.
