@@ -45,7 +45,15 @@ class Loop(t.Tecnica):
             q = fin - posicion
             trozo = cruda[:3, ini: ini + q].copy()
             if n >= 2:  # sube el filtro a medida que se acorta
-                trozo = np.stack([t.sin_graves(c, 80 * 1.35 ** n) for c in trozo])
+                # Si la canción es casi todo graves, el filtro la dejaría muda: sube solo hasta donde aún se oiga
+                nivel = lambda x: 10 * np.log10(float((x.sum(0) ** 2).mean()) + 1e-12)
+                lleno, original = nivel(trozo), trozo
+                for paso_f in range(n, -1, -1):
+                    trozo = np.stack([t.sin_graves(c, 80 * 1.35 ** paso_f) for c in original])
+                    if lleno - nivel(trozo) <= cfg["reglas"]["salto_intencional_db"]:
+                        break
+                else:
+                    trozo = original
             rampa = np.minimum(1, np.minimum(np.arange(q), np.arange(q)[::-1]) / borde)[None, :, None]
             ya[:3, posicion:fin] = trozo * rampa.astype(np.float32)
             posicion = fin

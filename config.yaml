@@ -108,3 +108,5 @@ reglas:
   semitonos_max: 2
   salto_db: 3
   salto_intencional_db: 8     # tope para el loop, que baja a propósito; más que esto es un hueco
+  hueco_db: 18                # caída frente al volumen de la transición que cuenta como silencio
+  hueco_s: 0.35

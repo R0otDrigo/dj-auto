@@ -28,3 +28,7 @@
 | 2026-12-23 | La percusión y la melodía de A se apagan bajo B en 8 beats | El usuario marcó cortes secos en salsa y merengue | Corte instantáneo |
 | 2026-12-23 | Con golpes poco claros, el desfase se acerca al valor típico (-7 ms) | Corregir una sola canción de la pareja las separaba | Aceptar o descartar la medida |
 | 2026-12-23 | Tope de 8 dB también para el loop | Salió un loop con un hueco de 22 dB; el loop de 8,5 dB fue votado malo | Dejarlo exento |
+| 2026-12-23 | Primero el DJ continuo, después la interfaz | Lo decidió el usuario | Adelantar la pantalla |
+| 2026-12-23 | El motor pondera las técnicas con los votos, con 6 votos de prudencia | Es lo único que los 65 votos distinguen | Entrenar ya un modelo: memorizaría |
+| 2026-12-23 | Regla nueva: ningún hueco de más de 0,35 s en la transición | Salió uno de 0,75 s en Wake Me Up | Revisarlo a oído |
+| 2026-12-23 | La página esconde lo ya calificado | El usuario no sabía si debía repetirlo | Mostrar todo |

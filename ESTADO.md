@@ -1,6 +1,6 @@
 # Estado
 
-**Fase actual:** 1, motor básico. **Ya se aplicó lo que dijo el usuario en su votación por género. Falta que escuche la tercera tanda.**
+**Fase actual:** 1, motor básico. **El usuario decidió dejar la interfaz para el final y hacer antes el DJ que mezcla solo un género. Ya hay una primera versión; falta que la escuche.**
 La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revisor`.
 
 ## Funciona
@@ -8,7 +8,7 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`) y la revisó `revis
 - Capas con Demucs y huella por fragmento de 8 beats. Listas las 18 canciones de reggaetón y cumbia.
 - Matriz de compatibilidad, 5 técnicas, reglas duras medidas sobre el audio, puntaje y sorteo con semilla.
 - `dj-auto mezclar A B` entrega 5 WAV y `reporte.json`. `dj-auto escuchar` abre la página de opinión y de prueba a ciegas.
-- 45 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
+- 50 pruebas automáticas pasan. Una rompe mezclas a propósito y comprueba que cada regla lo detecta.
 
 ## Mezclas Rakata → Dile, semilla 1
 
@@ -49,6 +49,17 @@ Estas parejas y Rakata → Dile ya se usaron para diseñar: no pueden entrar en 
 | La Bilirrubina → El Tiburón | 2 | 5 |
 | Obsesión → Darte un Beso | 4 | 5 |
 
+Votos de la tercera tanda: 14 buenas y 13 malas. No mejoró. El momento hit no predijo los votos.
+Con 65 votos casi ninguna medida los predice; lo más claro es la técnica (eco 7 de 9, loop 10 de 14, voz sobre ritmo 7 de 17).
+
+## DJ continuo (`dj-auto dj`)
+
+- Recibe un género o canción, elige las siguientes por compatibilidad, mezcla sin parar y atiende pedidos de género o canción.
+- Da más oportunidad a las técnicas que el usuario vota buenas (`motor/gusto.py`).
+- Tres sesiones de unos 8 minutos: Reggaetón → Salsa, Cumbia → Gasolina, Electrónica → Merengue. Tardaron de 80 a 230 s en `potente`.
+- Los pedidos entraron entre 36 y 67 s después; la meta de 45 s no siempre se cumple.
+- Todavía no es en vivo: el pedido se escribe antes con su minuto. Tampoco planea la energía de toda la noche.
+
 ## Medido
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
@@ -81,7 +92,10 @@ En `basico`, con solo 5 renders, 3 se rechazaron y quedaron 2 mezclas.
 
 ## Siguiente paso
 
-1. Leer los votos de la tercera tanda y ver si las mezclas con más `hit` gustan más.
-2. Comprobar los momentos hit con los minutos que diga el usuario.
-3. Decidir con el usuario si la separación se mide con golpes de batería, con el mismo límite de 20 ms.
-4. Fijar las 20 parejas de prueba y pedir las mezclas de VirtualDJ.
+1. Leer los votos de las tres sesiones y corregir.
+2. Hacer que funcione en vivo: tocar por los parlantes y recibir pedidos mientras suena.
+3. Curva de energía de la noche y más técnicas.
+4. Entrenar un modelo pequeño con los votos cuando alcancen; hoy no alcanzan.
+5. Fijar las 20 parejas de prueba y comparar a ciegas con VirtualDJ. La interfaz va al final.
+
+Pendiente de que el usuario decida: medir la separación con golpes de batería, con el mismo límite de 20 ms.

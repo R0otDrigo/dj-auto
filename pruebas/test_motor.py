@@ -353,3 +353,11 @@ def test_el_loop_tampoco_puede_dejar_un_hueco():
     rotas = lambda db, m: medir.reglas_rotas(med | {"salto_db": db}, m, CFG["reglas"])
     assert rotas(22.3, loop) and not rotas(5, loop)
     assert rotas(5, normal) and not rotas(2, normal)
+
+
+def test_detecta_un_hueco_en_la_transicion():
+    m = SimpleNamespace(inicio=4 * FS, fin=8 * FS, beat=FS // 2)
+    y = np.full((12 * FS, 2), 0.01)
+    assert medir.hueco(y, m, 18) == 0
+    y[int(5 * FS): int(5.5 * FS)] = 1e-6
+    assert medir.hueco(y, m, 18) == pytest.approx(0.5, abs=0.06)

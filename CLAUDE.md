@@ -20,6 +20,7 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 .venv\Scripts\dj-auto.exe analizar --perfil basico --repetir   # sin GPU y con 4 núcleos
 .venv\Scripts\dj-auto.exe revisar                # página para escuchar, votar y corregir
 .venv\Scripts\dj-auto.exe mezclar Rakata "Don Omar - Dile"   # 5 transiciones con reporte
+.venv\Scripts\dj-auto.exe dj Cumbia --minutos 8 --pedido "4:00=Gasolina"   # sesión que se mezcla sola
 .venv\Scripts\dj-auto.exe escuchar               # página para opinar y prueba a ciegas
 .venv\Scripts\dj-auto.exe resultados             # resultado a ciegas
 .venv\Scripts\dj-auto.exe estado                 # cuenta de veredictos
@@ -38,7 +39,7 @@ Python vive en `.python/` porque en AppData la app de Claude lo deja en una carp
 - `revision.py` y `revision.html`: página local de revisión.
 - Las correcciones se guardan aparte del análisis automático y no se pierden al volver a analizar.
 - `analisis/capas.py`: Demucs. `huella/`: rasgos por fragmento, voz y secciones. `huella/cancion.py` guarda todo en caché. `huella/ganchos.py`: momento hit.
-- `motor/`: `matriz.py` compara, `mezclar.py` elige, `estirar.py` ajusta tempo, `medir.py` aplica reglas duras, `sesion.py` escribe.
+- `motor/`: `matriz.py` compara, `mezclar.py` elige, `estirar.py` ajusta tempo, `medir.py` aplica reglas duras, `sesion.py` escribe, `dj.py` arma sesiones continuas, `gusto.py` aprende de los votos.
 - `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo.
 - `app/evaluar.py`: página de escucha. `servidor.py`: servidor local común.
 - Cierra las páginas abiertas antes de `uv sync`: bloquean `dj-auto.exe`.

@@ -60,6 +60,17 @@ def _ajustar(t: np.ndarray, cerca: float) -> float:
     return origen + paso * np.round((cerca - origen) / paso)
 
 
+def hueco(y: np.ndarray, m: Mezcla, caida_db: float) -> float:
+    """Segundos seguidos casi en silencio dentro de la transición. `y` es la energía ponderada."""
+    a, b = max(0, int(m.inicio - 4 * m.beat)), min(len(y), int(m.fin + 4 * m.beat))
+    n = FS // 20
+    e = y[a: a + (b - a) // n * n].sum(-1).reshape(-1, n).mean(1)
+    if len(e) < 10:
+        return 0.0
+    db = 10 * np.log10(e + 1e-12)
+    return _racha(db < np.median(db) - caida_db) * 5.0
+
+
 def terminar(m: Mezcla, cfg: dict) -> tuple[np.ndarray, float]:
     """Suma y ajusta el volumen general sin limitador: nunca satura."""
     x = m.a.sum(0) + m.b.sum(0)
@@ -90,6 +101,7 @@ def medir(m: Mezcla, a, b, detector, cfg: dict) -> dict:
         "voces_juntas_beats": round(_racha(va[:n] & vb[:n]) / beat_s, 2),
         "bajos_juntos_beats": round(_racha(ba & bb) / beat_s, 2),
         "separacion_ms": round(separacion(m, detector), 1),
+        "hueco_s": round(hueco(y, m, cfg["reglas"]["hueco_db"]), 2),
         "salto_db": round(max(saltos, key=abs), 1) if saltos else 0.0,
         "pico": round(float(np.abs(x).max()), 3),
         "clics_en": clics(x, m.uniones),
@@ -108,6 +120,8 @@ def reglas_rotas(med: dict, m: Mezcla, reglas: dict) -> list[str]:
         r.append(f"beats separados {med['separacion_ms']} ms")
     if abs(med["salto_db"]) > reglas["salto_intencional_db" if m.salto_intencional else "salto_db"]:
         r.append(f"salto de volumen de {med['salto_db']} dB")
+    if med.get("hueco_s", 0) > reglas["hueco_s"]:
+        r.append(f"hueco casi en silencio de {med['hueco_s']} s")
     if med["pico"] >= 1:
         r.append("saturación")
     if med["clics_en"]:
