@@ -1,0 +1,113 @@
+"""Lo que lee la gente: sin términos de DJ y diciendo siempre qué pasa ahora."""
+
+from __future__ import annotations
+
+import re
+
+from dj_auto.ficha import artista_titulo
+
+TECNICAS = {
+    "eco y salida": "la que sonaba se va con un eco",
+    "puente con eco": "un eco une las dos",
+    "loop que se acorta": "un pedazo que se repite cada vez más corto",
+    "cambio de bajo": "suenan juntas y cambia el bajo",
+    "corte en el uno": "un corte justo en el golpe",
+    "voz sobre ritmo": "la voz de una sobre el ritmo de la otra",
+    "inventada": "una mezcla inventada para esta pareja",
+}
+RITMOS = {
+    "tranquilo": ("Tranquilo", "Cada canción suena casi completa"),
+    "normal": ("Normal", "Suena lo mejor de cada canción y cambia"),
+    "rapido": ("Rápido", "Cambia seguido, para mantener la pista llena"),
+}
+PERFILES = {
+    "auto": "Automático (recomendado)",
+    "potente": "Potente: con tarjeta de video grande",
+    "medio": "Medio: con tarjeta de video chica",
+    "basico": "Básico: sin tarjeta de video",
+}
+
+
+def reloj(s: float) -> str:
+    s = max(0, int(s))
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def cuanto(s: float) -> str:
+    """Un tiempo largo, sin falsa precisión."""
+    m = round(s / 60)
+    return "menos de 1 minuto" if m < 1 else f"unos {m} min" if m < 90 else f"unas {round(s / 3600)} horas"
+
+
+def corto(nombre: str) -> str:
+    return artista_titulo(nombre)[1]
+
+
+def peso(b: float) -> str:
+    return f"{b / 2**30:.1f} GB".replace(".", ",") if b >= 2**30 else f"{max(1, round(b / 2**20))} MB"
+
+
+# Por qué una canción no entró en un edit: lo que mide el motor, dicho para cualquiera
+DESCARTES = (
+    (r"va a [\d.]+ BPM|cambiarle el tempo", "va a otra velocidad y habría que estirarla demasiado"),
+    (r"ritmo no se detectó|medir su ritmo", "no pude seguir su ritmo con seguridad"),
+    (r"cuenta del compás", "su ritmo cambia justo en el coro"),
+    (r"frases completas", "su coro no empieza y termina con frases enteras: quedaría una voz cortada"),
+    (r"encontró un coro", "no le encontré un coro"),
+    (r"golpes quedan a", "sus golpes no caen junto con los de la base"),
+)
+
+
+def descarte(motivo: str) -> str:
+    """El mismo motivo puede venir varias veces con otros números: se dice una sola."""
+    partes = [next((claro for busca, claro in DESCARTES if re.search(busca, x)), x) for x in motivo.split("; ")]
+    return "; ".join(dict.fromkeys(partes))
+
+
+def falla_edit(texto: str) -> str:
+    if texto.startswith("Ninguna versión"):
+        return "Probé varias versiones y en todas algo quedaba mal. Prueba con otras canciones o con otro ritmo."
+    if "hacen falta 2" in texto:
+        return "No alcanzan las canciones: hacen falta al menos 2 que vayan bien con ese ritmo."
+    return texto
+
+
+def tecnica(nombre: str) -> str:
+    return TECNICAS.get(nombre, nombre)
+
+
+def _no_mezcla(d):
+    if d.get("intentos", 1) > 1:
+        return f"{d['pedido']} tampoco se puede mezclar bien con {d['cancion']}. Lo intentaré con la próxima. Si no quieres esperar, quita el pedido."
+    return f"{d['pedido']} no se puede mezclar bien con {d['cancion']}. Sigue en la lista y lo intentaré con la próxima canción."
+
+
+FRASES = {
+    ("advertencia", "no_mezcla"): _no_mezcla,
+    ("advertencia", "no_existe"): lambda d: f"No encuentro \"{d['pedido']}\". Búscala en la lista de canciones.",
+    ("advertencia", "varias"): lambda d: f"Hay {d['cuantas']} canciones con \"{d['pedido']}\". Elige una en la lista.",
+    ("advertencia", "sin_preparar"): lambda d: f"{d['pedido']} todavía se está preparando. Podrás pedirla cuando termine.",
+    ("advertencia", "nada_suena"): lambda d: "Primero toca Empezar. Después podrás pedir canciones.",
+    ("advertencia", "no_empieza"): lambda d: f"No se pudo empezar con {d['pedido']}. Elige otro género o canción.",
+    ("advertencia", "ya_viene"): lambda d: f"{d['pedido']} ya está por entrar: no hay tiempo de quitarla.",
+    ("advertencia", "calculo"): lambda d: "Falló un cálculo. La música sigue y lo intento otra vez.",
+    ("advertencia", "sin_transicion"): lambda d: "Esa mezcla todavía no termina.",
+    ("advertencia", "aparato"): lambda d: f"No se pudo usar {d['pedido'] or 'ese aparato'}. Sigue sonando por el anterior.",
+    ("aviso", "pedido"): lambda d: f"Anotado: {d['pedido']}." + (" Va a otra velocidad: puede tardar o no combinar." if d.get("otro_tempo") else " Entra apenas haya un buen momento."),
+    ("aviso", "ya_pedido"): lambda d: f"{d['pedido']} ya está en la lista de pedidos.",
+    ("aviso", "ya_suena"): lambda d: f"{d['pedido']} ya está sonando.",
+    ("aviso", "ya_viene"): lambda d: f"{d['pedido']} ya viene en camino.",
+    ("aviso", "sin_salto"): lambda d: "No hay un buen cambio más pronto. Se mezclará en el momento previsto.",
+    ("aviso", "sigue"): lambda d: f"Aún busco un buen cambio. {d['cancion']} sigue sonando.",
+    ("aviso", "aparato"): lambda d: f"El sonido sale por {d['pedido'] or 'el aparato de Windows'}.",
+    ("aviso", "preparando"): lambda d: "Ya se está preparando la primera canción.",
+    ("error", "sin_sonido"): lambda d: "No se pudo usar el aparato de sonido. Revísalo en Ajustes y vuelve a empezar.",
+    ("error", "motor"): lambda d: "El motor no pudo prepararse. El detalle quedó en registros/motor.log.",
+    ("error", "orden"): lambda d: "Eso no se pudo hacer. La música no se detiene.",
+}
+
+
+def frase(suceso: dict) -> str | None:
+    """El texto de un aviso, o None si no hace falta mostrarlo."""
+    como = FRASES.get((suceso["evento"], suceso.get("codigo")))
+    return como(suceso) if como else None

@@ -48,6 +48,11 @@ def reservadas(cfg: dict) -> set[frozenset]:
     return {frozenset((x["nombre_a"], x["nombre_b"])) for x in json.loads(p.read_text("utf-8"))["parejas"]} if p.exists() else set()
 
 
+def marca_reservada(cfg: dict, a: str | None, b: str | None) -> dict:
+    """Va dentro del voto: así no enseña aunque después se borre el audio o el reporte."""
+    return {"reservada": True} if frozenset((a, b)) in reservadas(cfg) else {}
+
+
 def recordar(cfg: dict) -> list[dict]:
     """Votos con las medidas de su mezcla, en orden. Copia lo nuevo a un archivo propio: borrar los audios no borra lo aprendido."""
     ev = carpeta(cfg, "evaluacion")
@@ -61,6 +66,8 @@ def recordar(cfg: dict) -> list[dict]:
     notas = {}
     for x in _lineas(votos):
         clave = x["sesion"], x["archivo"]
+        if x.get("reservada"):
+            continue
         notas.pop(clave, None)   # un voto cambiado cuenta como el más reciente
         notas[clave] = x["nota"] == "buena"
     nuevos, reportes, aparte = [], {}, reservadas(cfg)
@@ -92,7 +99,7 @@ def votar_en_vivo(cfg: dict, sesion: str, numero: int, paso: dict, buena: bool, 
         with (ev / "aprendizaje.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(clave | {"mezcla": ejemplo(paso)}, ensure_ascii=False) + "\n")
     with (ev / "escuchas.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"fecha": time.strftime("%Y-%m-%dT%H:%M:%S")} | clave | {"nota": "buena" if buena else "mala", "comentario": comentario.strip(), "errores": [], "a": paso["a"], "b": paso["b"]}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"fecha": time.strftime("%Y-%m-%dT%H:%M:%S")} | clave | {"nota": "buena" if buena else "mala", "comentario": comentario.strip(), "errores": [], "a": paso["a"], "b": paso["b"]} | marca_reservada(cfg, paso["a"], paso["b"]), ensure_ascii=False) + "\n")
 
 
 def _rasgos(xs: list[dict]) -> np.ndarray:

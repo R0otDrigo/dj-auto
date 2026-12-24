@@ -25,7 +25,8 @@ def _seguir_al_padre() -> None:
 
 def _repartir(pedidos: list) -> list[np.ndarray]:
     global _equipo
-    ayuda = _ayudantes() if sum(p[1] is not None for p in pedidos) > 1 else None
+    # Aunque sea un solo tramo: la librería congela a todo el proceso mientras estira, y con él la pausa y el volumen
+    ayuda = _ayudantes() if any(p[1] is not None for p in pedidos) else None
     if ayuda:
         try:
             return list(ayuda.map(_estirar, pedidos))
@@ -41,9 +42,9 @@ def _ayudantes() -> ProcessPoolExecutor | None:
         import psutil
 
         nucleos = len(psutil.Process().cpu_affinity())
-        if nucleos < 6 or os.environ.get("DJ_AUTO_UN_PROCESO"):
+        if nucleos < 3 or os.environ.get("DJ_AUTO_UN_PROCESO"):
             return None
-        _equipo = ProcessPoolExecutor(min(8, nucleos // 3), initializer=_seguir_al_padre)
+        _equipo = ProcessPoolExecutor(min(8, max(1, nucleos // 3)), initializer=_seguir_al_padre)
         atexit.register(_equipo.shutdown, wait=False, cancel_futures=True)
     return _equipo
 
@@ -85,7 +86,7 @@ def _estirar(trabajo) -> np.ndarray:
 
 def tramo(x: np.ndarray, a: float, b: float, largo: int, extra: int, semitonos: float = 0) -> np.ndarray:
     """Audio (canales, muestras) entre las muestras a y b, llevado a `largo`, más `extra` al final."""
-    return _estirar(_recortar(x, a, b, largo, extra, semitonos))
+    return _repartir([_recortar(x, a, b, largo, extra, semitonos)])[0]
 
 
 def segmentar(origen: np.ndarray, destino: np.ndarray, error: float, corte: int = 0) -> list[tuple[int, int]]:

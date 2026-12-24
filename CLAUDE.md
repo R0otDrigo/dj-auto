@@ -52,7 +52,7 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 - `motor/vivo.py`: un hilo toca y otro calcula; nunca deja silencio. `motor/servicio.py`: el motor como proceso aparte para la ventana (JSON por línea). `motor/aprender.py`: modelo del gusto y recetas que heredan de las votadas buenas.
 - `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo. `piezas.py` no es técnica: subidas, frenos, ecos y la base en vuelta.
 - `motor/base_ritmo.py`: edits con base. `portatil.py`: exportar e importar. `ajustes.py`: lo que el usuario elige en la ventana.
-- `app/ventana/`: ventana en PySide6; nunca calcula audio, solo habla con el servicio. `herramientas/empacar.py`: arma el instalador.
+- `app/ventana/`: ventana en PySide6; nunca calcula audio, solo habla con el servicio. `app/tareas.py`: trabajos largos de la ventana (edit, otra PC, mejoras), cada uno en su proceso. `motor/salida.py`: el sonido, también aparte. `herramientas/empacar.py`: arma el instalador.
 - `pruebas/test_transiciones.py`: cada queja del usuario al escuchar, convertida en prueba.
 - `app/evaluar.py`: página de escucha. `servidor.py`: servidor local común.
 - Cierra las páginas abiertas antes de `uv sync`: bloquean `dj-auto.exe`.

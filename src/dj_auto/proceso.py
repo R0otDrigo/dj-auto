@@ -40,49 +40,79 @@ def generar_clics(cfg: dict, ficha: dict, sonido=None) -> Path:
     return destino
 
 
-def analizar(cfg: dict, maximo: int | None = None, perfil_pedido: str | None = None,
-             repetir: bool = False, avisar=print) -> dict:
+def reunir(cfg: dict, fuentes: list[dict] = ()) -> list[tuple[Path, str, str | None]]:
+    """Canciones que hay: (archivo, ruta que se guarda, género). Las de fuera de `musica/` guardan su ruta completa: nunca se copian."""
+    origen, extensiones = carpeta(cfg, "musica"), cfg["audio"]["extensiones"]
+    r = {a.resolve(): (a, a.relative_to(origen).as_posix(), None) for a in (au.listar(origen, extensiones) if origen.exists() else [])}
+    for f in fuentes:
+        base = Path(f["ruta"])
+        if base.is_dir():
+            for a in au.listar(base, extensiones):
+                partes = a.relative_to(base).parts
+                r.setdefault(a.resolve(), (a, a.resolve().as_posix(), f["genero"] or (partes[0] if len(partes) > 1 else base.resolve().name)))
+        elif base.is_file() and base.suffix.lower() in extensiones:
+            r.setdefault(base.resolve(), (base, base.resolve().as_posix(), f["genero"] or base.resolve().parent.name))
+    return list(r.values())
+
+
+def analizar(cfg: dict, maximo: int | None = None, perfil_pedido: str | None = None, repetir: bool = False, avisar=print,
+             archivos: list[tuple[Path, str, str | None]] | None = None, completa: bool = False, paso=lambda *_: None) -> dict:
+    """`completa`: también separa los instrumentos y mide la canción, para que quede lista para la fiesta.
+
+    `paso(numero, total, ruta, etapa)` se llama antes de cada etapa: ritmo, capas y lista.
+    """
     from dj_auto.analisis.beats import DetectorBeats
 
-    origen = carpeta(cfg, "musica")
-    archivos = au.listar(origen, cfg["audio"]["extensiones"]) if origen.exists() else []
+    archivos = reunir(cfg) if archivos is None else archivos
     if not archivos:
-        avisar(f"No hay canciones en {origen}")
+        avisar(f"No hay canciones en {carpeta(cfg, 'musica')}")
         return {"analizadas": 0, "listas": 0, "errores": []}
 
     perfil = elegir_perfil(cfg, perfil_pedido)
     limitar_equipo(perfil)
     avisar(f"Perfil {perfil.nombre}: modelo {perfil.modelo_beats} en {perfil.dispositivo}")
     version = version_analisis(cfg, perfil.modelo_beats)
-    biblioteca, detector = Biblioteca(carpeta(cfg, "biblioteca")), None
+    biblioteca, detector, separador = Biblioteca(carpeta(cfg, "biblioteca")), None, None
     fs, resumen = cfg["audio"]["frecuencia"], {"analizadas": 0, "listas": 0, "errores": []}
+    archivos = archivos[:maximo]
 
-    for archivo in archivos[:maximo]:
-        relativa = archivo.relative_to(origen).as_posix()
+    for n, (archivo, ruta, genero) in enumerate(archivos, 1):
         try:
+            paso(n, len(archivos), ruta, "ritmo")
             id = au.huella_archivo(archivo)
             previa = biblioteca.leer(id)
             if previa and previa["modelo"] == version and not repetir:
-                biblioteca.actualizar_ruta(id, relativa)
+                # La misma canción en dos carpetas: manda la de `musica/`
+                antes = Path(previa["ruta"])
+                if genero is None or antes.is_absolute() or not (carpeta(cfg, "musica") / antes).exists():
+                    biblioteca.actualizar_ruta(id, ruta, genero)
                 resumen["listas"] += 1
-                continue
-            detector = detector or DetectorBeats(perfil, carpeta(cfg, "modelos"), cfg["beats"])
-            inicio = time.perf_counter()
-            sonido = au.leer(archivo, fs, cfg["audio"]["duracion_minima_s"])
-            beats = detector.analizar(sonido, fs)
-            segundos = time.perf_counter() - inicio
-            # El WAV va primero: si falla, la canción no queda como lista con clics viejos
-            generar_clics(cfg, {
-                "id": id, "ruta": relativa, "duracion": len(sonido) / fs, "tiempos": beats.tiempos,
-                "unos": beats.unos, "correcciones": previa["correcciones"] if previa else [],
-            }, sonido)
-            biblioteca.guardar(id, relativa, len(sonido) / fs, version, beats, segundos)
-            resumen["analizadas"] += 1
-            dudosa = min(beats.confianza_beat, beats.confianza_uno) < cfg["beats"]["confianza_minima"]
-            avisar(f"{'DUDOSA' if dudosa else 'ok    '} {relativa}: {beats.bpm:.1f} BPM, confianza beat "
-                   f"{beats.confianza_beat:.2f}, uno {beats.confianza_uno:.2f}, {segundos:.1f} s")
+            else:
+                detector = detector or DetectorBeats(perfil, carpeta(cfg, "modelos"), cfg["beats"])
+                inicio = time.perf_counter()
+                sonido = au.leer(archivo, fs, cfg["audio"]["duracion_minima_s"])
+                beats = detector.analizar(sonido, fs)
+                segundos = time.perf_counter() - inicio
+                # El WAV va primero: si falla, la canción no queda como lista con clics viejos
+                if not completa:
+                    generar_clics(cfg, {
+                        "id": id, "ruta": ruta, "duracion": len(sonido) / fs, "tiempos": beats.tiempos,
+                        "unos": beats.unos, "correcciones": previa["correcciones"] if previa else [],
+                    }, sonido)
+                biblioteca.guardar(id, ruta, len(sonido) / fs, version, beats, segundos)
+                biblioteca.actualizar_ruta(id, ruta, genero)
+                resumen["analizadas"] += 1
+                dudosa = min(beats.confianza_beat, beats.confianza_uno) < cfg["beats"]["confianza_minima"]
+                avisar(f"{'DUDOSA' if dudosa else 'ok    '} {ruta}: {beats.bpm:.1f} BPM, confianza beat "
+                       f"{beats.confianza_beat:.2f}, uno {beats.confianza_uno:.2f}, {segundos:.1f} s")
+            if completa:
+                from dj_auto.huella.cancion import preparar
+
+                paso(n, len(archivos), ruta, "capas")
+                _, separador = preparar(cfg, biblioteca.leer(id), perfil, separador)
+                paso(n, len(archivos), ruta, "lista")
         except (au.ErrorAudio, OSError, RuntimeError, ValueError) as e:
-            resumen["errores"].append((relativa, str(e)))
-            avisar(f"ERROR  {relativa}: {e}")
+            resumen["errores"].append((ruta, str(e)))
+            avisar(f"ERROR  {ruta}: {e}")
     avisar(f"{resumen['analizadas']} analizadas, {resumen['listas']} ya listas, {len(resumen['errores'])} con error")
     return resumen

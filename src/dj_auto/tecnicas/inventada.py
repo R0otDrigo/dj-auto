@@ -445,6 +445,6 @@ class Inventada(t.Tecnica):
             extras.append(f"A termina de cantar su frase {termina:.0f} beats dentro del puente")
         return t.Mezcla(
             a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), a_golpes=cruda[0], b_golpes=e.cruda[0], inicio=ini, entrada=ent, fin=int(marcas[-1]), beat=paso,
-            colocada=e, estirado=estirado, juntas=(max(ini, e.desde), int(marcas[-1])), uniones=sorted({ini, cambio_bajo, ent, ultimo}),
+            colocada=e, estirado=estirado, juntas=(max(ini, e.desde), int(marcas[-1])), uniones=sorted({ini, cambio_bajo, ent, ultimo} | (set(map(int, marcas)) if vuelta == "vuelta" else set())),
             notas=["Receta: " + contar(v, bajo, puente), *extras, *t.nota_anticipo(e), *t.nota_cuerpo(db)],
             receta={"capas": v.tolist(), "bajo": bajo, "filtro": filtro, "remate": remate, "base": vuelta, "eco": con_eco, "experimento": experimento, "nota": round(nota, 3), "pesos": [round(float(x), 3) for x in busca.pesos]})

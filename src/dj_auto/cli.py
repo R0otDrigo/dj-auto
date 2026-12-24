@@ -1,4 +1,4 @@
-"""Comandos: analizar, revisar, mezclar, dj, vivo, escuchar, resultados y estado"""
+"""Comandos: app, analizar, revisar, mezclar, dj, base, vivo, escuchar, resultados, aprendido, estado, exportar e importar"""
 
 from __future__ import annotations
 
@@ -31,26 +31,53 @@ def main() -> None:
     d.add_argument("--ritmo", choices=["tranquilo", "normal", "rapido"], help="cuánto suena cada canción")
     d.add_argument("--semilla", type=int, default=1)
     d.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
+    b = sub.add_parser("base", help="un edit para exportar: varias canciones cantan sobre un solo ritmo")
+    b.add_argument("sobre", metavar="ritmo", help="dembow, cumbia, salsa, merengue, electronica o parte del nombre de una canción")
+    b.add_argument("canciones", nargs="+", help="de 2 a 6 canciones, por parte del nombre")
+    b.add_argument("--compases", type=int, help="lo más que suena cada canción, de 4 a 32")
+    b.add_argument("--semilla", type=int, default=1)
+    b.add_argument("--salida", help="archivo .wav, .mp3 o .m4a")
+    b.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
     v = sub.add_parser("vivo", help="toca por los parlantes y recibe pedidos por la consola mientras suena")
     v.add_argument("inicio", help="género o parte del nombre de una canción")
     v.add_argument("--ritmo", choices=["tranquilo", "normal", "rapido"], help="cuánto suena cada canción")
     v.add_argument("--semilla", type=int, default=1)
     v.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
+    w = sub.add_parser("app", help="abre la ventana del programa")
+    w.add_argument("--muda", action="store_true", help="sin sonido, para ensayar")
+    x = sub.add_parser("servicio", help="interno: el motor que usa la ventana")
+    x.add_argument("--muda", action="store_true")
+    x.add_argument("--padre", type=int)
     e = sub.add_parser("escuchar", help="página para opinar de las mezclas y hacer la prueba a ciegas")
     e.add_argument("--puerto", type=int, default=8766)
     e.add_argument("--sin-abrir", action="store_true")
     sub.add_parser("resultados", help="resultado de la prueba a ciegas")
     sub.add_parser("aprendido", help="qué ha aprendido de tus votos")
     sub.add_parser("estado", help="cuenta canciones y veredictos")
+    z = sub.add_parser("exportar", help="guarda las canciones analizadas en un archivo para otra PC")
+    z.add_argument("archivo", help="nombre del .djauto")
+    z.add_argument("--genero", help="solo ese género")
+    z.add_argument("--capas", choices=["24", "16", "no"], default="24", help="copia exacta, 16 bits (pesa menos de la mitad) o solo el análisis")
+    i = sub.add_parser("importar", help="añade las canciones de un .djauto hecho en otra PC")
+    i.add_argument("archivo")
     args = p.parse_args()
+    if args.orden == "app":
+        from dj_auto.app.ventana import abrir
+
+        sys.exit(abrir(args.muda))
+    if args.orden == "servicio":
+        from dj_auto.motor.servicio import correr
+
+        return correr(args.muda, args.padre)
     cfg = config.cargar()
     if getattr(args, "ritmo", None):
         cfg["dj"]["ritmo"] = args.ritmo
 
     if args.orden == "analizar":
-        from dj_auto.proceso import analizar
+        from dj_auto.ajustes import leer
+        from dj_auto.proceso import analizar, reunir
 
-        errores = analizar(cfg, args.max, args.perfil, args.repetir)["errores"]
+        errores = analizar(cfg, args.max, args.perfil, args.repetir, archivos=reunir(cfg, leer()["fuentes"]))["errores"]
         from dj_auto.analisis.estructura import completar
         from dj_auto.config import carpeta
         from dj_auto.ficha import Biblioteca
@@ -81,6 +108,13 @@ def main() -> None:
             crear(cfg, args.inicio, args.minutos, pedidos, args.perfil, args.semilla)
         except ValueError as e:
             sys.exit(str(e))
+    elif args.orden == "base":
+        from dj_auto.motor.base_ritmo import crear_edit
+
+        try:
+            crear_edit(cfg, args.sobre, args.canciones, args.compases, args.semilla, args.salida, args.perfil)
+        except ValueError as e:
+            sys.exit(str(e))
     elif args.orden == "aprendido":
         from dj_auto.motor.aprender import resumen
 
@@ -97,6 +131,14 @@ def main() -> None:
         from dj_auto.app.evaluar import crear_servidor
 
         servidor.servir(crear_servidor(cfg, args.puerto), not args.sin_abrir)
+    elif args.orden in ("exportar", "importar"):
+        from dj_auto import portatil
+
+        try:
+            r = portatil.exportar(cfg, args.archivo, args.genero, args.capas) if args.orden == "exportar" else portatil.importar(cfg, args.archivo)
+        except (portatil.ErrorBiblioteca, OSError) as e:
+            sys.exit(str(e))
+        sys.exit(1 if r.get("errores") else 0)
     elif args.orden == "resultados":
         from dj_auto.app.evaluar import resultados
 

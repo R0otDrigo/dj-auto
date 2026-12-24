@@ -18,6 +18,7 @@ import soundfile as sf
 from dj_auto import servidor
 from dj_auto.analisis.volumen import lufs
 from dj_auto.config import carpeta
+from dj_auto.motor import aprender
 
 PAGINA = Path(__file__).with_name("evaluar.html")
 
@@ -113,6 +114,9 @@ def crear_servidor(cfg: dict, puerto: int):
                 raise ValueError("Mezcla desconocida")
             x = {"sesion": d["sesion"], "archivo": d["archivo"], "nota": d["nota"],
                  "comentario": str(d.get("comentario", ""))[:1000], "errores": errores(d)}
+            r = json.loads((mz / d["sesion"] / "reporte.json").read_text("utf-8"))
+            m = next((m for m in r["mezclas"] if m["archivo"] == d["archivo"]), {})
+            x |= aprender.marca_reservada(cfg, m.get("a", r.get("a")), m.get("b", r.get("b")))
             guardar("escuchas.jsonl", x)
             return x
         if ruta == "/api/turno":

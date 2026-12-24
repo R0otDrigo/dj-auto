@@ -8,21 +8,28 @@ import re
 from dj_auto.config import carpeta
 
 
+_cache: dict[str, tuple] = {}
+
+
 def votos(cfg: dict) -> dict[str, list[bool]]:
-    """Votos de cada técnica: True es bueno."""
+    """Votos de cada técnica: True es bueno. No cuenta las parejas reservadas para la prueba a ciegas."""
     archivo = carpeta(cfg, "evaluacion") / "escuchas.jsonl"
     if not archivo.exists():
         return {}
+    marca = archivo.stat().st_mtime_ns, archivo.stat().st_size
+    if _cache.get(str(archivo), (None,))[0] == marca:   # se pregunta varias veces por cada pareja
+        return _cache[str(archivo)][1]
     ultimos = {}
     for linea in archivo.read_text("utf-8").splitlines():
         if linea.strip():
             x = json.loads(linea)
+            if x.get("reservada"):
+                continue
             ultimos[x["sesion"], x["archivo"]] = x["nota"] == "buena"
-    if not ultimos:
-        return {}
     salida: dict[str, list[bool]] = {}
     for (_, nombre), buena in ultimos.items():
         salida.setdefault(re.sub(r"^\d+-|\.wav$", "", nombre).replace("-", " "), []).append(buena)
+    _cache[str(archivo)] = marca, salida
     return salida
 
 

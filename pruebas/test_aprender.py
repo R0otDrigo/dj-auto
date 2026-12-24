@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 
-from dj_auto.motor import aprender
+from dj_auto.motor import aprender, gusto
 from dj_auto.tecnicas.inventada import COLA, Buscador
 
 
@@ -139,6 +139,7 @@ def test_las_parejas_reservadas_no_ensenan(tmp_path):
     aprender.votar_en_vivo(cfg, "fiesta", 3, paso("Uno", "Tres"), True)
     assert len((ev / "escuchas.jsonl").read_text("utf-8").splitlines()) == 3
     assert len(aprender.recordar(cfg)) == 1
+    assert gusto.votos(cfg) == {"corte en el uno": [True]}   # tampoco cuentan en el promedio por técnica
 
 
 def test_la_prueba_reservada_del_proyecto_esta_completa():

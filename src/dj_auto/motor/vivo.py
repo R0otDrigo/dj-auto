@@ -11,7 +11,9 @@ import queue
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, field
+from itertools import count
 
 import numpy as np
 
@@ -19,9 +21,11 @@ from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
 from dj_auto.motor import aprender
 from dj_auto.motor.dj import DJ, Paso, Pedido, en_fase
 from dj_auto.motor.estirar import FS
+from dj_auto.motor.salida import AJUSTES as DE_SALIDA
+from dj_auto.motor.salida import Aparte
 
 # Valores por defecto. Se cambian en config.yaml, dentro de dj: vivo:
-AJUSTES = {
+AJUSTES = DE_SALIDA | {
     "margen_s": 15,         # tiempo mínimo que se reserva para calcular antes de la primera salida posible
     "margen_max_s": 60,     # si el cálculo no llega, el margen se duplica hasta aquí
     "seguridad_s": 2,       # un plan no se cambia ni se agrega si empieza antes de esto
@@ -31,11 +35,22 @@ AJUSTES = {
     "bajada_s": 12,         # el volumen baja poco a poco desde antes de un trozo que pasaría el tope
     "subida_db_s": 0.1,     # y se recupera así de lento
     "salida_suave_s": 6,
-    "latencia_s": 2.0,      # reserva de sonido en la tarjeta
     "bloque": 2048,
-    "salida": None,         # número o nombre del aparato; vacío es el de Windows
+    "proximas": 6,          # canciones de la ruta que se muestran
 }
 _CRUCE = int(0.012 * FS)
+
+
+@dataclass(eq=False)
+class PedidoVivo(Pedido):
+    """`texto` puede ser un identificador; `nombre` es lo que lee la gente."""
+
+    nombre: str = ""
+    n: int = field(default_factory=count(1).__next__)
+    intentos: int = 0       # canciones con las que no se dejó mezclar
+
+    def __post_init__(self):
+        self.nombre = self.nombre or self.texto
 
 
 @dataclass(eq=False)
@@ -47,6 +62,7 @@ class Tramo:
     sale: int               # si no hay plan, aquí vuelve atrás
     entra: int              # y aquí sigue
     puente: np.ndarray      # cruce corto entre los dos puntos
+    cancion: object = None
 
 
 @dataclass(eq=False)
@@ -61,6 +77,7 @@ class Plan:
     g: float
     atendido: Pedido | None = None
     fichas: list | None = None   # si el pedido cambió el género
+    de: object = None       # la canción que sale
     inicio: int = 0         # muestra de la sesión en que empezó de verdad
     tras_vuelta: bool = False   # llegó tarde: suena cuando la canción vuelva atrás y pase otra vez por su punto
 
@@ -92,7 +109,7 @@ def preparar_tramo(a, g: float, pico_maximo: float, desde: int = 0, vuelta_s: fl
         sale, entra = n - _CRUCE, 0
     sube = np.linspace(0, 1, _CRUCE, dtype=np.float32)[:, None]
     puente = x[sale: sale + _CRUCE] * (1 - sube) + x[entra: entra + _CRUCE] * sube
-    return Tramo(x, _tope(x, pico_maximo), sale, entra + _CRUCE, puente)
+    return Tramo(x, _tope(x, pico_maximo), sale, entra + _CRUCE, puente, a)
 
 
 class Linea:
@@ -108,6 +125,8 @@ class Linea:
         self.entregado, self.volumen = 0, tramo.tope
         self.vueltas = 0
         self.apagar: tuple[int, int] | None = None   # muestra en que empieza la salida suave y su largo
+        self.sonando: Plan | None = None   # la última transición que empezó
+        self.fotos: deque = deque(maxlen=400)   # qué se entregó en cada bloque: lo que se oye va unos segundos atrás
 
     def donde(self) -> tuple[Tramo, int, int, int]:
         """Canción, muestra desde la que se puede cambiar, su muestra en la sesión y cuánto falta para llegar."""
@@ -123,6 +142,21 @@ class Linea:
             origen, t = self.plan.paso.origen, self.tramo
             falta = origen - self.pos if not self.plan.tras_vuelta else max(0, t.sale - self.pos) + len(t.puente) + origen - t.entra
             return (falta + (len(self.cruce[0]) - self.en_cruce if self.cruce else 0)) / FS
+
+    def oyendo(self, muestra: int) -> tuple[Tramo, int, Plan | None]:
+        """Canción, posición en ella y última transición que había empezado en esa muestra de la sesión."""
+        with self.candado:
+            fotos = list(self.fotos) or [(0, self.tramo, 0, None)]
+        en, tramo, pos, plan = next((f for f in reversed(fotos) if f[0] <= muestra), fotos[0])
+        return tramo, pos + max(0, muestra - en), plan
+
+    def cancelar(self, plan: Plan) -> bool:
+        """Falso si ya empezó, está por empezar o fue reemplazado."""
+        with self.candado:
+            if self.plan is not plan or not plan.tras_vuelta and plan.paso.origen - self.pos < self.ajustes["seguridad_s"] * FS:
+                return False
+            self.plan = None
+            return True
 
     def vuelve_a(self, origen: int) -> bool:
         """Si la canción vuelve atrás, ¿pasará otra vez por ese punto?"""
@@ -171,6 +205,7 @@ class Linea:
             if self.apagar and self.entregado >= sum(self.apagar):
                 return None
             salida, hecho = np.empty((n, 2), np.float32), 0
+            self.fotos.append((self.entregado, self.tramo, self.pos, self.sonando))
             while hecho < n:
                 t, p = self.tramo, self.plan if self.plan and not self.plan.tras_vuelta else None
                 if self.cruce:
@@ -183,7 +218,7 @@ class Linea:
                         self.cruce = None
                 elif p and self.pos >= p.paso.origen:
                     p.inicio = self.entregado + hecho
-                    self.empezado, self.plan = p, None
+                    self.empezado, self.sonando, self.plan = p, p, None
                     self.cruce, self.en_cruce, self.tramo, self.pos = (p.trozo, p.tope), 0, p.destino, p.sigue
                     continue
                 elif not p and self.pos >= t.sale:
@@ -205,48 +240,15 @@ class Linea:
             return salida
 
 
-class Parlantes:
-    """Salida real con sounddevice."""
-
-    def __init__(self, ajustes: dict):
-        import sounddevice
-
-        self.sd, self.ajustes, self.cortes = sounddevice, ajustes, 0
-        self._abrir()
-
-    def _abrir(self) -> None:
-        self.s = self.sd.OutputStream(samplerate=FS, channels=2, dtype="float32", device=self.ajustes["salida"],
-                                      latency=self.ajustes["latencia_s"])
-        self.s.start()
-
-    def escribir(self, x: np.ndarray) -> None:
-        for intento in range(6):
-            try:
-                self.cortes += bool(self.s.write(x))
-                return
-            except self.sd.PortAudioError:   # por ejemplo, se desconectaron los audífonos
-                if intento == 5:
-                    raise
-                time.sleep(1)
-                try:
-                    self.s.close(ignore_errors=True)
-                    self.sd._terminate()     # sin esto no se ven los aparatos nuevos
-                    self.sd._initialize()
-                    self._abrir()
-                except self.sd.PortAudioError:
-                    pass
-
-    def cerrar(self) -> None:
-        self.s.stop()    # espera a que suene lo que queda
-        self.s.close()
-
-
 class Vivo:
-    def __init__(self, dj: DJ, salida, avisar=print):
-        self.dj, self.salida, self.avisar = dj, salida, avisar
+    # La ventana lo cambia por una función que recibe el tipo de suceso y sus datos; la consola usa `avisar`
+    evento = staticmethod(lambda tipo, **datos: None)
+
+    def __init__(self, dj: DJ, salida, avisar=print, evento=None):
+        self.dj, self.salida, self.avisar, self.evento = dj, salida, avisar, evento or self.evento
         self.ajustes = AJUSTES | (dj.cfg["dj"].get("vivo") or {})
         self.pico = dj.cfg["motor"]["pico_maximo"]
-        self.entrada: queue.Queue[Pedido | None] = queue.Queue()   # None es "siguiente"
+        self.entrada: queue.Queue = queue.Queue()   # un pedido, None para "siguiente", o (orden, datos...)
         self.pendientes: list[Pedido] = []
         self.fin = threading.Event()
         self.pasos: list[dict] = []
@@ -262,33 +264,71 @@ class Vivo:
         self.intento_s = 0.0            # lo que tarda cada intento de mezcla en este equipo
         self.marca = time.perf_counter()
         self.perdidas = 0               # mezclas de la última búsqueda que ya no alcanzaban a sonar
+        self.calculando = False
+        self.atendiendo: Pedido | None = None   # el pedido para el que se busca mezcla ahora
+        self.ruta: list[dict] = []      # próximas canciones si nadie pide nada
+        self.ruta_vieja = True
         dj.interrumpir, dj.alcanza = self._interrumpir, self._alcanza
 
-    # Desde la consola
+    # Desde la consola o la ventana
 
-    def pedir(self, texto: str) -> bool:
+    def pedir(self, texto: str, nombre: str = "") -> bool:
         try:
-            self.dj.bib.pedir(texto)
+            fichas, _ = self.dj.bib.pedir(texto)
         except ValueError as x:
             self.avisar(f"  No se puede pedir: {x}")
+            self.evento("advertencia", codigo="no_existe", pedido=nombre or texto)
             return False
-        self.entrada.put(Pedido(round(self.linea.entregado / FS, 1), texto))
-        self.avisar(f"  Pedido anotado: {texto}")
+        if any(x.texto == texto for x in self._pedidos()):
+            self.avisar(f"  Ya estaba pedido: {nombre or texto}")
+            self.evento("aviso", codigo="ya_pedido", pedido=nombre or texto)
+            return True
+        p = PedidoVivo(round(self.linea.entregado / FS, 1), texto, nombre)
+        self.entrada.put(p)
+        self.avisar(f"  Pedido anotado: {p.nombre}")
+        self.evento("aviso", codigo="pedido", pedido=p.nombre, otro_tempo=self._otro_tempo(fichas))
         return True
 
-    def calificar(self, buena: bool) -> bool:
-        """Vota la última transición que ya sonó completa. La próxima que se calcule ya lo tiene en cuenta."""
-        n = self._sonadas()
-        if not n:
-            self.avisar("  Todavía no ha sonado ninguna transición completa")
+    def _otro_tempo(self, fichas: list[dict]) -> bool:
+        """¿Ninguna de esas canciones va a una velocidad parecida a la que suena? Entonces la mezcla será más difícil."""
+        bpm = float(self.e.a.huella["bpm"])
+        r = [abs(np.log2(float(f["bpm"]) / bpm)) for f in fichas]
+        return min((min(x, abs(x - 1)) for x in r), default=0.0) > np.log2(1 + self.dj.cfg["reglas"]["tempo_max"])
+
+    def quitar(self, n: int) -> None:
+        """Olvida un pedido que todavía no suena."""
+        self.entrada.put(("quitar", n))
+
+    def ritmo(self, nombre: str) -> None:
+        if nombre not in self.dj.cfg["dj"]["ritmos"]:
+            raise ValueError(f"Ritmo desconocido: {nombre}")
+        self.entrada.put(("ritmo", nombre))
+
+    def biblioteca(self, fichas: list[dict]) -> None:
+        """Canciones nuevas ya analizadas: entran en juego sin parar la música."""
+        self.entrada.put(("fichas", fichas))
+
+    def calificar(self, buena: bool, numero: int | None = None, comentario: str = "") -> bool:
+        """Vota una transición que ya sonó completa; sin número, la última. La próxima que se calcule ya lo tiene en cuenta."""
+        n = numero or self._sonadas()
+        if not 1 <= n <= self._sonadas():
+            self.avisar("  Todavía no ha sonado ninguna transición completa" if numero is None else f"  La transición {n} todavía no termina o no existe")
+            self.evento("advertencia", codigo="sin_transicion")
             return False
         p = self.pasos[n - 1]
-        aprender.votar_en_vivo(self.dj.cfg, self.sesion, n, p, buena)
+        aprender.votar_en_vivo(self.dj.cfg, self.sesion, n, p, buena, comentario)
+        p["voto"] = buena
         self.avisar(f"  Anotado: {p['a']} → {p['b']} fue {'buena' if buena else 'mala'}")
+        self.evento("voto", numero=n, buena=buena, a=p["a"], b=p["b"], comentario=comentario)
         return True
 
+    def _atraso(self) -> float:
+        """Segundos entre lo que entrega la línea y lo que se oye."""
+        medir = getattr(getattr(self, "salida", None), "atraso", None)
+        return medir() if medir else self.ajustes["latencia_s"]
+
     def _sonadas(self) -> int:
-        ahora = (self.linea.entregado / FS) - self.ajustes["latencia_s"]
+        ahora = self.linea.entregado / FS - self._atraso()
         return sum(p["en_sesion"][2] <= ahora for p in list(self.pasos))
 
     def _pedir_voto(self) -> None:
@@ -298,18 +338,86 @@ class Vivo:
             p = self.pasos[n - 1]
             self.avisar(f"  ¿Qué tal el cambio a {p['b']} ({p['tecnica']})? Escribe `buena` o `mala`")
 
+    def estado(self) -> dict:
+        """Lo que se oye ahora mismo, para la ventana. No espera al cálculo."""
+        ahora = max(0, self.linea.entregado - int(self._atraso() * FS))
+        tramo, pos, plan = self.linea.oyendo(ahora)
+        cancion, segundo = tramo.cancion, pos / FS
+        proxima = mezcla = None
+        for p in dict.fromkeys(p for p in (plan, self.linea.sonando) if p):   # la que se oye y la que ya se entregó
+            m, en = p.paso.candidata.medidas, ahora - p.inicio
+            if en < m["entrada"]:
+                cancion, segundo = p.de, (p.paso.origen + en) / FS
+            elif en < len(p.trozo):
+                cancion, segundo = p.destino.cancion, (p.sigue - len(p.trozo) + en) / FS
+            if en < m["inicio"]:
+                proxima = self._proxima(p, (m["inicio"] - en) / FS)
+                break
+            if en < m["fin"]:
+                mezcla = {"a": self._datos(p.paso.b), "de": self._datos(p.de), "tecnica": p.paso.candidata.tecnica.nombre,
+                          "avance": round((en - m["inicio"]) / max(1, m["fin"] - m["inicio"]), 3)}
+        p = self.linea.plan
+        if not proxima and p:
+            proxima = self._proxima(p, self.linea.falta_plan() + self._atraso() + p.paso.candidata.medidas["inicio"] / FS)
+        listo = p.atendido if p else None
+        pedidos = [{"n": x.n, "nombre": x.nombre, "intentos": x.intentos,
+                    "estado": "listo" if x is listo else "buscando" if x is self.atendiendo else "espera"} for x in self._pedidos()]
+        fuera = {cancion.id if cancion else "", (proxima or {}).get("id")}
+        n, voto = self._sonadas(), None
+        if n and "voto" not in self.pasos[n - 1]:
+            q = self.pasos[n - 1]
+            voto = {"numero": n, "a": q["a"], "b": q["b"], "tecnica": q["tecnica"]}
+        return {"cancion": self._datos(cancion), "posicion": round(max(0.0, segundo), 2),
+                "duracion": round(float(cancion.huella["duracion"]), 2) if cancion else 0.0, "proxima": proxima, "mezcla": mezcla,
+                "pedidos": pedidos, "ruta": [x for x in self.ruta if x["id"] not in fuera], "votar": voto, "calculando": self.calculando, "apurado": self.saltar,
+                "tocado_s": round(ahora / FS, 1), "transiciones": len(self.pasos)}
+
+    def _pedidos(self) -> list[PedidoVivo]:
+        """Los que faltan, con los recién llegados que el cálculo todavía no recoge."""
+        with self.entrada.mutex:
+            return [*self.pendientes, *(x for x in self.entrada.queue if isinstance(x, Pedido))]
+
+    def _proxima(self, p: Plan, faltan: float) -> dict:
+        return self._datos(p.paso.b) | {"tecnica": p.paso.candidata.tecnica.nombre, "faltan": round(max(0.0, faltan), 1), "pedido": p.atendido is not None}
+
+    @staticmethod
+    def _datos(c) -> dict:
+        return {"id": c.id, "nombre": c.nombre, "genero": c.genero} if c else {}
+
     def siguiente(self) -> None:
+        # Un cambio ya entregado al sonido puede no oírse todavía: pedir otro cortaría a la que está por entrar
+        p, ahora = self.linea.sonando, self.linea.entregado - self._atraso() * FS
+        if p and ahora - p.inicio < p.paso.candidata.medidas["inicio"]:
+            self.avisar(f"  Ya viene {p.paso.b.nombre}")
+            self.evento("aviso", codigo="ya_viene", pedido=p.paso.b.nombre)
+            return
         self.entrada.put(None)
 
-    def salir(self) -> None:
+    def pausar(self, si: bool) -> None:
+        self.salida.pausar(si)
+
+    def volumen(self, v: float) -> None:
+        self.salida.volumen(v)
+
+    def salir(self, segundos: float | None = None) -> None:
+        segundos = self.ajustes["salida_suave_s"] if segundos is None else segundos
         self.fin.set()
-        self.linea.terminar(self.ajustes["salida_suave_s"])
+        self.linea.terminar(segundos)
+        if hasattr(self.salida, "apagar"):
+            self.salida.apagar(segundos)   # baja desde lo que se oye ahora, sin esperar a que se vacíe la reserva
 
     def empezar(self, inicio: str) -> None:
+        self.preparar(inicio)
+        self.arrancar()
+
+    def preparar(self, inicio: str) -> None:
+        """Lo lento: elige y carga la primera canción."""
         self.e = self.dj.empezar(inicio)
         self.tramo = preparar_tramo(self.e.a, self.e.g, self.pico, 0, self.ajustes["vuelta_s"])
         self.linea = Linea(self.tramo, self.ajustes)
         self.avisar(f"       0 s  {self.e.a.nombre}")
+
+    def arrancar(self) -> None:
         self.toca = threading.Thread(target=self._tocar, name="tocar", daemon=True)
         self.calcula = threading.Thread(target=self._calcular, name="calcular", daemon=True)
         self.toca.start()
@@ -324,6 +432,7 @@ class Vivo:
             self.salida.cerrar()
         except Exception as x:
             self.avisar(f"  La salida de audio falló y no se pudo recuperar: {x}")
+            self.evento("error", codigo="sin_sonido", texto=str(x))
         finally:
             self.fin.set()
 
@@ -334,7 +443,9 @@ class Vivo:
             try:
                 self._turno()
             except Exception as x:   # la música no depende de este hilo
+                self.calculando, self.atendiendo = False, None
                 self.avisar(f"  Falló el cálculo ({type(x).__name__}: {x}). La música sigue y se intenta otra vez")
+                self.evento("advertencia", codigo="calculo", texto=f"{type(x).__name__}: {x}")
                 self.fin.wait(2)
 
     def _interrumpir(self, validas: list[Paso]) -> bool:
@@ -380,7 +491,7 @@ class Vivo:
             e.fichas = p.fichas
         self.entro_por_pedido = p.atendido is not None
         self.tramo, self.margen, self.saltar = p.destino, self.ajustes["margen_s"], False
-        self.no_antes, self.tardes, self.fallidos = 0, 0, set()
+        self.no_antes, self.tardes, self.fallidos, self.ruta_vieja = 0, 0, set(), True
 
     def _recibir(self, espera: float) -> None:
         try:
@@ -388,11 +499,51 @@ class Vivo:
             while True:
                 if x is None:
                     self.saltar = True
+                elif isinstance(x, tuple):
+                    getattr(self, f"_al_{x[0]}")(*x[1:])
                 else:
                     self.pendientes.append(x)
                 x = self.entrada.get_nowait()
         except queue.Empty:
             pass
+
+    def _al_quitar(self, n: int) -> None:
+        plan = self.linea.plan
+        for p in [x for x in self.pendientes if x.n == n]:
+            if plan and plan.atendido is p and not self.linea.cancelar(plan):
+                self.evento("advertencia", codigo="ya_viene", pedido=p.nombre)   # ya no hay tiempo de cambiarlo
+                continue
+            self.pendientes.remove(p)
+            self.no_antes = 0
+
+    def _al_ritmo(self, nombre: str) -> None:
+        self.dj.cfg["dj"]["ritmo"] = nombre
+        plan = self.linea.plan
+        if plan and not plan.atendido and self.linea.falta_plan() > self.ajustes["margen_max_s"]:
+            self.linea.cancelar(plan)   # se decidió con el ritmo anterior y hay tiempo de sobra para otra
+        self.no_antes = 0
+
+    def _al_fichas(self, fichas: list[dict]) -> None:
+        ids = {f["id"] for f in self.e.fichas}
+        self.dj.bib.fichas = fichas
+        for grupo in self.dj.bib.generos().values():
+            if any(f["id"] in ids for f in grupo):
+                self.e.fichas = grupo
+                break
+        self.no_antes, self.ruta_vieja = 0, True
+
+    def _ver_ruta(self) -> None:
+        """Las que seguirían si nadie pide nada. Es solo una idea: cambia con cada pedido."""
+        self.ruta_vieja, como = False, getattr(self.dj, "ruta", None)
+        if not como:
+            return
+        plan = self.linea.plan
+        try:
+            r = como(self.e, self.ajustes["proximas"] + 1)
+        except Exception as x:   # es un adorno: no debe estorbar al cálculo
+            self.avisar(f"  No se pudo prever la ruta ({type(x).__name__}: {x})")
+            r = []
+        self.ruta = [x for x in r if not plan or x["id"] != plan.paso.b.id][: self.ajustes["proximas"]]
 
     def _turno(self) -> None:
         self._confirmar()
@@ -407,6 +558,8 @@ class Vivo:
         libre, normal, tope = self.dj.ventana(e, margen)
         pedido = next((p for p in self.pendientes if id(p) not in self.fallidos), None)
         if plan and plan.atendido:
+            if self.saltar:
+                self.evento("aviso", codigo="ya_viene", pedido=plan.atendido.nombre)
             pedido, self.saltar = None, False   # lo que viene ya es un pedido
         if normal[0] + 8 * beat >= tope:   # ya no queda canción para sonar el mínimo
             normal = libre, tope
@@ -422,12 +575,19 @@ class Vivo:
             elif not self.cortada:
                 self.no_antes = self.linea.entregado + int(self.ajustes["reintento_s"] * FS)
                 self.avisar(f"  {e.a.nombre}: todavía no hay una salida válida, sigue sonando")
+                self.evento("aviso", codigo="sigue", cancion=e.a.nombre)
         else:
+            if self.ruta_vieja:
+                self._ver_ruta()
             self._recibir(0.1)
 
     def _buscar(self, normal: bool, como) -> Paso | None:
         self.buscando_normal, self.cortada, self.perdidas, self.marca = normal, False, 0, time.perf_counter()
-        paso = como()
+        self.calculando = True
+        try:
+            paso = como()
+        finally:
+            self.calculando = False
         if paso is None and self.perdidas and not self.cortada and self.tardes < 3:
             self._llego_tarde()   # pudo haber una buena que ya pasó: se intenta otra vez con más margen
             self.cortada = True
@@ -435,20 +595,25 @@ class Vivo:
 
     def _para_pedido(self, pedido: Pedido, libre: float, normal: tuple[float, float], tope: float) -> None:
         e = self.e
+        nombre = getattr(pedido, "nombre", pedido.texto)
         fichas, nuevo = self.dj.bib.pedir(pedido.texto)
         if len(fichas) == 1 and fichas[0]["id"] == e.a.id:
-            self.avisar(f"  '{pedido.texto}' ya está sonando")
+            self.avisar(f"  '{nombre}' ya está sonando")
+            self.evento("aviso", codigo="ya_suena", pedido=nombre)
             self.pendientes.remove(pedido)
             return
         # Dos pedidos seguidos: el primero suena lo mínimo antes de dar paso al segundo
         en_cola = self.entro_por_pedido and pedido.segundo <= self.pasos[-1]["en_sesion"][1]
+        self.atendiendo = pedido
         paso = self._buscar(False, lambda: self.dj.paso_pedido(e, fichas, max(libre, normal[0]) if en_cola else libre, tope))
+        self.atendiendo = None
         if paso and self._programar(paso, pedido, self.dj.bib.generos()[nuevo]):
             return
         if paso is None and not self.cortada or self.tardes >= 3:
             self.fallidos.add(id(pedido))
-            self.tardes = 0
-            self.avisar(f"  ADVERTENCIA: '{pedido.texto}' no se puede mezclar bien con {e.a.nombre}. Queda anotado y se intenta con la siguiente")
+            self.tardes, pedido.intentos = 0, getattr(pedido, "intentos", 0) + 1
+            self.avisar(f"  ADVERTENCIA: '{nombre}' no se puede mezclar bien con {e.a.nombre}. Queda anotado y se intenta con la siguiente")
+            self.evento("advertencia", codigo="no_mezcla", pedido=nombre, n=getattr(pedido, "n", 0), cancion=e.a.nombre, intentos=pedido.intentos)
 
     def _para_saltar(self, libre: float, tope: float) -> None:
         e, plan = self.e, self.linea.plan
@@ -460,15 +625,16 @@ class Vivo:
         elif paso is None and not self.cortada or self.tardes >= 3:
             self.saltar, self.tardes = False, 0
             self.avisar("  No hay un cambio válido más pronto")
+            self.evento("aviso", codigo="sin_salto", cancion=e.a.nombre)
 
     def _programar(self, paso: Paso, atendido: Pedido | None = None, fichas: list | None = None) -> bool:
         trozo, g, sigue = self.dj.coser(self.e, paso)
         trozo, g = trozo.astype(np.float32, copy=False), float(g)
         destino = preparar_tramo(paso.b, g, self.pico, sigue, self.ajustes["vuelta_s"])
-        if not self.linea.programar(self.tramo, Plan(paso, trozo, _tope(trozo, self.pico), destino, sigue, g, atendido, fichas), self.tardes > 0):
+        if not self.linea.programar(self.tramo, Plan(paso, trozo, _tope(trozo, self.pico), destino, sigue, g, atendido, fichas, self.e.a), self.tardes > 0):
             self._llego_tarde()
             return False
-        self.margen, self.tardes = self.ajustes["margen_s"], 0
+        self.margen, self.tardes, self.ruta_vieja = self.ajustes["margen_s"], 0, True
         self.avisar(f"  Lista: {paso.b.nombre} ({paso.candidata.tecnica.nombre}) en {max(0.0, self.linea.falta_plan()):.0f} s")
         return True
 
@@ -481,7 +647,7 @@ def iniciar(cfg: dict, inicio: str, perfil_pedido=None, semilla: int = 1, avisar
     limitar_equipo(perfil)
     dj = DJ(cfg, perfil, DetectorBeats(perfil, carpeta(cfg, "modelos"), cfg["beats"]), semilla, avisar)
     dj.bib.pedir(inicio)   # avisa antes de abrir el audio si no existe
-    salida = Parlantes(AJUSTES | (cfg["dj"].get("vivo") or {}))
+    salida = Aparte(AJUSTES | {k: v for k, v in cfg.get("app", {}).items() if k in DE_SALIDA} | (cfg["dj"].get("vivo") or {}))
     vivo = Vivo(dj, salida, avisar)
     avisar("Preparando la primera canción...")
     vivo.empezar(inicio)
