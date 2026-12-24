@@ -9,9 +9,9 @@ import numpy as np
 from dj_auto import tecnicas
 from dj_auto.huella import ganchos
 from dj_auto.motor import aprender, gusto, medir
-from dj_auto.motor.matriz import comparar, zonas
+from dj_auto.motor.matriz import ambiente, comparar, zonas
 
-FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "gusto", "curiosidad")
+FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente", "gusto", "curiosidad")
 
 
 @dataclass
@@ -52,7 +52,8 @@ def generar(a, b, cfg: dict, cuidar_coro: bool = True, ceder: bool = True) -> tu
             sale, entra = t.cruce(largo)
             propias = t.requisitos(ha, hb, m, largo, reglas)
             if cuidar_coro:
-                propias["A saldría en pleno coro"] = ~ganchos.corta_coro(ha, sale)[:, None]
+                propias["A saldría en pleno coro"] = ~np.any([ganchos.corta_coro(ha, x) for x in t.suelta_a(largo)], 0)[:, None]
+                propias["A se iría justo antes de su coro"] = ~ganchos.promete_coro(ha, sale)[:, None]
             for regla, mascara in (comunes_reglas | propias).items():
                 falla = vale & ~mascara
                 descartes[f"{t.nombre}: {regla}"] = descartes.get(f"{t.nombre}: {regla}", 0) + int(falla.sum())
@@ -60,6 +61,7 @@ def generar(a, b, cfg: dict, cuidar_coro: bool = True, ceder: bool = True) -> tu
             f = {k: np.broadcast_to(x, vale.shape) for k, x in t.factores(ha, hb, m, largo).items()}
             # A sale con su momento hit completo y B queda al frente en el suyo, o justo antes
             f["hit"] = 0.5 * ganchos.al_salir(ha, sale)[:, None] + 0.5 * ganchos.al_entrar(hb, entra, mc.get("entrada", "hit"))[None]
+            f["ambiente"] = ambiente(ha, hb, sale, entra)
             f["gusto"] = np.float64(gustos.get(t.nombre, gustos.get("", 0.5)))
             f["curiosidad"] = np.float64(gusto.curiosidad(cfg, t.nombre))
             mapas.append((t, largo, f, np.where(vale, _suma(f, mc["pesos"]), -np.inf)))
@@ -149,7 +151,7 @@ def tiempo(c, k: int) -> str:
 
 def explicar(c: Candidata, puesto: int, de: int) -> str:
     nombres = {"ritmo": "ritmos parecidos", "armonia": "notas compatibles", "frase": "cae en un cambio de frase",
-               "energia": "energía adecuada", "voz": "las voces no se estorban", "hit": "respeta el momento hit de las dos", "gusto": "técnica que sueles votar buena", "limpieza": "medidas lejos de los límites",
+               "energia": "energía adecuada", "voz": "las voces no se estorban", "hit": "respeta el momento hit de las dos", "ambiente": "sigue el ambiente que se está bailando", "gusto": "técnica que sueles votar buena", "limpieza": "medidas lejos de los límites",
                "variedad": "técnica no usada hace poco", "curiosidad": "técnica nueva que falta probar"}
     # Lo ya probado tiene curiosidad 0: eso no es una debilidad de la mezcla
     orden = sorted(((k, v) for k, v in c.factores.items() if k != "curiosidad" or v > 0.5), key=lambda x: -x[1])

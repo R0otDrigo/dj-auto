@@ -1,15 +1,16 @@
-"""Loop que se acorta: un tramo de A se repite cada vez más corto y cae B."""
+"""Loop que se acorta: la base de A se queda dando vueltas mientras B se asoma, se acorta al final y cae B."""
 
 import numpy as np
 
 from dj_auto.tecnicas import base as t
 
-PATRON = (4, 4, 2, 2, 1, 1, 0.5, 0.5, 0.25, 0.25, 0.25, 0.25)  # suma 16 beats
+PATRON = (4, 4, 4, 1, 1, 0.5, 0.5, 0.25, 0.25, 0.25, 0.25)  # suma 16 beats
+COMPLETOS = 3   # las vueltas largas suenan enteras: quitarles graves deja la mezcla opaca
 
 
 class Loop(t.Tecnica):
     nombre = "loop que se acorta"
-    descripcion = "Un tramo de A se repite cada vez más corto, pierde graves y cae B"
+    descripcion = "La base de A se queda dando vueltas mientras B se asoma; al final se acorta y cae B"
     largos = (16,)
 
     def cruce(self, largo):
@@ -44,11 +45,11 @@ class Loop(t.Tecnica):
             fin = ini + int(round(beats * beat))
             q = fin - posicion
             trozo = cruda[:3, ini: ini + q].copy()
-            if n >= 2:  # sube el filtro a medida que se acorta
+            if n >= COMPLETOS:  # sube el filtro a medida que se acorta
                 # Si la canción es casi todo graves, el filtro la dejaría muda: sube solo hasta donde aún se oiga
                 nivel = lambda x: 10 * np.log10(float((x.sum(0) ** 2).mean()) + 1e-12)
                 lleno, original = nivel(trozo), trozo
-                for paso_f in range(n, -1, -1):
+                for paso_f in range(n - COMPLETOS, -1, -1):
                     trozo = np.stack([t.sin_graves(c, 80 * 1.35 ** paso_f) for c in original])
                     if lleno - nivel(trozo) <= cfg["reglas"]["salto_intencional_db"]:
                         break

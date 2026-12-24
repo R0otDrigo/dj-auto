@@ -7,6 +7,7 @@ import json
 import re
 import time
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -117,6 +118,12 @@ def cercania(a: dict, ficha: dict, h: dict | None) -> float:
     return float(np.exp(-((r / 0.09) ** 2))) + (0.5 * _parecido_tonal(a["tono"], h["tono"]) if h else 0.25)
 
 
+def artista(ficha: dict) -> str:
+    """De "03 - Artista ft. Otro - Título" saca "artista"."""
+    partes = [p for p in Path(ficha.get("ruta", "")).stem.split(" - ") if not p.strip().isdigit()]
+    return _plano(re.split(r"\b(?:ft|feat|con)\b|&|,", partes[0], flags=re.I)[0]) if len(partes) > 1 else ""
+
+
 def _con(cfg: dict, a, desde: float, hasta: float) -> dict:
     """Copia de la configuración que solo permite salir de A entre dos segundos."""
     c = copy.copy(cfg)
@@ -150,6 +157,10 @@ class DJ:
     interrumpir = staticmethod(lambda validas: False)
     # Y por otra que recibe la muestra de A donde empezaría la mezcla y dice si todavía alcanza el tiempo
     alcanza = staticmethod(lambda origen: True)
+
+    turno, _ruta = 0, (None, [])   # lugar en la ola y última ruta calculada
+    hacia: list[dict] = []         # canciones pedidas que no cupieron con la que suena
+    motivos: Counter = Counter()   # qué reglas se rompen: dice dónde se va el tiempo
 
     def __init__(self, cfg: dict, perfil, detector, semilla: int = 1, avisar=print):
         self.cfg, self.perfil, self.detector, self.avisar = cfg, perfil, detector, avisar
@@ -188,7 +199,7 @@ class DJ:
 
     def ola(self, e: Estado) -> tuple[str, float | None]:
         """Entrada e intensidad que tocan ahora: varias suben, una llega al pico y luego se descansa."""
-        p = self.plan()
+        p, self.turno = self.plan(), e.turno
         return tuple(p["ola"][e.turno % len(p["ola"])]) if p else ("hit", None)
 
     def opciones(self, a, fichas: list[dict]) -> list[dict]:
@@ -198,8 +209,64 @@ class DJ:
             quedan.sort(key=lambda f: max(k for k, x in enumerate(self.tocadas) if x == f["id"]))
             quedan = quedan[: max(1, len(quedan) // 2)]
         h = {i: c.huella for (i, _), c in self.bib.listas.items()}
-        quedan.sort(key=lambda f: -cercania(a.huella, f, h.get(f["id"])))
+        def nota(f):
+            cerca = cercania(a.huella, f, h.get(f["id"]))
+            # Un puente tiene que estar cerca de los dos lados: vale lo que valga su lado peor
+            return min(cerca, 1.5 * self.acerca(f, h.get(f["id"]))) if self.hacia else cerca
+        quedan.sort(key=lambda f: -nota(f))
         return quedan[: self.cfg["dj"]["vecinas"]]
+
+    def acerca(self, ficha: dict, h: dict | None) -> float:
+        """Si un pedido no se dejó mezclar, cuánto ayuda esta canción a llegar a él (0 a 1)."""
+        if not self.hacia:
+            return 0.0
+        x, listas = h or {"bpm": ficha["bpm"], "tono": None}, {i: c.huella for (i, _), c in self.bib.listas.items()}
+        return max(cercania(x, f, listas.get(f["id"]) if h else None) for f in self.hacia) / 1.5
+
+    def ruta(self, e: Estado, cuantas: int | None = None) -> list[dict]:
+        """Las próximas canciones previstas. Es un plan, no una promesa: manda la mezcla que de verdad quede bien."""
+        return [{"id": f["id"], "nombre": Path(f.get("ruta", f["id"])).stem, "genero": genero(f) if "ruta" in f else ""} for f in self.planear(e.a, e.fichas, e.turno, cuantas)]
+
+    def planear(self, a, fichas: list[dict], turno: int, cuantas: int | None = None) -> list[dict]:
+        """Camino de canciones que se llevan bien una con otra, siguen la ola y no repiten artista seguido.
+
+        Mira varios caminos a la vez y se queda con el mejor: así no gasta pronto la única que une dos tempos.
+        Solo compara datos ya guardados, por eso sirve igual con 500 canciones.
+        """
+        cuantas = cuantas or self.cfg["dj"].get("ruta", 6)
+        clave = a.id, len(self.tocadas), turno, cuantas, len(fichas), fichas[0]["id"] if fichas else ""
+        if self._ruta[0] == clave:
+            return self._ruta[1]
+        quedan = [f for f in fichas if f["id"] not in self.tocadas and f["id"] != a.id]
+        if not quedan:   # ya sonaron todas: vuelven las más antiguas
+            self._ruta = clave, self.opciones(a, fichas)[:cuantas]
+            return self._ruta[1]
+        h = {i: c.huella for (i, _), c in self.bib.listas.items()}
+        plan, d = self.plan(), self.cfg["dj"]
+        fuerza = {i: float(np.median(x["f_densidad"]) + 0.02 * x["lufs"]) for i, x in h.items()}
+        orden = np.sort(list(fuerza.values()))
+        puesto = {i: float(np.searchsorted(orden, x) / max(1, len(orden) - 1)) for i, x in fuerza.items()}
+        quien = {f["id"]: artista(f) for f in quedan}
+        inicio = {"bpm": a.huella["bpm"], "tono": a.huella["tono"]}
+        propio = next((artista(f) for f in self.bib.fichas if f["id"] == a.id), "")
+        caminos = [(0.0, [], inicio, [propio])]
+        for n in range(min(cuantas, len(quedan))):
+            meta = plan["ola"][(turno + n) % len(plan["ola"])][1] if plan else None
+            nuevos = []
+            for nota, camino, x, artistas in caminos:
+                for f in quedan:
+                    if any(f is y for y in camino):
+                        continue
+                    hf = h.get(f["id"]) if x["tono"] is not None else None
+                    p = cercania(x, f, hf) - 0.3 * bool(quien[f["id"]] and quien[f["id"]] in artistas[-2:])
+                    if meta is not None:
+                        p -= 0.4 * abs(puesto.get(f["id"], 0.5) - meta)
+                    nuevos.append((nota + p, camino, f, artistas))
+            nuevos.sort(key=lambda y: -y[0])
+            caminos = [(p, c + [f], {"bpm": f["bpm"], "tono": h[f["id"]]["tono"] if f["id"] in h else None}, s + [quien[f["id"]]])
+                       for p, c, f, s in nuevos[:12]]
+        self._ruta = clave, caminos[0][1]
+        return self._ruta[1]
 
     def buscar_paso(self, a, fichas: list[dict], desde: float, hasta: float, ganancia: float, pronto: bool, simples: bool = False,
                     cuidar_coro: bool = True, insistir: bool = False, ola: tuple[str, float | None] = ("hit", None)) -> Paso | None:
@@ -210,6 +277,8 @@ class DJ:
         d, cfg = self.cfg["dj"], _con(self.cfg, a, desde, hasta)
         cfg["motor"]["entrada"] = ola[0]
         todas = []
+        # La ruta solo inclina la balanza en los cambios normales; un pedido manda sobre el plan
+        previstas = {} if pronto else {f["id"]: 1 / (1 + n) for n, f in enumerate(self.planear(a, fichas, self.turno))}
         for f in self.opciones(a, fichas):
             if self.interrumpir([]):
                 return None
@@ -223,12 +292,15 @@ class DJ:
             if simples:
                 cs = [c for c in cs if not c.tecnica.mezcla_larga]
             fuera = d.get("peso_ola", 0) * abs(self.intensidad(b) - ola[1]) if ola[1] is not None else 0.0
+            ayuda = 0.0 if pronto else d.get("peso_hacia", 0) * self.acerca(f, b.huella)
             for c in repartir(cs, 6):
                 c.espera = float(a.huella["tiempos"][a.huella["frag"][c.i]]) - desde
                 c.orden = c.previo + d["mirar_adelante"] * futuro - (0.25 * c.espera / max(1.0, hasta - desde) if pronto else 0)
                 c.orden -= (0.04 if c.tecnica.nombre == "inventada" else 0.08) * self.historial[-2:].count(c.tecnica.nombre)
+                c.orden += ayuda
+                c.orden -= d.get("castigo_lejos", 0) * (c.tecnica.nombre == "puente con eco" and not pronto)
                 c.tipo = self.tipo_entrada(b, c)
-                c.orden += d.get("peso_entrada", 0) * (c.tipo == ola[0]) - fuera
+                c.orden += d.get("peso_entrada", 0) * (c.tipo == ola[0]) - fuera + d.get("peso_ruta", 0) * previstas.get(b.id, 0)
                 todas.append((c, b, m))
         todas.sort(key=lambda x: -x[0].orden)
         # Alterna canciones para no gastar los intentos en una que no se deja mezclar
@@ -260,6 +332,7 @@ class DJ:
             c.medidas.pop("audio")
             if c.rotas:
                 self.rechazos += 1
+                self.motivos = self.motivos + Counter(re.sub(r"[-\d.,\[\] ]+", " ", x).strip() for x in c.rotas)
                 corridas[clave] = corridas.get(clave, 0) + any("beats separados" in x for x in c.rotas)
                 continue
             c.factores["limpieza"] = medir.limpieza(c.medidas, r, cfg["reglas"])
@@ -303,21 +376,27 @@ class DJ:
         for ancho, simples, cuidar in ((atender, False, True), (lejos, True, True), (lejos, False, False)):
             paso = self.buscar_paso(e.a, fichas, desde, min(tope, desde + ancho), e.g, True, simples, cuidar)
             if paso:
+                self.hacia = []
                 return paso
+        # La siguiente canción se elige para que sirva de puente hacia lo pedido
+        self.hacia = fichas
         return None
 
     def paso_normal(self, e: Estado, normal: tuple[float, float], tope: float) -> Paso | None:
         # Antes que cortar un coro, se busca más lejos en la canción
         pronto = max(self.ventana(e)[0], e.entro + 0.6 * (normal[0] - e.entro))   # y luego algo antes de lo previsto
-        for desde, hasta, cuidar in ((*normal, True), (normal[0], tope, True), (min(pronto, normal[0]), tope, True), (normal[0], tope, False)):
+        antes = ((min(pronto, normal[0]), normal[1], True),) if self.hacia else ()   # hay alguien esperando
+        for desde, hasta, cuidar in (*antes, (*normal, True), (normal[0], tope, True), (min(pronto, normal[0]), tope, True), (normal[0], tope, False)):
             paso = self.buscar_paso(e.a, e.fichas, desde, hasta, e.g, False, cuidar_coro=cuidar, ola=self.ola(e))
             if paso:
+                self.hacia = []
                 return paso
         # Último recurso antes de callar la música: sin atajos, y si no, con cualquier canción de la biblioteca
         for opciones in (e.fichas, self.bib.fichas):
             self.corridas = {}
             paso = self.buscar_paso(e.a, opciones, normal[0], tope, e.g, False, cuidar_coro=opciones is e.fichas, insistir=True, ola=self.ola(e))
             if paso:
+                self.hacia = []
                 return paso
         return None
 
@@ -382,6 +461,9 @@ class DJ:
                         e.fichas, atendido = self.bib.generos()[nuevo], pedido
                     else:
                         self.avisar(f"  '{pedido.texto}' no se deja mezclar con {a.nombre}: se intenta otra vez con la siguiente")
+                        # Se cambia antes de lo normal, pero nunca antes de que se hiciera el pedido
+                        cuanto = max(libre, en_cancion + 4 * beat, min(normal[0], e.entro + 0.6 * (normal[0] - e.entro)))
+                        normal = min(cuanto, tope), min(tope, max(normal[1], cuanto + 20))
             elif ultimo:
                 break
             if paso is None:
@@ -444,7 +526,7 @@ def crear(cfg: dict, inicio: str, minutos: float, pedidos: list[Pedido], perfil_
         mezclas.append(p | {"archivo": archivo, "medidas": p["medidas"] | {
             "inicio_s": round(i - desde, 2), "entrada_s": round(e - desde, 2), "fin_s": round(f - desde, 2)}})
     reporte = {"a": inicio, "b": "sesión continua", "completa": "sesion.wav", "minutos": round(len(x) / FS / 60, 1),
-               "canciones": r["canciones"], "perfil": perfil.nombre, "semilla": semilla, "rechazadas": r["rechazadas"],
+               "canciones": r["canciones"], "perfil": perfil.nombre, "semilla": semilla, "rechazadas": r["rechazadas"], "motivos_rechazo": dict(dj.motivos.most_common()),
                "segundos": {"total": round(segundos, 1)}, "mezclas": mezclas}
     (destino / "reporte.json").write_text(json.dumps(reporte, ensure_ascii=False, indent=1, default=_simple), "utf-8")
     avisar(f"{len(r['canciones'])} canciones, {reporte['minutos']} min en {destino} ({segundos:.0f} s)")

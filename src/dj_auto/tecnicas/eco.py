@@ -9,6 +9,9 @@ class Eco(t.Tecnica):
     nombre = "eco y salida"
     descripcion = "La última palabra de A se repite cada vez más suave mientras entra B"
 
+    def viable(self, a, b, i, j, largo, cfg):
+        return t.hay_anticipo(a, b, i, j, cfg)
+
     def requisitos(self, a, b, m, largo, reglas):
         return {
             "A sale en medio de una frase cantada": t.salida_limpia(a)[:, None],

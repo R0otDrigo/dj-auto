@@ -3,6 +3,8 @@
 A termina su momento y empieza un puente de varios compases. En cada compás se decide qué capas de cada canción
 suenan y con cuánta fuerza. Una búsqueda evolutiva prueba miles de recetas sobre la energía real de las capas,
 y solo la mejor se convierte en audio. B cae en su propio momento al terminar el puente.
+Siempre canta alguien: A termina sus frases sobre el puente y B toma el relevo. Además se sortean piezas sueltas
+(base en vuelta, eco, subida, freno, repetición) y una parte de las veces se ignora lo aprendido para descubrir algo.
 """
 
 from __future__ import annotations
@@ -14,11 +16,15 @@ from scipy.signal import butter, sosfiltfilt
 
 from dj_auto.motor import aprender
 from dj_auto.tecnicas import base as t
+from dj_auto.tecnicas import piezas
 
 NIVELES = np.array([0.0, 0.4, 0.7, 1.0])
 COLA = 2                 # compases en que A puede seguir debajo de B
-FILTROS = ("ninguno", "sube", "baja")
-REMATES = ("ninguno", "redoble", "respiro")
+FILTROS = ("ninguno", "sube")   # "baja" quitaba los agudos y dejaba la mezcla opaca
+REMATES = ("ninguno", "redoble", "respiro", "subida", "repite", "freno")
+BASES = ("viva", "vuelta")
+ECOS = ("no", "si")
+CRITERIOS = np.array([0.5, 0.5, 2.0, 4.0, 2.0, 1.6, 0.5, 1.2, 1.0, 1.2, 1.5, 0.8])
 POBLACION, VUELTAS = 500, 45
 
 
@@ -34,16 +40,20 @@ def energia_capas(h: dict, desde: int, beats: int, extra_db: float = 0.0) -> np.
 class Buscador:
     """Busca la mejor receta. Población de recetas = volúmenes de batería y melodía de A y B por compás + compás del bajo."""
 
-    def __init__(self, pa, pb, antes: float, despues: float, ritmo: float, armonia: float, azar, buenas=(), malas=()):
+    def __init__(self, pa, pb, antes: float, despues: float, ritmo: float, armonia: float, azar, buenas=(), malas=(), canta_a=0.0, canta_b=None, agudos=None):
         self.pa, self.pb, self.azar = pa, pb, azar
         self.puente = len(pa) - COLA
         self.ritmo, self.armonia = ritmo, armonia
+        n = self.puente + COLA
+        # Parte de cada compás en que suena la voz de cada una, ya decidida por el relevo
+        self.canta_a = np.broadcast_to(np.asarray(canta_a, float), n)
+        self.canta_b = np.arange(n) >= self.puente // 2 if canta_b is None else np.asarray(canta_b, float)
         db = lambda x: 10 * np.log10(x + 1e-9)
         self.meta = np.concatenate([np.linspace(db(antes), db(despues), self.puente + 1)[1:], np.full(COLA, db(despues))])
         # Cada transición nace con gustos algo distintos: por eso no salen todas iguales
-        self.pesos = aprender.heredar_pesos(buenas, np.array([0.5, 0.5, 2.0, 4.0, 2.0, 1.6, 0.5, 1.2, 1.0]), azar)
-        self.gusto = dict(zip(("energia", "salto", "ritmo", "choque", "doble", "juntas", "cambios", "vaiven", "plana"), self.pesos))
-        n = self.puente + COLA
+        self.pesos = aprender.heredar_pesos(buenas, CRITERIOS, azar)
+        self.gusto = dict(zip(("energia", "salto", "ritmo", "choque", "doble", "juntas", "cambios", "vaiven", "plana", "prepara", "suelta", "opaco"), self.pesos))
+        self.agudos = agudos   # (de A, de B, lo mínimo en dB) por compás y capa
         # Pocos padres por vez: así dos transiciones seguidas no salen de la misma familia
         elige = lambda rs, k: [rs[i] for i in azar.permutation(len(rs))[:k]]
         self.padres = [(aprender.al_largo(r["capas"], n), round(r["bajo"] * self.puente / max(1, len(r["capas"][0]) - COLA))) for r in elige(buenas, 3)]
@@ -60,9 +70,10 @@ class Buscador:
     def nota(self, v: np.ndarray, bajo: np.ndarray) -> np.ndarray:
         g, w, n = NIVELES[v] ** 2, self.gusto, v.shape[2]
         de_a = np.arange(n)[None] < bajo[:, None]
-        a = np.stack([g[:, 0] * self.pa[:, 0], de_a * self.pa[:, 1], g[:, 1] * self.pa[:, 2]])
+        a = np.stack([g[:, 0] * self.pa[:, 0], de_a * self.pa[:, 1], g[:, 1] * self.pa[:, 2],
+                      np.broadcast_to(self.canta_a * self.pa[:, 3], de_a.shape)])
         b = np.stack([g[:, 2] * self.pb[:, 0], ~de_a * self.pb[:, 1], g[:, 3] * self.pb[:, 2],
-                      np.broadcast_to((np.arange(n) >= self.puente // 2) * self.pb[:, 3], de_a.shape)])
+                      np.broadcast_to(self.canta_b * self.pb[:, 3], de_a.shape)])
         total = a.sum(0) + b.sum(0) + 1e-9
         db = 10 * np.log10(total)
         fuera = np.maximum(0, np.abs(db - self.meta) - 1.5).mean(1)
@@ -82,9 +93,21 @@ class Buscador:
         esperados = max(2, self.puente // 2 - 1)
         plana = np.maximum(0, 1 - (cambios[:, : self.puente - 1] > 0).sum(1) / esperados)
         d = np.diff(NIVELES[v], axis=2)
+        # Los dos compases antes de la caída son la preparación del hit de B: su melodía tiene que oírse
+        prepara = NIVELES[v[:, 3, max(0, self.puente - 2): self.puente]].mean(1)
+        # A se despide de a poco: perder de golpe más de la mitad de lo suyo se oye como un corte
+        suya = np.concatenate([np.ones((len(parte), 1)), parte[:, : self.puente]], 1)
+        suelta = np.maximum(0, -np.diff(suya, axis=1) - 0.45).max(1) / 0.55
+        opaco = 0.0
+        if self.agudos is not None:
+            ha, hb, piso = self.agudos
+            brillo = (g[:, 0] * ha[:, 0] + g[:, 1] * ha[:, 2] + self.canta_a * ha[:, 3]
+                      + g[:, 2] * hb[:, 0] + g[:, 3] * hb[:, 2] + self.canta_b * hb[:, 3])
+            opaco = np.maximum(0, piso - 2 - 10 * np.log10(brillo + 1e-12)).mean(1)
         vaiven = np.maximum(0, d[:, :2]).sum((1, 2)) + np.maximum(0, -d[:, 2:]).sum((1, 2))
         return (w["juntas"] * juntas - w["energia"] * fuera - w["salto"] * salto - w["ritmo"] * sin_ritmo - w["choque"] * choque
-                - w["doble"] * doble - w["cambios"] * muchos - w["vaiven"] * vaiven - w["plana"] * plana + self.parentesco(v))
+                - w["doble"] * doble - w["cambios"] * muchos - w["vaiven"] * vaiven - w["plana"] * plana
+                + w["prepara"] * prepara - w["suelta"] * suelta - w["opaco"] * opaco + self.parentesco(v))
 
     def parentesco(self, v: np.ndarray) -> np.ndarray:
         """Premia parecerse a una receta que gustó y castiga parecerse a una que no. Copiar igual no da más puntos."""
@@ -125,6 +148,11 @@ class Buscador:
         return v[k], int(bajo[k]), float(p[k])
 
 
+def agudos_capas(x: np.ndarray, marcas: np.ndarray) -> np.ndarray:
+    """Potencia de lo agudo por compás y capa (compases, 4). La diferencia entre muestras vecinas crece con la frecuencia."""
+    return np.array([(np.diff(np.diff(x[:, p:q], axis=1), axis=1) ** 2).mean((1, 2)) for p, q in zip(marcas[:-1], marcas[1:])])
+
+
 def barrido(x: np.ndarray, desde: int, hasta: int, modo: str, fin: int | None = None) -> np.ndarray:
     """Filtro que se mueve: cruza versiones con cortes cada vez más extremos. `fin`: donde la capa ya calló; después no se filtra."""
     if modo == "ninguno" or hasta <= desde:
@@ -148,23 +176,6 @@ def barrido(x: np.ndarray, desde: int, hasta: int, modo: str, fin: int | None = 
             y[u:v] += f[w: w + v - u] * np.clip(1 - np.abs(lugar[u:v] - k), 0, 1)[:, None]
     salida[p:q] = y
     return salida
-
-
-def nivelar(ya: np.ndarray, yb: np.ndarray, marcas: np.ndarray, puente: int, salto: float) -> np.ndarray:
-    """Mueve el volumen del puente como lo haría un DJ con el fader: ni se hunde ni explota. Fuera del puente no toca nada."""
-    from dj_auto.analisis.volumen import nivel, ponderar
-
-    y = ponderar(ya.sum(0) + yb.sum(0), t.FS) ** 2
-    compas = int(np.median(np.diff(marcas)))
-    mide = lambda p: nivel(y[max(0, p): p + compas])
-    antes, despues = mide(int(marcas[0]) - compas), mide(int(marcas[puente]))
-    ideal = np.linspace(antes, despues, puente + 2)[1:-1]
-    ahora = np.array([mide(int(p)) for p in marcas[:puente]])
-    falta = np.clip(ideal - ahora, -6, 6)
-    db = np.sign(falta) * np.maximum(0, np.abs(falta) - 0.4 * salto)  # deja pasar los cambios que no molestan
-    centros = [(int(p) + compas // 8, g) for p, g in zip(marcas[:puente], db)]
-    puntos = [(int(marcas[0]), 0.0), *centros, (int(marcas[puente]) - compas // 16, db[-1]), (int(marcas[puente]), 0.0)]
-    return 10 ** (t.curva(ya.shape[1], puntos) / 20)
 
 
 def redoble(x: np.ndarray, desde: int, beat: float) -> None:
@@ -307,10 +318,56 @@ class Inventada(t.Tecnica):
         antes = float(energia_capas(a.huella, k - 16, 16).sum(1).mean())
         despues = float(energia_capas(b.huella, kb, 16, igual).sum(1).mean())
         buenas, malas = aprender.familia(cfg)
-        busca = Buscador(pa, pb, antes, despues, float(m.ritmo[i, j]), float(m.armonia[i, j]), azar, buenas, malas)
+        experimento = bool(azar.random() < cfg["motor"].get("experimentar", 0))
+        if experimento:   # sin mirar lo aprendido: así se descubre lo que nadie votó todavía
+            buenas, malas = [], []
+        armonia = float(m.armonia[i, j])
+        sortea = lambda opciones, clave, inicial: aprender.sortear(opciones, clave, inicial, buenas, malas, azar)
+        # Muchas canciones se apagan solas al terminar su último coro. Ahí la base de ese coro se queda dando vueltas
+        vuelta, n = sortea(BASES, "base", (0.6, 0.4)), piezas.mejor_vuelta(a.huella, k)
+        se_apaga = False
+        if n:   # pierde fuerza o pierde los platillos: con el bombo solo, la mezcla suena opaca
+            p, q = t.muestras_beats(a.huella)[[k - n, k - n + 8]].astype(int)
+            coro, aqui = agudos_capas(a.capas, np.array([p, q]))[0, 0], agudos_capas(cruda, marcas[[0, puente]])[0, 0]
+            se_apaga = energia_capas(a.huella, k - n, 8)[:, 0].mean() > 2.5 * pa[:puente, 0].mean() or coro > 4 * aqui
+        if n and largo >= 8 and (vuelta == "vuelta" or se_apaga):
+            vuelta = "vuelta"
+            # Se cambia en `cruda`: la medida del ritmo tiene que mirar lo que de verdad suena
+            piezas.base_del_coro(a, k, n, rejilla, cruda[:2], cfg["motor"]["error_segmento_ms"])
+            piezas.base_en_vuelta(cruda[:2], marcas, 2, len(marcas) - 1)
+            pa[:, :2] = energia_capas(a.huella, k - n, 8)[np.arange(len(pa)) % 2, :2]
+        else:
+            vuelta = "viva"
+        ya, yb = cruda.copy(), e.cruda.copy()
+
+        # Las voces primero, porque la receta se arma alrededor de ellas
+        termina = 0.0 if t.salida_posible(a.huella)[i] else float(falta_frase(a.huella)[i])
+        if not termina:
+            aqui = a.huella["tiempos"][k]
+            for p, q in a.huella["frases"]:   # la frase que A empezó justo antes no llega a sonar
+                if p + 0.06 < aqui < q - 0.06:
+                    ya[t.VOZ] *= t.cambio(total, int(en_salida(p)), False, int(0.03 * t.FS))
+        # Si las notas chocan, la voz de B espera a la mitad
+        desde = max(e.desde, ini if armonia >= 0.45 else int(marcas[puente // 2]))
+        sale, entra, e.canta = t.relevo(a, b, ya[t.VOZ], e.cruda[t.VOZ], desde, ent, paso, cfg)
+        if e.canta:
+            calla_a = int(np.flatnonzero(sale[:, 0] < 1)[0]) if sale.min() < 1 else ent
+        else:   # sin un buen lugar para el relevo, A solo termina la frase que ya empezó
+            calla_a = int(ini + termina * paso + 0.05 * t.FS) if termina else ini
+            sale = t.cambio(total, calla_a, False, int(0.04 * t.FS) if termina else int(0.008 * t.FS))
+            entra = t.voz_en_huecos(a, b, ya[t.VOZ] * sale, e.cruda[t.VOZ], desde, ent, paso, cfg)
+        ya[t.VOZ] *= sale
+        yb[t.VOZ] *= entra
+        por_compas = lambda g: np.array([float(g[p:q].mean()) for p, q in zip(marcas[:-1], marcas[1:])])
+        db = lambda x: 10 * np.log10(float(x) + 1e-12)
+        cuatro = marcas[-1] - marcas[-5] if len(marcas) > 4 else int(16 * paso)
+        brillo = (agudos_capas(cruda, marcas), agudos_capas(e.cruda, marcas),
+                  min(db(agudos_capas(cruda, np.array([max(0, ini - cuatro), ini])).sum()), db(agudos_capas(e.cruda, np.array([ent, ent + cuatro])).sum())))
+        busca = Buscador(pa, pb, antes, despues, float(m.ritmo[i, j]), armonia, azar, buenas, malas, por_compas(sale), por_compas(entra), brillo)
         v, bajo, nota = busca.buscar()
-        filtro = aprender.sortear(FILTROS, "filtro", (0.4, 0.35, 0.25), buenas, malas, azar)
-        remate = aprender.sortear(REMATES, "remate", (0.4, 0.35, 0.25), buenas, malas, azar)
+        filtro = sortea(FILTROS, "filtro", (0.65, 0.35))
+        remate = sortea(REMATES, "remate", (0.2, 0.2, 0.1, 0.2, 0.2, 0.1))
+        con_eco = sortea(ECOS, "eco", (0.5, 0.5))
 
         def volumen(fila, inicial, suave):
             """Une los niveles de cada compás: con rampa de 2 beats la melodía y de golpe la batería."""
@@ -324,11 +381,10 @@ class Inventada(t.Tecnica):
                     ahora = nivel
             # Dos rampas seguidas podrían pisarse: se ordenan
             x = np.maximum.accumulate([p for p, _ in puntos])
-            return np.interp(np.arange(total), x, [q for _, q in puntos]).astype(np.float32)[:, None]
+            return t.curva(total, list(zip(x.tolist(), [q for _, q in puntos])))
 
         cambio_bajo = int(marcas[bajo])
         tiene_a, tiene_b = t.cambio(total, cambio_bajo, False), t.cambio(total, cambio_bajo, True)
-        ya, yb = cruda.copy(), e.cruda.copy()
         # Fuera de aquí la canción no suena: no hace falta filtrarla
         desde_b, fin_a = min(ini, e.desde), int(marcas[-1])
         # Los golpes graves van con la canción que lleva el bajo
@@ -336,38 +392,53 @@ class Inventada(t.Tecnica):
             y[t.BATERIA] = t.ceder_graves(y[t.BATERIA], si, no, desde_b if y is yb else 0, fin_a if y is ya else total) * volumen(fila, inicial, False)
         ya[t.BAJO] *= tiene_a
         yb[t.BAJO] *= tiene_b
-        ya[t.MELODIA] = barrido(ya[t.MELODIA], ini, ent, filtro, fin_a) * volumen(v[1], 1.0, True)
+        # El filtro llega tarde, cuando B ya sostiene la mezcla
+        ya[t.MELODIA] = barrido(ya[t.MELODIA], int(marcas[puente // 2]), ent, filtro, fin_a) * volumen(v[1], 1.0, True)
         sube = volumen(v[3], 0.0, True)
         limpia = t.cambio(total, ent, True, int(paso))
         yb[t.MELODIA] = t.ceder_graves(yb[t.MELODIA], limpia, 1 - limpia, desde_b, total, 200) * sube
-        termina = 0.0 if t.salida_posible(a.huella)[i] else float(falta_frase(a.huella)[i])
-        calla_a = int(ini + termina * paso + 0.05 * t.FS) if termina else ini
-        ya[t.VOZ] *= t.cambio(total, calla_a, False, int(0.04 * t.FS) if termina else int(0.008 * t.FS))
-        if not termina:
-            aqui = a.huella["tiempos"][k]
-            for p, q in a.huella["frases"]:   # la frase que A empezó justo antes no llega a sonar
-                if p + 0.06 < aqui < q - 0.06:
-                    ya[t.VOZ] *= t.cambio(total, int(en_salida(p)), False, int(0.03 * t.FS))
-        # La voz de B entra con una frase suya desde la mitad del puente
-        desde = max(e.desde, int(marcas[puente // 2]))
-        _, entra, e.canta = t.relevo(a, b, ya[t.VOZ], e.cruda[t.VOZ], desde, ent, paso, cfg)
-        yb[t.VOZ] *= entra
-
         ultimo = int(marcas[puente - 1])
         if v[0, puente - 1] == 0 and v[2, puente - 1] == 0:
-            remate = "ninguno"  # ya no hay batería que repetir ni que callar
+            remate = "ninguno" if remate in ("redoble", "respiro", "freno") else remate  # no hay batería que repetir ni que callar
+        if remate == "repite" and float((e.cruda[t.VOZ, ent: ent + int(paso)] ** 2).mean()) < 1e-5:
+            remate = "redoble" if v[0, puente - 1] or v[2, puente - 1] else "ninguno"   # B no canta al caer: no hay palabra que repetir
+        canta_b = int(np.argmax(entra[:, 0] > 0.5)) if entra.max() > 0.5 else ent
+        if con_eco == "si" and calla_a > ini and canta_b - calla_a >= 2 * paso:
+            piezas.eco(ya[t.VOZ], calla_a, paso, min(4, int((canta_b - calla_a) / paso)))
+        else:
+            con_eco = "no"
         if remate == "redoble":
             redoble((ya if v[0, puente - 1] >= v[2, puente - 1] else yb)[t.BATERIA], ultimo, (ent - ultimo) / 4)
         elif remate == "respiro":
             calla = t.curva(total, [(ent - 2 * paso - 400, 1), (ent - 2 * paso, 0), (ent - 400, 0), (ent, 1)])
             ya[t.BATERIA] *= calla
             yb[t.BATERIA] *= calla
+        elif remate == "subida":
+            n = min(ent - ini, int(8 * paso))
+            fuerza = float(np.sqrt(((ya + yb)[:, max(0, ent - n): ent].sum(0) ** 2).mean()))
+            yb[t.MELODIA, ent - n: ent] += piezas.subida(n, 0.25 * fuerza, azar)
+        elif remate == "repite":
+            trozo = piezas.repeticion(e.cruda[t.VOZ, ent: ent + int(paso) + 1], paso)
+            p = ent - len(trozo)
+            calla = t.curva(total, [(p - 400, 1), (p, 0), (ent - 1, 0), (ent, 1)])
+            ya[t.VOZ] *= calla
+            yb[t.VOZ] *= calla
+            yb[t.VOZ, p: ent] += trozo
+        elif remate == "freno":
+            for capa in (t.BATERIA, t.BAJO, t.MELODIA):
+                piezas.freno(ya[capa], int(ent - 2 * paso), ent)
+                ya[capa] *= 1 - t.cambio(total, ent, True)
+            yb[t.BATERIA] *= t.curva(total, [(ent - 2 * paso - 400, 1), (ent - 2 * paso, 0), (ent - 400, 0), (ent, 1)])
         db = t.dar_cuerpo(yb, cruda, ent, paso, cfg)
-        fader = nivelar(ya, yb, marcas, puente, cfg["reglas"]["salto_db"])
+        fader = t.nivelar(ya, yb, marcas, puente, cfg["reglas"]["salto_db"])
         ya *= fader
         yb *= fader
         extras = [x for x in (f"filtro que {filtro} en la melodía de A" if filtro != "ninguno" else "",
-                              {"redoble": "redoble de batería antes de caer B", "respiro": "la batería calla 2 beats antes de caer B"}.get(remate, "")) if x]
+                              {"redoble": "redoble de batería antes de caer B", "respiro": "la batería calla 2 beats antes de caer B",
+                               "subida": "subida de ruido que anuncia a B", "repite": "la primera palabra de B se repite antes de caer",
+                               "freno": "A se frena como un disco"}.get(remate, ""),
+                              "la base del coro de A se queda dando vueltas" if vuelta == "vuelta" else "", "eco en la última palabra de A" if con_eco == "si" else "",
+                              "experimento: esta receta no usa lo aprendido" if experimento else "") if x]
         if factor != 1:
             extras.append(f"A {'acelera' if factor > 1 else 'baja'} {abs(factor - 1) * 100:.0f} % poco a poco para encontrarse con B")
         if termina:
@@ -376,4 +447,4 @@ class Inventada(t.Tecnica):
             a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), a_golpes=cruda[0], b_golpes=e.cruda[0], inicio=ini, entrada=ent, fin=int(marcas[-1]), beat=paso,
             colocada=e, estirado=estirado, juntas=(max(ini, e.desde), int(marcas[-1])), uniones=sorted({ini, cambio_bajo, ent, ultimo}),
             notas=["Receta: " + contar(v, bajo, puente), *extras, *t.nota_anticipo(e), *t.nota_cuerpo(db)],
-            receta={"capas": v.tolist(), "bajo": bajo, "filtro": filtro, "remate": remate, "nota": round(nota, 3), "pesos": [round(float(x), 3) for x in busca.pesos]})
+            receta={"capas": v.tolist(), "bajo": bajo, "filtro": filtro, "remate": remate, "base": vuelta, "eco": con_eco, "experimento": experimento, "nota": round(nota, 3), "pesos": [round(float(x), 3) for x in busca.pesos]})

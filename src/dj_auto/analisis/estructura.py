@@ -18,7 +18,8 @@ def completar(cfg: dict, fichas: list[dict], avisar=print) -> int:
     sitio = carpeta(cfg, "modelos") / "songformer"
     python, repo = sitio / ".venv" / "Scripts" / "python.exe", sitio / "repo"
     base = carpeta(cfg, "biblioteca")
-    faltan = [f for f in fichas if not (base / f["id"] / "estructura.json").exists()]
+    # Una canción importada puede no tener aquí su archivo original
+    faltan = [f for f in fichas if not (base / f["id"] / "estructura.json").exists() and (carpeta(cfg, "musica") / f["ruta"]).is_file()]
     if not faltan:
         return 0
     if not (python.exists() and (repo / "model.safetensors").exists()):
@@ -31,6 +32,6 @@ def completar(cfg: dict, fichas: list[dict], avisar=print) -> int:
     with tempfile.TemporaryDirectory() as d:
         lista = Path(d) / "trabajos.json"
         lista.write_text(json.dumps(trabajos), "utf-8")
-        subprocess.run([sys.executable, "-X", "utf8", str(RAIZ / "herramientas" / "vigilar.py"), str(python), "-X", "utf8",
+        subprocess.run([sys.executable, "-X", "utf8", str(RAIZ / "herramientas" / "vigilar.py"), str(python), "-I", "-X", "utf8",
                         str(RAIZ / "herramientas" / "songformer" / "correr.py"), str(repo), str(lista)], check=False)
     return sum(Path(t["salida"]).exists() for t in trabajos)

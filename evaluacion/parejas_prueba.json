@@ -1,0 +1,167 @@
+{
+ "fijadas": "2026-12-24",
+ "semilla": 20261224,
+ "regla": "Fácil: mismo género y hasta 4 % de tempo. Difícil: otro género o más de 4 %, hasta 16 %. Ninguna se había mezclado ni votado. No se usan para diseñar ni para aprender.",
+ "parejas": [
+  {
+   "tipo": "facil",
+   "a": "a632616a2e4f71ff",
+   "b": "be55702a39b1fa73",
+   "nombre_a": "08 - Oscar D_León - Llorarás",
+   "nombre_b": "07 - Grupo Niche - Cali Pachanguero",
+   "diferencia_tempo": 0.022
+  },
+  {
+   "tipo": "facil",
+   "a": "512e1846a4ba124a",
+   "b": "2b62783bd27b5fd0",
+   "nombre_a": "02 - Wisin & Yandel - Rakata",
+   "nombre_b": "01 - Daddy Yankee - Gasolina",
+   "diferencia_tempo": 0.0
+  },
+  {
+   "tipo": "facil",
+   "a": "cc24aa1fb7a5162a",
+   "b": "4094eaa1393f5214",
+   "nombre_a": "03 - Rubén Blades y Willie Colón - Pedro Navaja",
+   "nombre_b": "04 - Willie Colón - Idilio",
+   "diferencia_tempo": 0.011
+  },
+  {
+   "tipo": "facil",
+   "a": "b1717a39ebf86618",
+   "b": "64e201775a108686",
+   "nombre_a": "03 - Wisin & Yandel ft. Aventura - Noche de Sexo",
+   "nombre_b": "04 - Don Omar - Dile",
+   "diferencia_tempo": 0.0
+  },
+  {
+   "tipo": "facil",
+   "a": "b413fae60c578ab1",
+   "b": "30d44d40a1592c3a",
+   "nombre_a": "04 - Chacalón y La Nueva Crema - Muchacho Provinciano",
+   "nombre_b": "05 - Juaneco y Su Combo - Ya Se Ha Muerto Mi Abuelo",
+   "diferencia_tempo": 0.024
+  },
+  {
+   "tipo": "facil",
+   "a": "9e5385092a575673",
+   "b": "c0620c0ea78b3207",
+   "nombre_a": "06 - Joe Arroyo - La Rebelión",
+   "nombre_b": "01 - Marc Anthony - Vivir Mi Vida",
+   "diferencia_tempo": 0.018
+  },
+  {
+   "tipo": "facil",
+   "a": "b60d52bd6f7be313",
+   "b": "3d6c3d047ef04f10",
+   "nombre_a": "03 - Los Hijos del Sol - Cariñito",
+   "nombre_b": "06 - Los Destellos - Elsa",
+   "diferencia_tempo": 0.038
+  },
+  {
+   "tipo": "facil",
+   "a": "4094eaa1393f5214",
+   "b": "7e2bdbecc348c589",
+   "nombre_a": "04 - Willie Colón - Idilio",
+   "nombre_b": "02 - Héctor Lavoe - El Cantante",
+   "diferencia_tempo": 0.035
+  },
+  {
+   "tipo": "facil",
+   "a": "a632616a2e4f71ff",
+   "b": "c0620c0ea78b3207",
+   "nombre_a": "08 - Oscar D_León - Llorarás",
+   "nombre_b": "01 - Marc Anthony - Vivir Mi Vida",
+   "diferencia_tempo": 0.029
+  },
+  {
+   "tipo": "facil",
+   "a": "be55702a39b1fa73",
+   "b": "7e2bdbecc348c589",
+   "nombre_a": "07 - Grupo Niche - Cali Pachanguero",
+   "nombre_b": "02 - Héctor Lavoe - El Cantante",
+   "diferencia_tempo": 0.025
+  },
+  {
+   "tipo": "dificil",
+   "a": "30d44d40a1592c3a",
+   "b": "be55702a39b1fa73",
+   "nombre_a": "05 - Juaneco y Su Combo - Ya Se Ha Muerto Mi Abuelo",
+   "nombre_b": "07 - Grupo Niche - Cali Pachanguero",
+   "diferencia_tempo": 0.139
+  },
+  {
+   "tipo": "dificil",
+   "a": "e37153a29003201a",
+   "b": "4a533673d71e7ff9",
+   "nombre_a": "03 - Proyecto Uno - El Tiburón",
+   "nombre_b": "02 - Romeo Santos - Propuesta Indecente",
+   "diferencia_tempo": 0.06
+  },
+  {
+   "tipo": "dificil",
+   "a": "cc24aa1fb7a5162a",
+   "b": "b60d52bd6f7be313",
+   "nombre_a": "03 - Rubén Blades y Willie Colón - Pedro Navaja",
+   "nombre_b": "03 - Los Hijos del Sol - Cariñito",
+   "diferencia_tempo": 0.032
+  },
+  {
+   "tipo": "dificil",
+   "a": "03dcf812062657b3",
+   "b": "b413fae60c578ab1",
+   "nombre_a": "08 - Bad Bunny - Tití Me Preguntó",
+   "nombre_b": "04 - Chacalón y La Nueva Crema - Muchacho Provinciano",
+   "diferencia_tempo": 0.042
+  },
+  {
+   "tipo": "dificil",
+   "a": "c0620c0ea78b3207",
+   "b": "4c1e6dacf8dfe1fb",
+   "nombre_a": "01 - Marc Anthony - Vivir Mi Vida",
+   "nombre_b": "06 - J Balvin - Ginza",
+   "diferencia_tempo": 0.029
+  },
+  {
+   "tipo": "dificil",
+   "a": "bd181b3958666779",
+   "b": "ff7f35b465218cd7",
+   "nombre_a": "05 - Celia Cruz - La Vida Es Un Carnaval",
+   "nombre_b": "01 - Grupo 5 - Motor y Motivo",
+   "diferencia_tempo": 0.061
+  },
+  {
+   "tipo": "dificil",
+   "a": "5e17713397c71244",
+   "b": "df040167cb9bc99c",
+   "nombre_a": "01 - Elvis Crespo - Suavemente",
+   "nombre_b": "02 - Corazón Serrano - Vete",
+   "diferencia_tempo": 0.041
+  },
+  {
+   "tipo": "dificil",
+   "a": "b1717a39ebf86618",
+   "b": "29985b0422513e3b",
+   "nombre_a": "03 - Wisin & Yandel ft. Aventura - Noche de Sexo",
+   "nombre_b": "07 - Los Ángeles Azules - 17 Años",
+   "diferencia_tempo": 0.04
+  },
+  {
+   "tipo": "dificil",
+   "a": "e599460f8706f5fa",
+   "b": "ff2f11797118931c",
+   "nombre_a": "02 - Juan Luis Guerra - La Bilirrubina",
+   "nombre_b": "01 - Aventura - Obsesión",
+   "diferencia_tempo": 0.022
+  },
+  {
+   "tipo": "dificil",
+   "a": "512e1846a4ba124a",
+   "b": "a632616a2e4f71ff",
+   "nombre_a": "02 - Wisin & Yandel - Rakata",
+   "nombre_b": "08 - Oscar D_León - Llorarás",
+   "diferencia_tempo": 0.063
+  }
+ ]
+}

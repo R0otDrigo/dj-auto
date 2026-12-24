@@ -1,0 +1,22 @@
+DJ Auto: piezas de otros autores
+
+Cada pieza conserva su propia licencia. Los textos están en esta misma carpeta.
+
+Con condiciones LGPL
+- FFmpeg (LGPL 3.0): programa aparte, en la carpeta ffmpeg del programa. Lee los archivos de música. Se compiló sin partes GPL.
+  Código fuente: {FFMPEG}
+  La configuración exacta está en ffmpeg\COMPILACION.txt.
+- Qt 6 y PySide6 (LGPL 3.0): bibliotecas de la ventana, en python\Lib\site-packages\PySide6 y shiboken6.
+  Código fuente: https://download.qt.io/official_releases/qt/ y https://code.qt.io/cgit/pyside/pyside-setup.git/
+- soxr (LGPL 2.1 o posterior): https://github.com/dofuuz/python-soxr
+- libsndfile (LGPL 2.1 o posterior), dentro de soundfile: https://github.com/libsndfile/libsndfile
+Puedes cambiar estas bibliotecas por versiones tuyas: son archivos sueltos y el programa carga los que encuentre en su lugar.
+
+Modelo incluido
+- Beat This! (CPJKU, licencia MIT, código y pesos): https://github.com/CPJKU/beat_this
+  Sus autores avisan que parte del material con que se entrenó tiene derechos de autor.
+
+Modelos que NO vienen aquí y se bajan de su fuente oficial
+- Demucs (código MIT): sus autores no publican una licencia clara para los pesos. https://huggingface.co/adefossez/HTDemucs
+- SongFormer (CC BY 4.0), que incluye MuQ (CC BY-NC 4.0, sin uso comercial) y MusicFM: https://huggingface.co/ASLP-lab/SongFormer
+  Es opcional y solo se instala si lo pides.

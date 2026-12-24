@@ -1,0 +1,128 @@
+{
+ "demucs": {
+  "htdemucs.yaml": {
+   "url": "https://huggingface.co/adefossez/HTDemucs/resolve/cbc8a9b1a87023b7fd74e7b3412e6321c0eab003/htdemucs.yaml",
+   "bytes": 21,
+   "sha256": "239c445d0b14454d541ad8bd9bb271c9e536d267e8a4625208744cbb2e7bb66c"
+  },
+  "955717e8.safetensors": {
+   "url": "https://huggingface.co/adefossez/HTDemucs/resolve/cbc8a9b1a87023b7fd74e7b3412e6321c0eab003/955717e8.safetensors",
+   "bytes": 84025440,
+   "sha256": "d9fa14133cfcc034a6758923bb3a8ca9f8dfd0b582134643bbf83f72c17576dd"
+  }
+ },
+ "songformer": {
+  "config.json": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/config.json",
+   "bytes": 655,
+   "sha256": "912c39afb6543fedfd47f27eb1596ed971bb4911e374e24e9ffe329bf6cb303d"
+  },
+  "configuration_songformer.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/configuration_songformer.py",
+   "bytes": 736,
+   "sha256": "8d4b5660645901c0a54ffb3a7b7e4667e35b572981c3b203fbdc04a614e210fa"
+  },
+  "dataset/custom_types.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/dataset/custom_types.py",
+   "bytes": 358,
+   "sha256": "93510ccd1b7d4b7ab06f9a15ff04dac557d7aab9b5a36d68fb5881a7e04844c3"
+  },
+  "dataset/label2id.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/dataset/label2id.py",
+   "bytes": 3341,
+   "sha256": "beae7c16d5878c42772be06fc1ac307d8d55b56ce7aa395864b2263d9c5b6e83"
+  },
+  "model.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/model.py",
+   "bytes": 18578,
+   "sha256": "d0e32c179f044ccca553375bf31d71c3fc24ff2c723f0e2dbb3f77bc867bb28a"
+  },
+  "model_config.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/model_config.py",
+   "bytes": 2725,
+   "sha256": "3676ead26f900d664dc89d86a216482e778833a65f2279fb8e726b61290680f6"
+  },
+  "modeling_songformer.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/modeling_songformer.py",
+   "bytes": 12436,
+   "sha256": "904c8e650f753c918038ac24e776df94464df61de911bf5d35eb1a0f17e83cb3"
+  },
+  "msd_stats.json": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/msd_stats.json",
+   "bytes": 2531,
+   "sha256": "10a2ca43de6b94522bfb651fdfccc2336d89a8a746af0a597528f66f56e64586"
+  },
+  "muq_config2.json": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/muq_config2.json",
+   "bytes": 3719,
+   "sha256": "8de4a64926105f3377d715615e59f6798db60bcae94a9aa45d21edb18fc370fa"
+  },
+  "musicfm/LICENSE": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/musicfm/LICENSE",
+   "bytes": 12888,
+   "sha256": "5684e11c103b652a5fc59a2cc930c4bb63b5d4aa497e8519aaeb147bc4d34877"
+  },
+  "musicfm/model/__init__.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/musicfm/model/__init__.py",
+   "bytes": 2,
+   "sha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070"
+  },
+  "musicfm/model/musicfm_25hz.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/musicfm/model/musicfm_25hz.py",
+   "bytes": 8615,
+   "sha256": "33071676d19f953318ead3099bead5a44f40ec455fb4ff550d9d7d0616a215a1"
+  },
+  "musicfm/modules/__init__.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/musicfm/modules/__init__.py",
+   "bytes": 2,
+   "sha256": "75a11da44c802486bc6f65640aa48a730f0f684c5c07a42ba3cd1735eb3fb070"
+  },
+  "musicfm/modules/conv.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/musicfm/modules/conv.py",
+   "bytes": 3154,
+   "sha256": "585705a6450db374e8c411034e846491f7f48d4ed0516fbf8d3b84855ef0d7d1"
+  },
+  "musicfm/modules/features.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/musicfm/modules/features.py",
+   "bytes": 1869,
+   "sha256": "aa8e99711f4a4eab522ff89fe86fc27e281e373ed0ae416743736da229f171da"
+  },
+  "musicfm/modules/flash_conformer.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/musicfm/modules/flash_conformer.py",
+   "bytes": 95453,
+   "sha256": "c0bf5df817a9c50e4706b4414b75e5399bcbdf89cec3a03de05f5ad8d0b3abfb"
+  },
+  "musicfm/modules/random_quantizer.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/musicfm/modules/random_quantizer.py",
+   "bytes": 3055,
+   "sha256": "2ffae390fbf7fefa8a62000ba0490af92ecc001d3b5715fb98f7a1e1578c2aa2"
+  },
+  "postprocessing/functional.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/postprocessing/functional.py",
+   "bytes": 2567,
+   "sha256": "0bafe5406ee38fefabdf4537c5c0572331e717e950bf05c4ee3d9c6a5be6b898"
+  },
+  "postprocessing/helpers.py": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/postprocessing/helpers.py",
+   "bytes": 3732,
+   "sha256": "06f970fdcf42e02b4ae9395a69a5a902ec96ecc2aaa38a949ecc34517984ffbb"
+  },
+  "conformer_config.json": {
+   "url": "https://huggingface.co/facebook/wav2vec2-conformer-rope-large-960h-ft/resolve/6b36ef01c6443c67ae7ed0822876d091ab50e4aa/config.json",
+   "bytes": 2239,
+   "sha256": "7a63cb5706c9a37483f1973a3c226d54eb504ce15cf62cb52637019540c8a75d"
+  },
+  "model.safetensors": {
+   "url": "https://huggingface.co/ASLP-lab/SongFormer/resolve/a75880ed1b7375ac71860ec6c4fc9c899cf99515/model.safetensors",
+   "bytes": 2755035132,
+   "sha256": "8dcabf4ea19973edd51b9e5794004775fa7e8de3ecfa07eb1dbce00f516ce7f7"
+  }
+ },
+ "beats": {
+  "beat_this-final0.ckpt": {
+   "url": "https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt",
+   "bytes": 81058141,
+   "sha256": "8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331"
+  }
+ }
+}

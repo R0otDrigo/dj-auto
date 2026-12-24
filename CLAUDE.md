@@ -16,12 +16,15 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 ## Comandos (PowerShell, desde la raíz)
 
 ```powershell
+.venv\Scripts\dj-auto.exe app                     # la ventana del programa
 .venv\Scripts\dj-auto.exe analizar --max 10      # analiza lo nuevo de musica/
 .venv\Scripts\dj-auto.exe analizar --perfil basico --repetir   # sin GPU y con 4 núcleos
 .venv\Scripts\dj-auto.exe revisar                # página para escuchar, votar y corregir
 .venv\Scripts\dj-auto.exe mezclar Rakata "Don Omar - Dile"   # 5 transiciones con reporte
 .venv\Scripts\dj-auto.exe dj Cumbia --minutos 8 --pedido "4:00=Gasolina"   # sesión que se mezcla sola
 .venv\Scripts\dj-auto.exe vivo Reggaetón --ritmo normal   # por los parlantes, con pedidos por consola
+.venv\Scripts\dj-auto.exe base dembow Rakata Dile Ginza   # un edit: varias canciones sobre un solo ritmo
+.venv\Scripts\dj-auto.exe exportar fiesta.djauto   # biblioteca ya analizada para otra PC (allá: importar)
 .venv\Scripts\dj-auto.exe aprendido              # qué ha aprendido de los votos
 .venv\Scripts\dj-auto.exe escuchar               # página para opinar y prueba a ciegas
 .venv\Scripts\dj-auto.exe resultados             # resultado a ciegas
@@ -34,7 +37,7 @@ Python vive en `.python/` porque en AppData la app de Claude lo deja en una carp
 
 Mapa del código: `modelos\graphify\.venv\Scripts\graphify.exe extract src --code-only --out .` y luego `graphify.exe explain "Buscador"`.
 
-Todo trabajo pesado va con vigilante, para no colgar la PC: `.venv\Scripts\python.exe herramientas\vigilar.py <ruta completa del programa> ...`
+Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memoria libre): `.venv\Scripts\python.exe herramientas\vigilar.py <ruta completa del programa> ...`
 
 ## Código
 
@@ -46,8 +49,11 @@ Todo trabajo pesado va con vigilante, para no colgar la PC: `.venv\Scripts\pytho
 - Las correcciones se guardan aparte del análisis automático y no se pierden al volver a analizar.
 - `analisis/capas.py`: Demucs. `huella/`: rasgos por fragmento, voz y secciones. `huella/cancion.py` guarda todo en caché. `huella/ganchos.py`: momento hit.
 - `motor/`: `matriz.py` compara, `mezclar.py` elige, `estirar.py` ajusta tempo, `medir.py` aplica reglas duras, `sesion.py` escribe, `dj.py` arma sesiones continuas, `gusto.py` aprende de los votos.
-- `motor/vivo.py`: un hilo toca y otro calcula; nunca deja silencio. `motor/aprender.py`: modelo del gusto y recetas que heredan de las votadas buenas.
-- `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo.
+- `motor/vivo.py`: un hilo toca y otro calcula; nunca deja silencio. `motor/servicio.py`: el motor como proceso aparte para la ventana (JSON por línea). `motor/aprender.py`: modelo del gusto y recetas que heredan de las votadas buenas.
+- `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo. `piezas.py` no es técnica: subidas, frenos, ecos y la base en vuelta.
+- `motor/base_ritmo.py`: edits con base. `portatil.py`: exportar e importar. `ajustes.py`: lo que el usuario elige en la ventana.
+- `app/ventana/`: ventana en PySide6; nunca calcula audio, solo habla con el servicio. `herramientas/empacar.py`: arma el instalador.
+- `pruebas/test_transiciones.py`: cada queja del usuario al escuchar, convertida en prueba.
 - `app/evaluar.py`: página de escucha. `servidor.py`: servidor local común.
 - Cierra las páginas abiertas antes de `uv sync`: bloquean `dj-auto.exe`.
 - `analisis/estructura.py` y `herramientas/songformer/`: coros con SongFormer en su propio entorno (`modelos/songformer/`).

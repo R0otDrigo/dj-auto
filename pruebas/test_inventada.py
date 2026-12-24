@@ -151,6 +151,8 @@ def test_vigilante_detiene_y_deja_pasar(monkeypatch, tmp_path):
     monkeypatch.setattr(vigilar, "RAM_LIBRE_GB", 0.0)
     monkeypatch.setattr(vigilar, "RAM_MINIMA_GB", 0.0)
     monkeypatch.setattr(vigilar, "tarjeta", bien)
+    monkeypatch.setattr(vigilar, "RAM_PARA_EMPEZAR_GB", 0.0)
+    monkeypatch.setenv("DJ_AUTO_TURNO", "1")   # aquí se prueba el corte; el turno tiene su propia prueba
     assert corre("print(1)")[0] == 0
     # Un programa que abre un hijo: los dos deben morir, y pronto
     nota = tmp_path / "hijo.txt"
@@ -174,6 +176,28 @@ def test_vigilante_detiene_y_deja_pasar(monkeypatch, tmp_path):
         c.setattr(vigilar, "SIN_RESPUESTA_S", 1.5)
         codigo, tardo = corre(largo)
     assert codigo == 3 and tardo < 8
+
+
+def test_vigilante_espera_turno_y_memoria(monkeypatch, tmp_path):
+    import os
+    import sys
+    import threading
+    import time
+
+    sys.path.insert(0, "herramientas")
+    import vigilar
+
+    monkeypatch.setattr(vigilar.tempfile, "gettempdir", lambda: str(tmp_path))   # un turno propio de esta prueba
+    monkeypatch.delenv("DJ_AUTO_TURNO", raising=False)
+    primero = vigilar.turno()
+    assert os.environ["DJ_AUTO_TURNO"] == "1" and vigilar.turno() is None   # lo que abre el primero no se espera a sí mismo
+    monkeypatch.delenv("DJ_AUTO_TURNO")
+    threading.Timer(1.2, primero.close).start()
+    t0 = time.monotonic()
+    segundo = vigilar.turno()
+    assert 1.0 < time.monotonic() - t0 < 6
+    segundo.close()
+    assert vigilar.espacio(0.0) and not vigilar.espacio(10.0**6, 0.0)
 
 
 def test_la_medida_no_se_aprueba_sola():

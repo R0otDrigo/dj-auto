@@ -87,10 +87,11 @@ def _distancia(m: Mezcla, ta: np.ndarray, tb: np.ndarray) -> float:
         d = np.abs(ta[:, None] - tb[None]).min(1) / FS * 1000
         return float(np.percentile(d, 90))
     # Sin ritmos juntos: el primer beat de B contra donde caería el siguiente de A
-    ta, tb = ta[ta <= m.entrada + 4.2 * m.beat][-12:], tb[tb >= m.entrada - 0.1 * m.beat][:9]
+    en = m.entrada if m.ritmo_en is None else m.ritmo_en
+    ta, tb = ta[ta <= en + 4.2 * m.beat][-12:], tb[tb >= en - 0.1 * m.beat][:9]
     if len(ta) < 5 or len(tb) < 5:
         return float("nan")
-    recta = lambda t: _ajustar(t, m.entrada)
+    recta = lambda t: _ajustar(t, en)
     return abs(recta(ta) - recta(tb)) / FS * 1000
 
 
@@ -113,18 +114,42 @@ def hueco(y: np.ndarray, m: Mezcla, caida_db: float) -> float:
     return _racha(db < np.median(db) - caida_db) * 5.0
 
 
-def terminar(m: Mezcla, cfg: dict) -> tuple[np.ndarray, float]:
-    """Suma y ajusta el volumen general sin limitador: nunca satura."""
+def cuerpo(m: Mezcla, ponderada: np.ndarray | None = None) -> dict:
+    """Lo que se siente al oír el puente: si suena opaco (sin agudos), vacío (sin fuerza), cuánto dura y cuánto cambia la batería."""
+    from scipy.signal import butter, sosfilt
+
+    x, n = m.a.sum(0) + m.b.sum(0), FS // 10
+    e = lambda y: (y[: len(y) // n * n].reshape(-1, n, y.shape[1]) ** 2).mean((1, 2))
+    # Ventana de un compás: así un platillo que suena una vez por compás no parece ir y venir
+    w = max(5, int(round(4 * m.beat / n)))
+    suave = lambda y: 10 * np.log10(np.convolve(np.pad(y, (w // 2, w - 1 - w // 2), "edge"), np.ones(w) / w, "valid") + 1e-9)
+    todo, agudos = suave(e(ponderar(x, FS) if ponderada is None else ponderada)), suave(e(sosfilt(butter(4, 4000, "highpass", fs=FS, output="sos"), x, axis=0)))
+    i, f, fin = m.inicio // n, m.fin // n, len(todo)
+    antes, despues = slice(max(0, i - 100), max(5, i)), slice(min(f + 10, fin - 20), min(fin, f + 110))
+    puente = slice(max(0, i - 5), min(fin, f + 20))
+    menor = lambda y: min(np.median(y[antes]), np.median(y[despues]))   # contra la más suave de las dos
+    # Una canción casi sin agudos no se puede opacar: ahí la medida no dice nada
+    tiene = menor(agudos) > menor(todo) - 30
+    golpe = lambda y, z: float(10 * np.log10(np.median(e(y[0])[z]) + 1e-9))
+    return {"opaco_s": round(_racha(agudos[puente] < menor(agudos) - 6) * 0.1 / v.CUADRO_S, 1) if tiene else 0.0,
+            "vacio_s": round(_racha(todo[puente] < menor(todo) - 6) * 0.1 / v.CUADRO_S, 1),
+            "dura_s": round((m.fin - m.inicio) / FS, 1),
+            "bateria_db": round(float(np.clip(golpe(m.b, despues) - golpe(m.a, antes), -20, 20)), 1)}
+
+
+def terminar(m: Mezcla, cfg: dict) -> tuple[np.ndarray, float, np.ndarray]:
+    """Suma y ajusta el volumen general sin limitador: nunca satura. Devuelve también la mezcla filtrada como la oye el oído."""
     x = m.a.sum(0) + m.b.sum(0)
     pico = float(np.abs(x).max())
     from dj_auto.analisis.volumen import lufs
 
-    g = min(10 ** ((cfg["motor"]["volumen_lufs"] - lufs(x, FS)) / 20), cfg["motor"]["pico_maximo"] / max(pico, 1e-6))
-    return (x * g).astype(np.float32), g
+    oida = ponderar(x, FS)
+    g = min(10 ** ((cfg["motor"]["volumen_lufs"] - lufs(x, FS, oida)) / 20), cfg["motor"]["pico_maximo"] / max(pico, 1e-6))
+    return (x * g).astype(np.float32), g, oida
 
 
 def medir(m: Mezcla, a, b, detector, cfg: dict) -> dict:
-    x, g = terminar(m, cfg)
+    x, g, oida = terminar(m, cfg)
     beat_s = m.beat / FS
     h = cfg["huella"]
     igual = 20 * np.log10(max(1e-6, 10 ** (np.clip(a.huella["lufs"] - b.huella["lufs"], -9, 9) / 20)))
@@ -135,7 +160,7 @@ def medir(m: Mezcla, a, b, detector, cfg: dict) -> dict:
     ref = lambda c: float(np.percentile(c.huella["db"][:, BAJO], 75))
     ba, bb = _db(m.a[BAJO]) > ref(a) - 12, _db(m.b[BAJO]) > ref(b) + igual - 12
 
-    y = ponderar(x, FS) ** 2
+    y = (oida * g) ** 2
     cuatro, detalle = int(4 * m.beat), {}
     saltos = [nivel(y[u: u + cuatro]) - nivel(y[max(0, u - cuatro): u])
               for u in sorted({m.inicio, m.entrada, m.fin}) if u + cuatro <= len(y)]
@@ -145,6 +170,7 @@ def medir(m: Mezcla, a, b, detector, cfg: dict) -> dict:
         "separacion_ms": round(separacion(m, detector, detalle, cfg["reglas"]["confirmar_ms"]), 1),
         **detalle,
         "estirado": round(m.estirado, 3),
+        **cuerpo(m, oida),
         "hueco_s": round(hueco(y, m, cfg["reglas"]["hueco_db"]), 2),
         "salto_db": round(max(saltos, key=abs), 1) if saltos else 0.0,
         "pico": round(float(np.abs(x).max()), 3),
@@ -168,6 +194,12 @@ def reglas_rotas(med: dict, m: Mezcla, reglas: dict) -> list[str]:
         r.append(f"una canción se estira {med['estirado'] * 100:.1f} %")
     if med.get("hueco_s", 0) > reglas["hueco_s"]:
         r.append(f"hueco casi en silencio de {med['hueco_s']} s")
+    if med.get("dura_s", 99) < reglas.get("mezcla_min_s", 0):
+        r.append(f"cambio brusco: dura {med['dura_s']} s")
+    if med.get("opaco_s", 0) > reglas.get("opaco_s", 99):
+        r.append(f"suena opaco {med['opaco_s']} s")
+    if med.get("vacio_s", 0) > reglas.get("vacio_s", 99):
+        r.append(f"se siente vacío {med['vacio_s']} s")
     if med["pico"] >= 1:
         r.append("saturación")
     if med["clics_en"]:

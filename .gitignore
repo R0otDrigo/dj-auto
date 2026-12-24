@@ -7,10 +7,15 @@ modelos/
 *.mp3
 *.flac
 *.m4a
+*.djauto
 *.onnx
 *.ckpt
 *.pt
 *.safetensors
+
+# Ajustes y registros de esta PC
+/ajustes.json
+/registros/
 
 # Entorno
 .python/

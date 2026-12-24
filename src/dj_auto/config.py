@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,9 +17,18 @@ def cargar(ruta: Path | None = None) -> dict:
         return yaml.safe_load(f)
 
 
+def carpeta_datos() -> Path:
+    """Donde se escribe: biblioteca, votos, ajustes y registros. El instalador la separa del programa con DJ_AUTO_DATOS."""
+    return Path(os.environ.get("DJ_AUTO_DATOS") or RAIZ)
+
+
 def carpeta(cfg: dict, nombre: str) -> Path:
     ruta = Path(cfg["rutas"][nombre])
-    return ruta if ruta.is_absolute() else RAIZ / ruta
+    if ruta.is_absolute():
+        return ruta
+    propia = carpeta_datos() / ruta
+    # Los modelos pueden venir con el programa: solo se leen
+    return RAIZ / ruta if nombre == "modelos" and not propia.exists() and (RAIZ / ruta).exists() else propia
 
 
 def prueba_fase0(cfg: dict) -> tuple[set[str], int]:

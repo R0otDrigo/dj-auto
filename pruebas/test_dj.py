@@ -8,7 +8,9 @@ import pytest
 from conftest import FS
 from test_motor import CFG, detector, falsa  # noqa: F401
 
+from dj_auto import config
 from dj_auto.huella import ganchos
+from dj_auto.motor import dj as dj_mod
 from dj_auto.motor import gusto
 from dj_auto.motor.dj import DJ, Estado, Pedido
 
@@ -142,3 +144,53 @@ def test_la_ola_se_repite_y_un_pedido_no_la_mueve():
     for e.turno in range(2 * len(ola)):
         vistos.append(list(dj.ola(e)))
     assert vistos == ola + ola and {x[0] for x in ola} == {"inicio", "antes", "hit"}
+
+
+def test_la_ruta_aguanta_500_canciones():
+    """Rápida, sin repetir canción ni artista seguido, y con tempos que se pueden unir."""
+    import time
+    from types import SimpleNamespace
+
+    z = np.random.default_rng(0)
+    fichas = [{"id": str(k), "ruta": f"x/{k:03d} - Artista {k % 90} - Tema {k}.mp3", "genero": "x",
+               "bpm": float(z.choice([90, 100, 126, 180]) + z.normal(0, 4))} for k in range(500)]
+    huella = lambda f: {"bpm": f["bpm"], "tono": np.array([int(z.integers(12)), 1]), "lufs": -12.0, "f_densidad": z.random(50)}
+    listas = {(f["id"], "[]"): SimpleNamespace(id=f["id"], huella=huella(f)) for f in fichas}
+    dj = dj_mod.DJ.__new__(dj_mod.DJ)
+    dj.cfg, dj.tocadas, dj._ruta, dj.hacia = config.cargar(), ["0", "7"], (None, []), []
+    dj.bib = SimpleNamespace(listas=listas, fichas=fichas)
+    a = listas["0", "[]"]
+    t = time.perf_counter()
+    r = dj.planear(a, fichas, 0, 8)
+    tardo = time.perf_counter() - t
+    assert len(r) == 8 == len({f["id"] for f in r}) and not {"0", "7"} & {f["id"] for f in r}
+    nombres = ["artista 0"] + [dj_mod.artista(f) for f in r]
+    assert all(x != y for x, y in zip(nombres, nombres[1:]))
+    bpm = [a.huella["bpm"]] + [f["bpm"] for f in r]
+    salto = [min(abs(np.log2(x / y) + k) for k in (-1, 0, 1)) for x, y in zip(bpm, bpm[1:])]
+    assert max(salto) < 0.08
+    assert tardo < 2 and dj.planear(a, fichas, 0, 8) is r   # la segunda vez sale de la memoria
+
+
+def test_un_pedido_que_no_cabe_elige_una_cancion_puente():
+    """De 90 a 126 bpm no se puede ir de una: la siguiente tiene que acercarse a lo pedido, y luego se olvida."""
+    from types import SimpleNamespace
+
+    tono = np.array([0, 1])
+    ficha = lambda k, bpm: {"id": k, "ruta": f"x/{k}.mp3", "genero": "x", "bpm": bpm}
+    fichas = [ficha("igual", 90.0), ficha("medio", 97.0), ficha("lejos", 84.0)]
+    pedida = ficha("pedida", 104.0)
+    listas = {(f["id"], "[]"): SimpleNamespace(id=f["id"], huella={"bpm": f["bpm"], "tono": tono, "lufs": -12.0, "f_densidad": np.ones(9)})
+              for f in (*fichas, pedida)}
+    dj = dj_mod.DJ.__new__(dj_mod.DJ)
+    dj.cfg, dj.tocadas, dj._ruta, dj.hacia = config.cargar(), [], (None, []), []
+    dj.bib = SimpleNamespace(listas=listas, fichas=[*fichas, pedida])
+    a = SimpleNamespace(id="a", huella={"bpm": 90.0, "tono": tono})
+    primera = lambda: dj.opciones(a, fichas)[0]["id"]
+    assert primera() == "igual"
+    dj.buscar_paso = lambda *x, **y: None
+    e = SimpleNamespace(a=a, g=1.0)
+    assert dj.paso_pedido(e, [pedida], 0.0, 100.0) is None
+    assert dj.hacia == [pedida] and primera() == "medio"
+    dj.buscar_paso = lambda *x, **y: "paso"
+    assert dj.paso_pedido(e, [pedida], 0.0, 100.0) == "paso" and dj.hacia == [] and primera() == "igual"

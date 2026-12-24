@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import unicodedata
 from contextlib import closing
@@ -30,9 +31,25 @@ CREATE TABLE IF NOT EXISTS canciones (
 
 
 def genero(ficha: dict) -> str:
-    """Primera carpeta dentro de musica/, o vacío si la canción está suelta."""
-    partes = Path(ficha["ruta"]).parts
+    """El que se guardó al agregarla. Si no hay, la primera carpeta dentro de musica/, o vacío si está suelta."""
+    if ficha.get("genero"):
+        return ficha["genero"]
+    ruta = Path(ficha["ruta"])
+    partes = (ruta.parent.name, "") if ruta.is_absolute() else ruta.parts
     return unicodedata.normalize("NFC", partes[0]) if len(partes) > 1 else ""
+
+
+def plano(s: str) -> str:
+    """Minúsculas y sin tildes, para buscar."""
+    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn").strip()
+
+
+def artista_titulo(nombre: str) -> tuple[str, str]:
+    """De "01 - Avicii - Wake Me Up (Official Video)" a ("Avicii", "Wake Me Up")."""
+    s = re.sub(r"\s*[(\[][^)\]]*\b(official|oficial|video|audio|lyrics?|letra|hd|hq|4k)\b[^)\]]*[)\]]", "", nombre, flags=re.I)
+    s = re.sub(r"^\d{1,3}\s*[-._)]\s*(?=\S)", "", s.strip())
+    artista, separa, titulo = s.partition(" - ")
+    return (artista.strip(), titulo.strip()) if separa and titulo.strip() else ("", s.strip() or nombre)
 
 
 class Biblioteca:
@@ -41,6 +58,11 @@ class Biblioteca:
         self.archivo = carpeta / "biblioteca.sqlite"
         with closing(self._abrir()) as c, c:
             c.executescript(ESQUEMA)
+            if "genero" not in {f["name"] for f in c.execute("PRAGMA table_info(canciones)")}:
+                try:
+                    c.execute("ALTER TABLE canciones ADD COLUMN genero TEXT")
+                except sqlite3.OperationalError:   # otro proceso la agregó en este instante
+                    pass
 
     def _abrir(self) -> sqlite3.Connection:
         c = sqlite3.connect(self.archivo)
@@ -84,6 +106,11 @@ class Biblioteca:
             filas = c.execute("SELECT * FROM canciones ORDER BY ruta COLLATE NOCASE").fetchall()
         return [self._convertir(f) for f in filas]
 
+    def lista(self) -> list[dict]:
+        """Solo lo que se muestra: con cientos de canciones, leer los beats de todas es lento."""
+        with closing(self._abrir()) as c:
+            return [dict(f) for f in c.execute("SELECT id, ruta, duracion, bpm, genero FROM canciones ORDER BY ruta COLLATE NOCASE")]
+
     @staticmethod
     def _convertir(fila: sqlite3.Row) -> dict:
         d = dict(fila)
@@ -102,6 +129,16 @@ class Biblioteca:
         with closing(self._abrir()) as c, c:
             c.execute("UPDATE canciones SET veredicto=? WHERE id=?", (veredicto, id))
 
-    def actualizar_ruta(self, id: str, ruta: str) -> None:
+    def poner(self, ficha: dict) -> None:
+        """Guarda una ficha completa tal como llega de otra PC, con sus correcciones."""
+        with closing(self._abrir()) as c, c:
+            columnas = [x[1] for x in c.execute("PRAGMA table_info(canciones)") if x[1] in ficha]
+            valores = [json.dumps(ficha[k]) if isinstance(ficha[k], list) else ficha[k] for k in columnas]
+            c.execute(f"INSERT OR REPLACE INTO canciones ({','.join(columnas)}) VALUES ({','.join('?' * len(columnas))})", valores)
+
+    def actualizar_ruta(self, id: str, ruta: str, genero=...) -> None:
+        """Sin `genero` no se toca; None vuelve a tomar el de la carpeta."""
         with closing(self._abrir()) as c, c:
             c.execute("UPDATE canciones SET ruta=? WHERE id=?", (ruta, id))
+            if genero is not ...:
+                c.execute("UPDATE canciones SET genero=? WHERE id=?", (genero, id))

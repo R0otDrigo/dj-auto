@@ -18,6 +18,11 @@ class Separador:
         os.environ["HF_HOME"] = str(carpeta_modelos / "hf")
         os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
         os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
+        os.environ["HF_HUB_OFFLINE"] = "1"   # lo que falte se baja aquí, comprobado; después no se consulta internet
+        if cfg["modelo"] == "htdemucs":
+            from dj_auto.modelos import asegurar_demucs
+
+            asegurar_demucs(carpeta_modelos)
         from demucs.pretrained import get_model
 
         self.modelo, self.dispositivo, self.cfg = get_model(cfg["modelo"]), dispositivo, cfg

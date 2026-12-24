@@ -9,6 +9,9 @@ class Corte(t.Tecnica):
     nombre = "corte en el uno"
     descripcion = "A termina su frase y B entra de golpe en el primer tiempo"
 
+    def viable(self, a, b, i, j, largo, cfg):
+        return t.hay_anticipo(a, b, i, j, cfg)   # sin oír antes a B, el corte se siente brusco
+
     def requisitos(self, a, b, m, largo, reglas):
         return {
             "A sale en medio de una frase cantada": t.salida_posible(a)[:, None],

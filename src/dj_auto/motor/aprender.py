@@ -16,8 +16,9 @@ import numpy as np
 
 from dj_auto.config import carpeta
 
-FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit")
-TECNICAS = ("eco y salida", "loop que se acorta", "cambio de bajo", "corte en el uno", "voz sobre ritmo", "inventada")
+FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente")
+TECNICAS = ("eco y salida", "loop que se acorta", "cambio de bajo", "corte en el uno", "voz sobre ritmo", "inventada", "puente con eco")
+CUERPO = ("opaco_s", "vacio_s", "dura_s", "bateria_db")   # lo que se siente al oír; los votos viejos se midieron después
 MINIMO = 30        # votos para empezar a probar el modelo
 RECIENTES = 1000   # aprende de los últimos votos: el gusto cambia y el costo no crece con los años
 EXAMENES = 30      # veces que se examina, como mucho
@@ -30,7 +31,7 @@ def ejemplo(m: dict) -> dict:
     med = m["medidas"]
     return {"tecnica": m["tecnica"], "beats": m["beats"], "factores": {k: float(m["factores"].get(k, 0.5)) for k in FACTORES},
             "separacion_ms": float(med["separacion_ms"]), "salto_db": float(med["salto_db"]),
-            "voces": float(med["voces_juntas_beats"]), "receta": med.get("receta") or {}}
+            "voces": float(med["voces_juntas_beats"]), **{k: float(med[k]) for k in CUERPO if med.get(k) is not None}, "receta": med.get("receta") or {}}
 
 
 def de_candidata(c) -> dict:
@@ -39,6 +40,12 @@ def de_candidata(c) -> dict:
 
 def _lineas(p: Path) -> list[dict]:
     return [json.loads(x) for x in p.read_text("utf-8").splitlines() if x.strip()] if p.exists() else []
+
+
+def reservadas(cfg: dict) -> set[frozenset]:
+    """Las parejas de la prueba a ciegas. Sus votos se guardan, pero nunca enseñan: si no, la prueba no probaría nada."""
+    p = carpeta(cfg, "evaluacion") / "parejas_prueba.json"
+    return {frozenset((x["nombre_a"], x["nombre_b"])) for x in json.loads(p.read_text("utf-8"))["parejas"]} if p.exists() else set()
 
 
 def recordar(cfg: dict) -> list[dict]:
@@ -56,14 +63,15 @@ def recordar(cfg: dict) -> list[dict]:
         clave = x["sesion"], x["archivo"]
         notas.pop(clave, None)   # un voto cambiado cuenta como el más reciente
         notas[clave] = x["nota"] == "buena"
-    nuevos, reportes = [], {}
+    nuevos, reportes, aparte = [], {}, reservadas(cfg)
     if "salidas" in cfg["rutas"]:
         for s, a in notas:
             if (s, a) in guardados:
                 continue
             if s not in reportes:
                 r = carpeta(cfg, "salidas") / "mezclas" / s / "reporte.json"
-                reportes[s] = {m["archivo"]: m for m in json.loads(r.read_text("utf-8"))["mezclas"]} if r.exists() else {}
+                todo = json.loads(r.read_text("utf-8")) if r.exists() else {"mezclas": []}
+                reportes[s] = {m["archivo"]: m for m in todo["mezclas"] if frozenset((m.get("a", todo.get("a")), m.get("b", todo.get("b")))) not in aparte}
             if a in reportes[s]:
                 guardados[s, a] = ejemplo(reportes[s][a])
                 nuevos.append({"sesion": s, "archivo": a, "mezcla": guardados[s, a]})
@@ -75,15 +83,16 @@ def recordar(cfg: dict) -> list[dict]:
     return r
 
 
-def votar_en_vivo(cfg: dict, sesion: str, numero: int, paso: dict, buena: bool) -> None:
+def votar_en_vivo(cfg: dict, sesion: str, numero: int, paso: dict, buena: bool, comentario: str = "") -> None:
     """Guarda el voto de una transición que acaba de sonar. No hay audio ni reporte: se guardan sus medidas."""
     ev = carpeta(cfg, "evaluacion")
     ev.mkdir(parents=True, exist_ok=True)
     clave = {"sesion": sesion, "archivo": f"{numero}-{paso['tecnica'].replace(' ', '-')}.wav"}
-    with (ev / "aprendizaje.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps(clave | {"mezcla": ejemplo(paso)}, ensure_ascii=False) + "\n")
+    if frozenset((paso["a"], paso["b"])) not in reservadas(cfg):
+        with (ev / "aprendizaje.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(clave | {"mezcla": ejemplo(paso)}, ensure_ascii=False) + "\n")
     with (ev / "escuchas.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"fecha": time.strftime("%Y-%m-%dT%H:%M:%S")} | clave | {"nota": "buena" if buena else "mala", "comentario": "", "errores": [], "a": paso["a"], "b": paso["b"]}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"fecha": time.strftime("%Y-%m-%dT%H:%M:%S")} | clave | {"nota": "buena" if buena else "mala", "comentario": comentario.strip(), "errores": [], "a": paso["a"], "b": paso["b"]}, ensure_ascii=False) + "\n")
 
 
 def _rasgos(xs: list[dict]) -> np.ndarray:
@@ -92,8 +101,10 @@ def _rasgos(xs: list[dict]) -> np.ndarray:
     for x in xs:
         capas = np.array(x["receta"].get("capas") or np.zeros((4, 1))) / 3
         doble = float((capas[1] * capas[2]).mean()) if x["receta"] else 0.0   # melodía de A sobre batería de B
-        filas.append([2 * x["factores"][k] - 1 for k in FACTORES] + [float(x["tecnica"] == t) for t in TECNICAS]
-                     + [x["beats"] / 16 - 1, x["separacion_ms"] / 10 - 1, abs(x["salto_db"]) / 2 - 1, x["voces"] - 0.5, doble])
+        filas.append([2 * x["factores"].get(k, 0.5) - 1 for k in FACTORES] + [float(x["tecnica"] == t) for t in TECNICAS]
+                     + [x["beats"] / 16 - 1, x["separacion_ms"] / 10 - 1, abs(x["salto_db"]) / 2 - 1, x["voces"] - 0.5, doble,
+                        min(2.0, x.get("opaco_s", 0.0) / 2), min(2.0, x.get("vacio_s", 0.0)), float(x.get("dura_s", 12) < 2),
+                        float(np.clip(x.get("bateria_db", 0.0) / 6, -1, 1.5))])
     return np.nan_to_num(np.array(filas, float))
 
 
@@ -188,7 +199,8 @@ def al_largo(capas, n: int) -> np.ndarray:
 
 def heredar_pesos(buenas: list[dict], base: np.ndarray, azar) -> np.ndarray:
     """Criterio para juzgar recetas: hijo de uno que gustó, con cambios pequeños. A veces nace de cero para descubrir algo nuevo."""
-    con = [r["pesos"] for r in buenas if len(r.get("pesos", ())) == len(base)]
+    # Las recetas viejas no tienen los criterios nuevos: esos nacen con su valor normal
+    con = [np.r_[r["pesos"], base[len(r["pesos"]):]] for r in buenas if 0 < len(r.get("pesos", ())) <= len(base)]
     if not con or azar.random() < 1 / (1 + 0.5 * len(con)):
         return base * azar.uniform(0.6, 1.5, len(base))
     return np.clip(np.array(con[int(azar.integers(len(con)))]) * np.exp(azar.normal(0, 0.15, len(base))), 0.4 * base, 2.2 * base)

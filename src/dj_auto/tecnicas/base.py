@@ -32,6 +32,7 @@ class Mezcla:
     salto_intencional: bool = False
     notas: list[str] = field(default_factory=list)
     receta: dict = field(default_factory=dict)  # lo que inventó el motor, para aprender después de los votos
+    ritmo_en: int | None = None                 # muestra donde un ritmo releva al otro, si no es la entrada
     a_golpes: np.ndarray | None = None          # batería de cada canción sin apagar, para medir el ritmo
     b_golpes: np.ndarray | None = None
     estirado: float = 0.0                       # cambio de tempo más grande de las dos en el puente, medido en 8 beats
@@ -48,6 +49,10 @@ class Tecnica(ABC):
     def cruce(self, largo: int) -> tuple[int, int]:
         """Beats desde el inicio del fragmento hasta que A deja el frente y hasta que B lo toma."""
         return 0, 0
+
+    def suelta_a(self, largo: int) -> tuple[int, ...]:
+        """Beats del puente en que A pierde algo importante: ninguno debe caer dentro de su coro."""
+        return self.cruce(largo)[:1]
 
     @abstractmethod
     def requisitos(self, a: dict, b: dict, m, largo: int, reglas: dict) -> dict[str, np.ndarray]:
@@ -188,7 +193,16 @@ def tramo_b(b, desde_beat: int, destino_ini: np.ndarray, total: int, cfg: dict) 
 def curva(total: int, puntos: list[tuple[float, float]]) -> np.ndarray:
     """Volumen por tramos rectos, con forma (muestras, 1)."""
     x, y = zip(*puntos)
-    return np.interp(np.arange(total), x, y).astype(np.float32)[:, None]
+    # Casi todo es constante: solo se calcula de verdad donde el volumen se mueve
+    salida, k = np.empty(total, np.float32), int(np.clip(np.ceil(x[0]), 0, total))
+    salida[:k] = y[0]
+    for x0, x1, y0, y1 in zip(x, x[1:], y, y[1:]):
+        q = int(np.clip(np.ceil(x1), k, total))
+        if q > k:
+            salida[k:q] = y0 if y0 == y1 else y0 + (np.arange(k, q) - x0) * ((y1 - y0) / (x1 - x0))
+            k = q
+    salida[k:] = y[-1]
+    return salida[:, None]
 
 
 def cambio(total: int, en: int, sube: bool, dura: int = int(0.008 * FS)) -> np.ndarray:
@@ -252,6 +266,14 @@ def beats_anticipo(a, b, i: int, j: int, k: int, m, cfg: dict) -> int:
     while n and not (a.huella["unos"][k - n: k + 1: 4].all() and b.huella["unos"][kb - n: kb + 1: 4].all()):
         n -= 4
     return n
+
+
+def hay_anticipo(a, b, i: int, j: int, cfg: dict) -> bool:
+    """True si B puede asomarse al menos 8 beats antes de entrar."""
+    from types import SimpleNamespace
+
+    tempo = np.full((i + 1, j + 1), a.huella["f_bpm"][i] / b.huella["f_bpm"][j] - 1)
+    return beats_anticipo(a, b, i, j, int(a.huella["frag"][i]), SimpleNamespace(tempo=tempo), cfg) >= 8
 
 
 def colocar_b(a, b, i: int, j: int, k: int, juntas: int, origen: float, total: int, m, cfg: dict,
@@ -376,6 +398,23 @@ def dar_cuerpo(yb: np.ndarray, cruda: np.ndarray, en: int, beat: float, cfg: dic
     g = curva(total, [(en - 1, 0), (en, db), (en + n, db), (en + 2.5 * n, 0)])
     yb[:2] *= 10 ** (g / 20)
     return db
+
+
+def nivelar(ya: np.ndarray, yb: np.ndarray, marcas: np.ndarray, puente: int, salto: float) -> np.ndarray:
+    """Mueve el volumen del puente como lo haría un DJ con el fader: ni se hunde ni explota. Fuera del puente no toca nada."""
+    from dj_auto.analisis.volumen import nivel, ponderar
+
+    y = ponderar(ya.sum(0) + yb.sum(0), FS) ** 2
+    compas = int(np.median(np.diff(marcas)))
+    mide = lambda p: nivel(y[max(0, p): p + compas])
+    antes, despues = mide(int(marcas[0]) - compas), mide(int(marcas[puente]))
+    ideal = np.linspace(antes, despues, puente + 2)[1:-1]
+    ahora = np.array([mide(int(p)) for p in marcas[:puente]])
+    falta = np.clip(ideal - ahora, -6, 6)
+    db = np.sign(falta) * np.maximum(0, np.abs(falta) - 0.4 * salto)  # deja pasar los cambios que no molestan
+    centros = [(int(p) + compas // 8, g) for p, g in zip(marcas[:puente], db)]
+    puntos = [(int(marcas[0]), 0.0), *centros, (int(marcas[puente]) - compas // 16, db[-1]), (int(marcas[puente]), 0.0)]
+    return 10 ** (curva(ya.shape[1], puntos) / 20)
 
 
 def nota_cuerpo(db: float) -> list[str]:

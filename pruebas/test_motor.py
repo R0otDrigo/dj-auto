@@ -110,13 +110,18 @@ def test_huella_recupera_lo_conocido(pareja):
     assert abs(h["frases"][0, 0] - esperado) < 0.06
 
 
-def test_las_cinco_tecnicas_cumplen_las_reglas(pareja, detector):
-    a, b = pareja
+LEJANAS = {"puente con eco"}   # solo se usan cuando los tempos no se pueden acercar
+
+
+@pytest.mark.parametrize("lejos", [False, True])
+def test_las_tecnicas_cumplen_las_reglas(pareja, detector, lejos):
+    a, b = pareja if not lejos else (pareja[0], falsa("c", 122, (0, 2, 4, 6), 2))
     candidatas, _, m = mezclar.generar(a, b, CFG)
     vistas = {}
     for c in candidatas:
         vistas.setdefault((c.tecnica.nombre, c.largo), c)
-    assert {n for n, _ in vistas} == {t.nombre for t in tecnicas.todas()} and len(tecnicas.todas()) >= 5
+    nombres = {t.nombre for t in tecnicas.todas()}
+    assert len(nombres) >= 7 and ({n for n, _ in vistas} >= LEJANAS if lejos else {n for n, _ in vistas} == nombres - LEJANAS)
     for (nombre, _), c in vistas.items():
         r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
         med = medir.medir(r, a, b, detector, CFG)

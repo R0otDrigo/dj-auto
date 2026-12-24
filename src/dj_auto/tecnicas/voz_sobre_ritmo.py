@@ -15,6 +15,9 @@ class VozSobreRitmo(t.Tecnica):
     def cruce(self, largo):
         return largo, largo
 
+    def suelta_a(self, largo):
+        return 0, largo   # primero se va su música y después su voz
+
     def requisitos(self, a, b, m, largo, reglas):
         return {
             "tempo demasiado distinto": np.abs(m.tempo) <= reglas["tempo_max"],

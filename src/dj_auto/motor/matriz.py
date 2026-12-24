@@ -76,6 +76,31 @@ def comparar(a: dict, b: dict, cfg: dict) -> Matriz:
     )
 
 
+def ambiente(a: dict, b: dict, sale: int, entra: int) -> np.ndarray:
+    """De 0 a 1: cuánto sigue el movimiento que se está bailando. 16 beats de A antes de salir contra 32 de B al quedar al frente.
+
+    Mira el golpe de la batería, el dibujo del ritmo, la fuerza y la cantidad de golpes. Caer pesa más que subir.
+    """
+    def media(x: np.ndarray, desde: np.ndarray, hasta: np.ndarray) -> np.ndarray:
+        s = np.concatenate([np.zeros((1, x.shape[1])), np.cumsum(x, 0)])
+        p, q = np.clip(desde, 0, len(x) - 1), np.clip(hasta, 1, len(x))
+        return (s[q] - s[p]) / np.maximum(1, q - p)[:, None]
+
+    def cerca(h: dict, beat: np.ndarray, x: np.ndarray, mas: int, cuantos: int) -> np.ndarray:
+        k = np.searchsorted(h["frag"], beat) + mas
+        return np.mean([x[np.clip(k + n, 0, len(x) - 1)] for n in range(cuantos)], 0)
+
+    ka, kb, igual = a["frag"] + sale, b["frag"] + entra, float(np.clip(a["lufs"] - b["lufs"], -9, 9))
+    golpe = lambda h, x: 10 * np.log10(media(10 ** (h["db"][:, :1] / 10), *x)[:, 0] + 1e-9)
+    bat = golpe(b, (kb, kb + 32))[None] + igual - golpe(a, (ka - 16, ka))[:, None]
+    fuerza = media(b["energia"][:, None], kb, kb + 32)[:, 0][None] + igual - media(a["energia"][:, None], ka - 16, ka)[:, 0][:, None]
+    patron = lambda h: h["f_patron"].reshape(len(h["frag"]), -1)
+    dibujo = np.clip(_normal(cerca(a, ka, patron(a), -2, 2)) @ _normal(cerca(b, kb, patron(b), 0, 4)).T, 0, 1)
+    golpes = cerca(b, kb, b["f_densidad"], 0, 4)[None] - cerca(a, ka, a["f_densidad"], -2, 2)[:, None]
+    campana = lambda x, baja, sube: np.exp(-((np.where(x < 0, x / baja, x / sube)) ** 2))
+    return 0.3 * campana(bat, 6, 4) + 0.3 * dibujo + 0.25 * campana(fuerza, 3, 5) + 0.15 * campana(golpes, 0.15, 0.25)
+
+
 def zonas(puntos: np.ndarray, compas_a: np.ndarray, compas_b: np.ndarray, cuantas: int, distancia: int) -> list[tuple[int, int]]:
     """Mejores uniones en zonas distintas: tras elegir una, descarta sus vecinas."""
     p, salida = puntos.copy(), []

@@ -1,0 +1,145 @@
+"""Cada queja del usuario al escuchar, convertida en una prueba. No usan modelos: son rápidas."""
+
+import numpy as np
+import pytest
+from conftest import FS
+
+from dj_auto.huella import ganchos
+from dj_auto.motor import medir
+from dj_auto.motor.matriz import ambiente
+from dj_auto.tecnicas import base, piezas
+from dj_auto.tecnicas.voz_sobre_ritmo import VozSobreRitmo
+
+REGLAS = {"voces_juntas_beats": 2, "bajos_juntos_beats": 0.5, "separacion_ms": 20, "tempo_max": 0.08, "salto_db": 3,
+          "salto_intencional_db": 8, "mezcla_min_s": 2, "opaco_s": 2.5, "vacio_s": 1.5, "hueco_s": 0.35}
+
+
+def musica(s: float, semilla: int = 0) -> np.ndarray:
+    """Ruido parejo en las cuatro capas: tiene graves y agudos en todo momento."""
+    return np.random.default_rng(semilla).normal(0, 0.05, (4, int(s * FS), 2)).astype(np.float32)
+
+
+def mezcla(cambia=None, dura_s: float = 10.0) -> medir.Mezcla:
+    a, b, en = musica(50, 1), musica(50, 2), int((20 + dura_s) * FS)
+    a *= base.curva(a.shape[1], [(20 * FS, 1), (max(20 * FS + 1, en), 0)])
+    b *= base.curva(b.shape[1], [(20 * FS, 0), (max(20 * FS + 1, en), 1)])
+    if cambia:
+        cambia(a, b)
+    return medir.Mezcla(a=a, b=b, a_cruda=a[0], b_cruda=b[0], inicio=20 * FS, entrada=en, fin=en, beat=0.6 * FS)
+
+
+def rotas(m) -> str:
+    bien = {"voces_juntas_beats": 0, "bajos_juntos_beats": 0, "separacion_ms": 5, "salto_db": 0, "pico": 0.5, "clics_en": []}
+    return " ".join(medir.reglas_rotas(bien | medir.cuerpo(m), m, REGLAS))
+
+
+def test_una_mezcla_normal_no_se_rechaza():
+    assert rotas(mezcla()) == ""
+
+
+def test_rechaza_lo_brusco_lo_opaco_y_lo_vacio():
+    from scipy.signal import butter, sosfilt
+
+    assert "brusco" in rotas(mezcla(dura_s=0.5))
+
+    def opaca(a, b):
+        for x in (a, b):
+            x[:, 20 * FS: 30 * FS] = sosfilt(butter(4, 1500, "lowpass", fs=FS, output="sos"), x[:, 20 * FS: 30 * FS], axis=1)
+    assert "opaco" in rotas(mezcla(opaca))
+
+    def vacia(a, b):
+        for x in (a, b):
+            x[:, 23 * FS: 28 * FS] *= 0.2
+    assert "vacío" in rotas(mezcla(vacia))
+
+
+def test_un_loop_que_pierde_graves_no_se_confunde_con_uno_opaco():
+    from scipy.signal import butter, sosfilt
+
+    def fina(a, b):
+        for x in (a, b):
+            x[:, 20 * FS: 30 * FS] = sosfilt(butter(2, 300, "highpass", fs=FS, output="sos"), x[:, 20 * FS: 30 * FS], axis=1)
+    assert medir.cuerpo(mezcla(fina))["opaco_s"] == 0
+
+
+def test_no_se_va_justo_antes_de_su_coro():
+    h = {"coros_seguros": True, "hits": np.array([[16, 24, 1.0], [40, 48, 1.0]]), "frag_compas": np.arange(60)}
+    p = ganchos.promete_coro(h, 0)
+    assert p[8:16].all() and p[32:40].all()          # la gente ya espera el coro
+    assert not p[7] and not p[16] and not p[24] and not p[48:].any()
+    seguidos = h | {"hits": np.array([[16, 24, 1.0], [28, 36, 1.0]])}
+    assert not ganchos.promete_coro(seguidos, 0)[24]   # recién completó uno: puede irse aunque venga otro
+
+
+def test_voz_sobre_ritmo_cuida_el_coro_en_sus_dos_cortes():
+    assert VozSobreRitmo().suelta_a(32) == (0, 32)     # la música de A se va primero, no solo su voz
+
+
+def cancion(golpe_db: float, dibujo: tuple, densidad: float) -> dict:
+    n, frag = 160, np.arange(0, 144, 4)
+    p = np.zeros((len(frag), 4, 32))
+    p[:, :, list(dibujo)] = 1
+    return {"frag": frag, "db": np.tile([golpe_db, -20.0, -20.0, -20.0], (n, 1)), "energia": np.full(n, -12.0 + golpe_db / 10),
+            "lufs": -12.0, "f_patron": p, "f_densidad": np.full(len(frag), densidad)}
+
+
+def test_el_ambiente_prefiere_seguir_el_mismo_movimiento():
+    a = cancion(-15, (0, 6, 8, 14, 16, 22, 24, 30), 0.3)
+    igual, caida, otro = a, cancion(-30, (0, 6, 8, 14, 16, 22, 24, 30), 0.1), cancion(-8, (0, 4, 8, 12, 16, 20, 24, 28), 0.7)
+    k = 10, 10
+    valor = lambda b: ambiente(a, b, 0, 0)[k]
+    assert valor(igual) > 0.95 and valor(igual) > valor(otro) + 0.2 and valor(igual) > valor(caida) + 0.2
+
+
+def test_piezas_sin_clics_y_en_su_lugar():
+    z, beat = np.random.default_rng(0), 0.6 * FS
+    s = piezas.subida(int(8 * beat), 0.1, z)
+    cuarto = len(s) // 4
+    fuerza = [float(np.sqrt((s[k * cuarto: (k + 1) * cuarto] ** 2).mean())) for k in range(4)]
+    assert fuerza == sorted(fuerza) and np.abs(s[[0, -1]]).max() < 1e-6 and fuerza[-1] == pytest.approx(0.1, rel=0.05)
+
+    r = piezas.repeticion(musica(1)[0], beat)
+    assert len(r) == round(4 * beat) and np.abs(r[0]).max() < 1e-6
+
+    t = np.arange(10 * FS) / FS
+    x = np.repeat(np.sin(2 * np.pi * 200 * t)[:, None], 2, 1).astype(np.float32)
+    y = x.copy()
+    piezas.freno(y, 4 * FS, 5 * FS)
+    assert np.array_equal(y[: 4 * FS], x[: 4 * FS]) and np.array_equal(y[5 * FS:], x[5 * FS:]) and np.abs(y[5 * FS - 2]).max() < 0.01
+    cruces = lambda v: int((np.diff(np.sign(v[:, 0])) != 0).sum())
+    assert cruces(y[int(4.75 * FS): 5 * FS]) < 0.4 * cruces(y[4 * FS: int(4.25 * FS)])   # cada vez más grave
+
+
+def test_la_base_en_vuelta_cae_en_cada_compas():
+    marcas = np.round(np.cumsum([0.5 * FS] + [2.4 * FS + d for d in (3, -5, 8, 0, -4, 2)])).astype(int)
+    x = np.zeros((2, marcas[-1] + FS, 2), np.float32)
+    for c, p in enumerate(marcas[:-1]):
+        x[:, p + 400: p + 900] = 0.1 * (c + 1)
+    antes = x.copy()
+    piezas.base_en_vuelta(x, marcas, 2, 6)
+    assert np.array_equal(x[:, : marcas[2]], antes[:, : marcas[2]]) and np.array_equal(x[:, marcas[6]:], antes[:, marcas[6]:])
+    for c in range(2, 6):
+        assert x[0, marcas[c] + 600, 0] == pytest.approx(0.1 * (c % 2 + 1), abs=1e-3)
+
+
+def test_la_base_del_coro_sigue_aunque_la_cancion_se_apague():
+    from types import SimpleNamespace
+
+    beat, n = 0.6, 64
+    t = 1 + np.arange(n) * beat
+    x = np.zeros((4, int((t[-1] + 2) * FS), 2), np.float32)
+    golpe = np.random.default_rng(0).normal(0, 0.2, (int(0.05 * FS), 2)).astype(np.float32)
+    for s in t[:40]:   # la batería calla desde el beat 40
+        x[0, int(s * FS): int(s * FS) + len(golpe)] += golpe
+    db = np.full((n, 4), -80.0)
+    db[:40, 0] = -20
+    db[32:40, 0] = -26   # los dos últimos compases vienen flojos
+    a = SimpleNamespace(huella={"tiempos": t, "db": db}, capas=x)
+    assert piezas.mejor_vuelta(a.huella, 40) == 16
+    y, rejilla = x[:2].copy(), t[40:64] * FS   # el puente empieza donde se apaga
+    piezas.base_del_coro(a, 40, 16, rejilla, y, 5)
+    piezas.base_en_vuelta(y, np.round(rejilla[::4]).astype(int), 2, 5)
+    assert np.array_equal(y[:, : int(rejilla[0])], x[:2, : int(rejilla[0])])
+    for s in t[40:60]:
+        p = int(s * FS)
+        assert np.abs(y[0, p: p + 2000]).max() > 0.2, s      # hay golpe en cada beat del puente

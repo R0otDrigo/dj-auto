@@ -3,7 +3,7 @@
 Uso: python herramientas/vigilar.py <comando y argumentos>
 Mira la RAM varias veces por segundo y la tarjeta de video en otro hilo, porque consultarla puede ser lento.
 Si algo pasa su límite, cierra el comando y todo lo que abrió. En Windows, si el vigilante muere, el comando también.
-Solo corre un trabajo pesado a la vez: si hay otro, espera su turno.
+Solo corre un trabajo pesado a la vez: si hay otro, espera su turno. Si otro programa tiene la memoria ocupada, espera a que haya espacio.
 """
 
 import ctypes
@@ -16,8 +16,12 @@ import time
 
 import psutil
 
-RAM_LIBRE_GB = 5.0      # siempre queda esto para Windows y lo que el usuario tenga abierto
-RAM_MINIMA_GB = 2.5     # por debajo de esto se cierra sin esperar
+TOTAL_GB = psutil.virtual_memory().total / 2**30
+# Con 32 GB o más son 5, 2,5 y 7,5. En una PC con menos memoria se guarda la misma parte del total
+RAM_LIBRE_GB = min(5.0, 0.16 * TOTAL_GB)      # siempre queda esto para Windows y lo que el usuario tenga abierto
+RAM_MINIMA_GB = min(2.5, 0.08 * TOTAL_GB)     # por debajo de esto se cierra sin esperar
+RAM_PARA_EMPEZAR_GB = min(7.5, 0.24 * TOTAL_GB)  # con menos que esto no vale la pena empezar: se cortaría a la mitad
+ESPERA_MEMORIA_S = 1800  # cuánto espera a que haya espacio antes de rendirse
 RAM_ESPERA_S = 1.0      # tiempo seguido bajo RAM_LIBRE_GB que se tolera
 VIDEO_LIBRE_MB = 700    # sin este margen, Windows usa la RAM como memoria de video y todo se traba
 TEMPERATURA = 86        # grados de la tarjeta
@@ -108,7 +112,7 @@ def cerrar(p: subprocess.Popen) -> None:
 
 def turno():
     """Espera a que termine el otro trabajo pesado. El turno se suelta solo al cerrar este programa, aunque se caiga."""
-    if sys.platform != "win32":
+    if sys.platform != "win32" or os.environ.get("DJ_AUTO_TURNO"):   # lo llamó otro trabajo que ya tiene el turno
         return None
     import msvcrt
 
@@ -117,6 +121,7 @@ def turno():
         try:
             f.seek(0)
             msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            os.environ["DJ_AUTO_TURNO"] = "1"
             if avisado:
                 print(f"[vigilante] esperó su turno {time.monotonic() - t0:.0f} s", flush=True)
             return f
@@ -127,8 +132,26 @@ def turno():
             time.sleep(0.5)
 
 
+def espacio(necesita: float, espera_s: float = ESPERA_MEMORIA_S) -> bool:
+    """Espera a que haya memoria libre para empezar. False si se acabó la espera."""
+    libre, t0, avisado = lambda: psutil.virtual_memory().available / 2**30, time.monotonic(), False
+    while libre() < necesita:
+        if time.monotonic() - t0 >= espera_s:
+            return False
+        if not avisado:
+            print(f"[vigilante] quedan {libre():.1f} GB de RAM: espero a tener {necesita:.1f}", flush=True)
+            avisado = True
+        time.sleep(1)
+    return True
+
+
 def main() -> int:
+    dentro = os.environ.get("DJ_AUTO_TURNO")   # lo llamó otro trabajo vigilado, que ya miró la memoria
     mio = turno()  # noqa: F841  se suelta al terminar este proceso
+    necesita = float(os.environ.get("DJ_AUTO_RAM_GB", RAM_PARA_EMPEZAR_GB))
+    if not dentro and not espacio(necesita):
+        print(f"NO EMPEZÓ: otro programa ocupa la memoria (hacen falta {necesita:.1f} GB libres)", flush=True)
+        return 4
     t = Tarjeta()
     t.start()
     # Nace en pausa: así ningún hijo alcanza a salir antes de quedar atado

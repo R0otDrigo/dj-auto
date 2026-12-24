@@ -88,9 +88,10 @@ motor:
   error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento
   volumen_lufs: -14
   pico_maximo: 0.97
-  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, gusto: 0.4, curiosidad: 0.15, limpieza: 0.03, variedad: 0.1}
+  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, ambiente: 0.3, gusto: 0.4, curiosidad: 0.15, limpieza: 0.03, variedad: 0.1}
   freno_aprendizaje: 4.0      # más alto: el modelo del gusto cambia más despacio con cada voto
   prudencia_votos: 6          # votos imaginarios al promedio: evita que dos votos manden
+  experimentar: 0.2           # parte de las inventadas que ignora lo aprendido y prueba algo distinto
   curiosidad_votos: 10        # con tantos votos una técnica deja de tener impulso por ser nueva
 
 # DJ continuo: una sesión que se mezcla sola
@@ -112,6 +113,10 @@ dj:
       suena: {inicio: [90, 140], antes: [75, 115], hit: [45, 75]}
   peso_entrada: 0.15          # cuánto importa que la entrada sea la que pide la ola
   peso_ola: 0.12              # cuánto importa que la canción tenga la intensidad de la ola
+  ruta: 6                     # próximas canciones que planea; se rehace en cada cambio y con cada pedido
+  castigo_lejos: 0.25         # el puente con eco es para pedidos de otro tempo, no para seguir en el mismo género
+  peso_hacia: 0.3             # si un pedido no cabe ahora, la siguiente canción se elige para acercarse a él
+  peso_ruta: 0.08             # cuánto prefiere la que sigue en la ruta
   atender_s: 45               # un pedido entra como mucho en este tiempo, si hay una mezcla válida
   vecinas: 12                 # canciones que se comparan a fondo en cada cambio
   opciones: 3                 # mezclas válidas entre las que elige
@@ -138,3 +143,51 @@ reglas:
   confirmar_ms: 8             # corrección de ritmo que necesita confirmarse con una segunda cuenta
   hueco_db: 18                # caída frente al volumen de la transición que cuenta como silencio
   hueco_s: 0.35
+  # Sacadas de los votos: 0 buenas de 7 con mezclas de menos de 2 s
+  mezcla_min_s: 2
+  opaco_s: 2.5                # segundos seguidos con los agudos 6 dB bajo la canción más suave de las dos
+  vacio_s: 1.5                # lo mismo, con el volumen
+
+# `dj-auto base`: varias canciones sobre un solo ritmo, para exportar. Las reglas duras de arriba también mandan aquí.
+con_base:
+  ritmos: {dembow: Reggaetón, cumbia: Cumbia, salsa: Salsa, merengue: Merengue, bachata: Bachata, electronica: Electrónica}
+  canciones: [2, 6]
+  compases: 16                # lo más que suena el coro de cada canción
+  compases_minimo: 8
+  intro_compases: 4
+  union_compases: 1           # lo menos entre una canción y otra; crece si las frases no caben
+  loop_compases: [8, 4]       # largo de la vuelta de la base
+  bases_a_comparar: 8
+  pesos_base: {genero: 0.3, repite: 0.15, llena: 0.15, pareja: 0.1, regular: 0.1, sin_voz: 0.15, tempo: 0.05}
+  peso_estirado: 0.15         # cuánto baja la nota de una base que obliga a estirar más las canciones
+  base_ajena: 0.05            # y la de una base que ya canta en el edit
+  tempo_margen: 0.005         # el tempo común se busca con esto de holgura, porque el de cada coro varía un poco
+  anacrusa_beats: 8           # lo más que puede adelantarse la primera frase al uno
+  cola_beats: 6               # y pasarse la última
+  canta_minimo: 0.4           # parte del coro que debe tener voz
+  intentos: 3                 # coros que se prueban por canción
+  versiones: 5                # veces que se rearman los remates si algo rompe una regla
+  separacion_comoda_ms: 12    # con más que esto se prueba otra rejilla, pegada a cada golpe; el límite sigue siendo separacion_ms
+  castigo_semitono: 0.1       # transponer cuesta calidad: solo si las canciones vecinas ganan bastante
+  armonia_minima: 0.5         # con menos, las melodías de dos canciones no se cruzan ni un beat
+  voz_sola: 0.6               # con qué frecuencia la voz se queda un compás sola con la batería
+  subida: 0.2                 # fuerza del ruido que anuncia el coro más fuerte
+  vacio_db: 6                 # un compás que cae más que esto se siente vacío
+  intro_db: 3                 # cuánto más bajo queda el intro
+  formatos: [mp3]             # además del WAV; también m4a
+
+# La ventana y el proceso que toca
+app:
+  latencia_s: 6               # sonido listo que se guarda en el proceso del sonido: el motor puede congelarse ese tiempo sin que se note
+  respuesta_s: 0.4            # lo que tarda en oírse un cambio de volumen o una pausa; con menos, más riesgo de cortes
+  rampa_s: 0.08               # tiempo para ir de silencio a volumen completo
+  estado_ms: 250              # cada cuánto el motor cuenta lo que hace
+  proximas: 6                 # canciones de la ruta que se muestran
+  cierre_suave_s: 3           # al cerrar la ventana, el volumen baja en este tiempo
+  cierre_max_s: 12            # si el motor no terminó en este tiempo, se cierra a la fuerza
+  sin_respuesta_s: 12         # sin noticias del motor en este tiempo, la ventana avisa y ofrece reiniciarlo
+  volver_votar_s: 12          # tras votar, tiempo para agregar un comentario
+  hilos_agregar: 4            # núcleos para preparar música nueva sin estorbar a la que suena
+  ram_agregar_gb: 5           # espera a tener esta memoria libre antes de preparar cada canción
+  ram_minima_gb: 2.5          # por debajo de esto, deja de preparar para no trabar la PC
+  cancelar_s: 30              # al cancelar un trabajo largo, tiempo para que borre lo que dejó a medias

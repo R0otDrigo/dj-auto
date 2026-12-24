@@ -124,3 +124,26 @@ def test_el_costo_no_crece_con_los_votos():
         aprender._ajustar = original
     assert len(vistos) <= aprender.EXAMENES and max(vistos) < aprender.RECIENTES
     assert examen["acierto_modelo"] > 0.9 > examen["acierto_promedio"]
+
+
+def test_las_parejas_reservadas_no_ensenan(tmp_path):
+    """Sus votos quedan guardados para la prueba a ciegas, pero el modelo nunca los ve."""
+    ev = tmp_path / "evaluacion"
+    ev.mkdir()
+    (ev / "parejas_prueba.json").write_text(json.dumps({"parejas": [{"nombre_a": "Uno", "nombre_b": "Dos"}]}), "utf-8")
+    cfg = {"rutas": {"evaluacion": str(ev)}, "motor": {}}
+    paso = lambda a, b: {"a": a, "b": b, "tecnica": "corte en el uno", "beats": 16, "factores": {},
+                         "medidas": {"separacion_ms": 5, "salto_db": 0, "voces_juntas_beats": 0}}
+    aprender.votar_en_vivo(cfg, "fiesta", 1, paso("Uno", "Dos"), True)
+    aprender.votar_en_vivo(cfg, "fiesta", 2, paso("Dos", "Uno"), False)   # al revés también está reservada
+    aprender.votar_en_vivo(cfg, "fiesta", 3, paso("Uno", "Tres"), True)
+    assert len((ev / "escuchas.jsonl").read_text("utf-8").splitlines()) == 3
+    assert len(aprender.recordar(cfg)) == 1
+
+
+def test_la_prueba_reservada_del_proyecto_esta_completa():
+    from dj_auto.config import RAIZ
+
+    r = json.loads((RAIZ / "evaluacion" / "parejas_prueba.json").read_text("utf-8"))["parejas"]
+    assert [x["tipo"] for x in r].count("facil") == 10 == [x["tipo"] for x in r].count("dificil")
+    assert len({frozenset((x["a"], x["b"])) for x in r}) == 20

@@ -155,6 +155,19 @@ def corta_coro(h: dict, mas: int) -> np.ndarray:
     return r
 
 
+def promete_coro(h: dict, mas: int, compases: int = 8) -> np.ndarray:
+    """Por fragmento: True si A se iría justo antes de su momento hit. La gente ya lo espera: quitárselo se siente como un error."""
+    k = h["frag_compas"] + mas // 4
+    r = np.zeros(len(k), bool)
+    if h.get("coros_seguros"):
+        b = bloques(h)
+        for a, _ in b:
+            r |= (a - k > 0) & (a - k <= compases)
+        for _, fin in b:
+            r &= k != fin   # si acaba de completar otro, ya puede irse
+    return r
+
+
 def clase_entrada(h: dict, compas: int) -> str:
     """Cómo entra una canción que queda al frente en ese compás: "hit", "antes" del hit o desde el "inicio"."""
     faltan = [int(a) - compas for a, _, _ in h["hits"] if a >= compas - 1]

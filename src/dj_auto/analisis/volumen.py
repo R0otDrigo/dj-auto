@@ -20,9 +20,9 @@ def ponderar(x: np.ndarray, fs: int) -> np.ndarray:
     return lfilter([1, -2, 1], [1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0], y, axis=0)
 
 
-def lufs(x: np.ndarray, fs: int) -> float:
-    """Volumen integrado con compuertas de -70 LUFS y -10 LU."""
-    y = ponderar(x, fs) ** 2
+def lufs(x: np.ndarray, fs: int, ponderada: np.ndarray | None = None) -> float:
+    """Volumen integrado con compuertas de -70 LUFS y -10 LU. `ponderada`: la misma señal ya filtrada, para no repetir el trabajo."""
+    y = (ponderar(x, fs) if ponderada is None else ponderada) ** 2
     n, paso = int(0.4 * fs), int(0.1 * fs)
     if len(y) < n:
         return nivel(y)

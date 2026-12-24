@@ -46,5 +46,13 @@
 | 2026-12-24 | Modelo del gusto propio con regresión logística, influencia según su examen con votos no vistos | El usuario quiere que aprenda solo al votar; con 92 votos una red memorizaría | Esperar a 300 votos |
 | 2026-12-24 | Las recetas votadas buenas son padres de las nuevas | El usuario quiere que mejore lo que ya tiene y descubra más | Pesos al azar en cada pareja |
 | 2026-12-24 | En vivo, una transición que llega tarde se guarda para la segunda pasada | En una PC lenta se descartaba y se buscaba de nuevo sin fin | Buscar otra vez |
+| 2026-12-24 | Tres reglas nuevas: transición de 2 s o más, sin más de 2,5 s opaca ni 1,5 s vacía | Salen de medir los 109 audios votados: de 7 mezclas de menos de 2 s ninguna gustó | Dejarlo como un puntaje |
+| 2026-12-24 | La base del coro de A se queda dando vueltas si la canción se apaga | Sin la voz de A quedaba solo el bombo y sonaba opaco | Subir los agudos con un filtro |
+| 2026-12-24 | "Puente con eco" solo para tempos lejanos y con descuento en cambios normales | Se colaba entre canciones del mismo género | Usarlo como una técnica más |
+| 2026-12-24 | La ruta de 6 canciones se rehace en cada cambio y con cada pedido | Con 500 canciones una lista fija no sirve en una fiesta; tarda milisegundos | Calcular el orden ideal de toda la biblioteca |
+| 2026-12-24 | El vigilante espera turno y memoria, y guarda la misma parte de RAM en cualquier PC | Otro programa ocupó 19 GB y cortaba las pruebas a la mitad; con límites fijos, en 8 GB no arrancaba nunca | Límites fijos para 32 GB |
+| 2026-12-24 | En los edits, el silencio propio del ritmo en el intro no cuenta como hueco | Con la base sola puede haber silencio entre golpes; falla si pasa de 0,35 s y además supera en 0,05 s al natural | Contarlo como hueco |
+| 2026-12-24 | 20 parejas reservadas, elegidas por sorteo con semilla; sus votos no enseñan | Lo pide el plan para que la prueba a ciegas sea justa | Elegirlas a mano |
+| 2026-12-24 | El instalador lleva solo Beat This!; Demucs y SongFormer se bajan aparte con aviso | Sus licencias no permiten repartirlos con seguridad | Incluirlos |
 | 2026-12-24 | La interfaz será un programa de Windows con ventana propia | Lo decidió el usuario; reemplaza a la rocola y a la página web | Página web |
 | 2026-12-24 | Propuesta sin decidir: publicar como código abierto con licencia tipo GPL cuando funcione en otra PC | SongFormer no permite vender y Demucs no lo deja claro | Vender ya |

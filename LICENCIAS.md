@@ -10,8 +10,14 @@ Revisado el 2026-12-22 en las páginas oficiales. Esto es un registro técnico, 
 | PyTorch y torchaudio | BSD y otras permisivas | no aplica | Permitido |
 | Signalsmith Stretch | MIT | no aplica | Permitido |
 | python-stretch 0.3.1 (enlace de terceros) | MIT | no aplica | Permitido. Sin versiones nuevas desde febrero de 2025 |
-| FFmpeg, paquete `Gyan.FFmpeg.Shared` 9.1 | GPL-3.0 en este paquete | no aplica | Vale para desarrollo. Para distribuir hay que cambiar a un paquete LGPL o cumplir la GPL |
+| FFmpeg, paquete `Gyan.FFmpeg.Shared` 9.1 | GPL-3.0 en este paquete | no aplica | Solo desarrollo. No va en el instalador |
+| FFmpeg n9.1 estático de BtbN (win64-lgpl) | LGPL-3.0 | no aplica | Va en el instalador como programa aparte, con su licencia, su configuración y el enlace al código |
+| libsndfile (dentro de soundfile) | LGPL-2.1 o posterior | no aplica | Permitido como biblioteca suelta y reemplazable, con su aviso |
+| certifi y tqdm | MPL-2.0 (tqdm también MIT) | no aplica | Permitido con su aviso |
+| lameenc (LGPL-3.0), sphn (Apache-2.0) y hf-xet | varias | no aplica | Se quitan del instalador: no hacen falta |
+| Inno Setup 6.7.3 | Licencia propia, gratuita | no aplica | Solo para armar. Pide comprar licencia a usuarios comerciales con ingresos de más de 5.000 USD al año |
 | sounddevice 0.5.6 | MIT | no aplica | Permitido. Incluye PortAudio, de licencia tipo MIT |
+| PySide6-Essentials y shiboken6 6.12.1 | LGPL-3.0 (o GPL) | no aplica | Permitido si la librería queda aparte y se puede reemplazar, con su aviso de licencia |
 | uv | Apache-2.0 o MIT | no aplica | Solo desarrollo |
 | Git | GPL-2.0 | no aplica | Solo desarrollo |
 | Graphify 0.9.133 (`graphifyy`), en `modelos/graphify/` | Apache-2.0 | no aplica | Solo desarrollo |
@@ -20,5 +26,7 @@ Revisado el 2026-12-22 en las páginas oficiales. Esto es un registro técnico, 
 Leídas de los paquetes instalados: NumPy, SciPy, scikit-learn, psutil y soundfile (BSD), librosa (ISC),
 PyYAML y einops (MIT), soxr (**LGPL-2.1 o posterior**: se puede vender, pero hay que cumplir sus condiciones al distribuir).
 
-Pendientes de revisar antes de usarlas o distribuirlas: libsndfile (viene dentro de soundfile), librerías de CUDA
-incluidas en PyTorch, Rubber Band, Whisper, ONNX Runtime y OpenVINO.
+El instalador solo incluye los pesos de Beat This!. Demucs y SongFormer se bajan de su fuente oficial, con aviso y verificación.
+
+Pendientes de revisar antes de distribuir: bibliotecas de Microsoft (msvcp140, vcruntime140, vcomp140) y de Intel (libiomp5md)
+que vienen dentro de los paquetes, y las de CUDA, que se bajan aparte.

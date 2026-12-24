@@ -1,0 +1,4 @@
+--index-url https://download.pytorch.org/whl/cu130
+
+torch==2.9.1+cu130 --hash=sha256:cd3232a562ad2a2699d48130255e1b24c07dfe694a40dcd24fad683c752de121
+torchaudio==2.9.1+cu130 --hash=sha256:7533a17bed21e5b86b8c49fd79656779779f2c991aef2804af6f318d2022ea6a
