@@ -149,3 +149,32 @@ def test_la_base_del_coro_sigue_aunque_la_cancion_se_apague():
     for s in t[40:60]:
         p = int(s * FS)
         assert np.abs(y[0, p: p + 2000]).max() > 0.2, s      # hay golpe en cada beat del puente
+
+
+# El usuario pidió que la voz de B se entienda mejor al entrar (Vivir Mi Vida → La Vida Es Un Carnaval)
+
+def con_voz(nivel_a: float) -> medir.Mezcla:
+    """B canta del segundo 24 al 28, antes de quedar al frente en el 30. La melodía de A suena a `nivel_a` hasta ahí."""
+    a, b = np.zeros((2, 4, 40 * FS, 2), np.float32)
+    ruido = lambda i, s=0.05: np.random.default_rng(i).normal(0, s, (40 * FS, 2)).astype(np.float32)
+    a[0, : 30 * FS], a[2, : 30 * FS] = ruido(1, 0.02)[: 30 * FS], ruido(2, nivel_a)[: 30 * FS]
+    b[3, 24 * FS: 28 * FS], b[0, 30 * FS:], b[2, 30 * FS:] = ruido(3)[24 * FS: 28 * FS], ruido(4)[30 * FS:], ruido(5)[30 * FS:]
+    return medir.Mezcla(a=a, b=b, a_cruda=a.sum(0), b_cruda=b.sum(0), inicio=20 * FS, entrada=30 * FS, fin=30 * FS, beat=0.5 * FS)
+
+
+def test_la_voz_de_b_se_entiende_sobre_la_melodia_de_a():
+    cfg, m, igual = config.cargar(), con_voz(0.06), con_voz(0.06)
+    baja = base.aclarar_voz(m, cfg)
+    assert 3 < baja <= cfg["motor"]["voz_cede_db"]
+    nivel = lambda x, s: float(np.sqrt((x[int(s * FS): int((s + 1) * FS)] ** 2).mean()))
+    assert nivel(m.a[2], 26) < 0.7 * nivel(igual.a[2], 26)                     # cede mientras B canta
+    assert np.array_equal(m.a[2, : 20 * FS], igual.a[2, : 20 * FS]) and nivel(m.a[2], 21) == pytest.approx(nivel(igual.a[2], 21))
+    for capa in (0, 1, 3):                                                     # ni el ritmo ni las voces se tocan
+        assert np.array_equal(m.a[capa], igual.a[capa]) and np.array_equal(m.b[capa], igual.b[capa])
+    volumen = m.a[2, 20 * FS: 30 * FS, 0] / np.where(np.abs(igual.a[2, 20 * FS: 30 * FS, 0]) < 1e-3, np.nan, igual.a[2, 20 * FS: 30 * FS, 0])
+    assert np.nanmax(np.abs(np.diff(volumen))) < 0.001                         # sin escalones
+
+
+def test_si_la_voz_ya_se_entiende_no_se_toca_nada():
+    m, igual = con_voz(0.01), con_voz(0.01)
+    assert base.aclarar_voz(m, config.cargar()) == 0 and np.array_equal(m.a, igual.a)

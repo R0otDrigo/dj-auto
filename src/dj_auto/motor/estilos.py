@@ -6,7 +6,7 @@ Una mala entre dos géneros que nunca gustan juntos no dice nada de la técnica:
 from __future__ import annotations
 
 from dj_auto.ficha import plano
-from dj_auto.motor import aprender
+from dj_auto.motor import aprender, maestros
 
 PRUDENCIA = 4      # votos imaginarios al promedio de las mezclas entre géneros distintos
 MINIMO = 4         # con menos votos no se dice que dos géneros no combinan
@@ -42,6 +42,9 @@ def gusta(cfg: dict, ga: str, gb: str) -> float:
     if not ga or not gb or plano(ga) == plano(gb):
         return propio
     b, n = por.get(clave(ga, gb), (0, 0))
+    if n < MINIMO:     # sin votos propios, cuenta que los DJs junten esos géneros
+        veces = min(MINIMO - n, maestros.juntan(cfg)[clave(ga, gb)] // 3)
+        b, n = b + veces, n + veces
     return (b + PRUDENCIA * cruzado) / (n + PRUDENCIA)
 
 

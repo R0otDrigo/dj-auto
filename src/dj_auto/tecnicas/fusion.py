@@ -15,7 +15,7 @@ import zlib
 import numpy as np
 
 from dj_auto.huella import voz as v
-from dj_auto.motor import aprender
+from dj_auto.motor import aprender, maestros
 from dj_auto.motor.estirar import deformar
 from dj_auto.tecnicas import base as t
 from dj_auto.tecnicas import piezas
@@ -263,7 +263,7 @@ def sortear_planes(puente: int, cuantos: int, azar, padres: list[dict], cierres:
             for k in CAMPOS:
                 if k == "calla" and k not in muta and k in x:      # los votos de antes no decían dónde callaba A
                     p[k][i] = x[k] * escala
-                elif k != "calla" and k not in muta:
+                elif k != "calla" and k not in muta and k in x:
                     p[k][i] = 2 * round(x[k] * escala / 2) if k in ("base", "bajo", "sale", "entra", "voz") else x[k]
     p["base"], p["bajo"] = (np.clip(p[k], 2, puente) for k in ("base", "bajo"))
     p["sale"], p["entra"] = np.clip(p["sale"], 2, puente), np.clip(p["entra"], 2, puente - 2)   # primero respira la base de A
@@ -292,11 +292,12 @@ def ultimo_a(p: dict):
     return np.maximum(np.maximum(p["sale"], p["base"] + p["percusion"]), p["bajo"])
 
 
-def inventar(d: dict, razon: float, tope: float, azar, buenos: list[dict], malos: list[dict]) -> tuple[dict, np.ndarray, float] | None:
-    """El mejor plan para esta pareja, su camino de tempo y su puntaje."""
+def inventar(d: dict, razon: float, tope: float, azar, buenos: list[dict], malos: list[dict], guias: list[dict] = ()) -> tuple[dict, np.ndarray, float] | None:
+    """El mejor plan para esta pareja, su camino de tempo y su puntaje. `guias`: planes de DJs, que pesan menos que los votados."""
     n, w = d["puente"], {k: x * float(azar.uniform(0.7, 1.4)) for k, x in PESOS.items()}   # cada fusión nace con gustos algo distintos
     padres = [buenos[i] for i in azar.permutation(len(buenos))[:4]]
-    p = sortear_planes(n, PLANES, azar, padres, d["turnos"]["cierres"], d["armonia_voz"] >= VOZ_VA)
+    guias = [guias[i] for i in azar.permutation(len(guias))[:2]] if len(guias) else []
+    p = sortear_planes(n, PLANES, azar, padres + guias, d["turnos"]["cierres"], d["armonia_voz"] >= VOZ_VA)
     entra, sale = np.maximum(0, primer_b(p)), np.minimum(n, ultimo_a(p))
     if d["sobre"]:
         sale = np.full(len(sale), n)
@@ -308,6 +309,8 @@ def inventar(d: dict, razon: float, tope: float, azar, buenos: list[dict], malos
     u = vector(p, n)
     if padres:
         r += 0.8 * np.minimum(0.9, np.max([parecido(u, x) for x in padres], 0))
+    if guias:
+        r += 0.4 * np.minimum(0.9, np.max([parecido(u, x) for x in guias], 0))
     if malos:
         r -= 1.2 * np.maximum(0, np.max([parecido(u, x) for x in malos[-12:]], 0) - 0.8)
     for i in np.argsort(-r):
@@ -414,7 +417,7 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     paso = lambda x, q: float(np.mean(np.diff(x[max(0, q - 8): q + 9])))
     razon = paso(beats_b, kb) / paso(beats_a, k)
     buenos, malos = aprender.planes(cfg, sobre)
-    elegido = None if aparte else inventar(datos, razon, regla, azar, buenos, malos)
+    elegido = None if aparte else inventar(datos, razon, regla, azar, buenos, malos, maestros.guias(cfg, sobre, a.genero, b.genero))
     if aparte:
         # A canta hasta donde llega su base; de los relevos posibles, el que menos rato deja sin cantante
         prueba = {r: int(callar(r, voces["cierres"], 4 * r)[0]) for r in azar.permutation([puente // 2, puente // 2 + 1, puente // 2 + 2])}

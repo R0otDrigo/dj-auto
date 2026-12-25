@@ -1,4 +1,4 @@
-"""Ventanas de los trabajos largos: llevar la biblioteca a otra PC, hacer un edit e instalar mejoras.
+"""Ventanas de los trabajos largos: llevar la biblioteca a otra PC, hacer un edit, aprender de mezclas de DJs e instalar mejoras.
 
 El trabajo va en otro proceso (`app/tareas.py`). Se puede cerrar la ventana pequeña: sigue solo, y la música también.
 """
@@ -377,6 +377,55 @@ class Edit(Trabajo):
     def _mostrar(self) -> None:
         if self.archivos and os.path.exists(self.archivos[0]):
             subprocess.Popen(f'explorer /select,"{Path(self.archivos[0])}"')
+
+
+class Maestros(Trabajo):
+    """Mezclas largas hechas por DJs, para que el programa vea cómo pasan de una canción a otra."""
+
+    ETAPAS = {"biblioteca": "Preparo tus canciones para compararlas", "abre": "Abro la mezcla", "escucha": "Sigo su ritmo", "reconoce": "Busco qué canciones tuyas suenan",
+              "mide": "Mido los cambios:"}
+
+    def __init__(self, padre, orden: list[str] | None = None):
+        super().__init__(padre, "Aprender de DJs", 600, orden)
+        self.v.addWidget(_parrafo("Elige mezclas completas hechas por DJs, de una, dos o tres horas. Busco en ellas tus canciones y mido cómo pasa el DJ de una a otra: "
+                                  "cuánto duran juntas y cuándo cambia cada instrumento.", False))
+        self.v.addWidget(_parrafo("Aprendo más si la mezcla usa canciones que ya tienes aquí. No guardo su audio, solo las medidas, y nada sale de esta PC."))
+        self.b_elegir = es.marcar(QPushButton("Elegir mezclas"), principal=True)
+        self.v.addWidget(self.b_elegir, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.armar_avance()
+        self.v.addStretch()
+        self.pie(self.b_parar)
+        self.b_elegir.clicked.connect(self._leer)
+
+    def botones(self, si: bool) -> None:
+        self.b_elegir.setEnabled(si)
+
+    def _cuales(self) -> list[str]:
+        tipos = "*.mp3 *.m4a *.aac *.wav *.flac *.ogg *.opus *.wma *.mp4 *.webm *.mkv"
+        return QFileDialog.getOpenFileNames(self, "Elige mezclas hechas por DJs", str(Path.home()), f"Mezclas ({tipos})")[0]
+
+    def _leer(self) -> None:
+        if archivos := self._cuales():
+            self.empezar("Aprendiendo de DJs", "maestros", archivos=archivos)
+
+    def progreso(self, x: dict) -> None:
+        cual = f" (mezcla {x['numero']} de {x['de']})" if x["de"] > 1 and x["numero"] else ""
+        self.linea.setText(f"{self.que}: {x['n']} %{cual}")
+        cuanto = f" {int(x['hecho'])} de {int(x['partes'])}" if x["etapa"] == "mide" else ""
+        self.detalle.setText(f"{self.ETAPAS[x['etapa']]}{cuanto}. {x['cancion']}".strip())
+        self.avance.emit(f"{self.que}: {x['n']} %")
+
+    def cancelado(self) -> None:
+        self.descansar("Cancelado. Lo de las mezclas que ya había terminado se queda.")
+
+    def terminar(self, x: dict) -> None:
+        malas = "\n".join(f"{nombre}: {texto}" for nombre, texto in x["errores"])
+        if not x["nuevas"]:
+            return self.descansar("No pude leer esas mezclas." if malas else "Esas mezclas ya las había leído.", malas)
+        r, faltan = x["resumen"], "\n".join(f"En {nombre} no reconocí: {tramos}." for nombre, tramos in x.get("faltan", ()))
+        self.descansar(f"Listo: medí {x['cambios']} {'cambio' if x['cambios'] == 1 else 'cambios'} entre canciones tuyas." if x["cambios"] else
+                       "Terminé, pero no encontré ningún cambio entre dos canciones tuyas. Agrega música que suene en esa mezcla y elígela otra vez.",
+                       f"En total llevo {r['mezclas']} {'mezcla' if r['mezclas'] == 1 else 'mezclas'} y {r['cambios']} cambios. Mira el detalle en Lo que aprendió." + "".join(f"\n{t}" for t in (faltan, malas) if t))
 
 
 class Mejoras(Trabajo):

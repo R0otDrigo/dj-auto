@@ -93,7 +93,7 @@ for linea in sys.stdin:
         e["fase"] = "listo"
     elif orden == "aprendido":
         decir("aprendido", votos=109, buenas=57, tecnicas=[{"nombre": "inventada", "buenas": 9, "total": 13}, {"nombre": "voz sobre ritmo", "buenas": 8, "total": 21}],
-              recetas_buenas=9, recetas_malas=4, influencia=0.0, acierto=None, acierto_simple=None, probados=0)
+              recetas_buenas=9, recetas_malas=4, influencia=0.0, acierto=None, acierto_simple=None, probados=0, maestros="Mezclas de DJs: 2 (3,5 horas), con 41 canciones tuyas reconocidas y 33 cambios medidos.")
     elif orden == "aparatos":
         decir("aparatos", lista=["Speakers (Realtek(R) Audio)", "Parlante Bluetooth"], elegido=None)
     elif orden == "trabarse":

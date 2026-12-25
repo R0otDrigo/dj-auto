@@ -399,11 +399,17 @@ class DJ:
         if self._lejos[0] != a.id:
             self._lejos = a.id, []
         lejos = self._lejos[1]   # se suma entre búsquedas de la misma canción
-        for _, (c, b, m) in cola:
+        dudoso, luego = d.get("pulso_dudoso"), set()
+        for nota, (c, b, m) in cola:
             if len(validas) >= (1 if rescate else d["opciones"]) or n >= d["renders_max"] and validas or n >= 2 * d["renders_max"]:
                 break
             if self.interrumpir(validas):
                 break
+            if dudoso and lejos and None not in lejos and lejos.count(b.id) >= -(-dudoso["intentos"] // dudoso["canciones"]) and id(c) not in luego \
+                    and any(y.id not in lejos for _, (_, y, _) in cola):
+                luego.add(id(c))         # con esta falla siempre por mucho: antes de insistir se prueba con otra, para saber de cuál es el problema
+                cola.append((nota, (c, b, m)))
+                continue
             clave = a.id, b.id, c.tecnica.nombre
             if corridas.get(clave, 0) >= (5 if insistir else 2):
                 continue  # el desvío del beat suele ser propio de la pareja: insistir igual no lo arregla
@@ -428,7 +434,6 @@ class DJ:
             c.medidas.pop("audio")
             if rescate and c.rotas and all("beats separados" in x for x in c.rotas):
                 c.medidas["rescate"], c.rotas = c.rotas, []
-            dudoso = d.get("pulso_dudoso")
             lejos.append(b.id if dudoso and not c.medidas["separacion_ms"] <= dudoso["veces"] * cfg["reglas"]["separacion_ms"] else None)
             if c.rotas and dudoso and None not in lejos and len(lejos) >= dudoso["intentos"] and len(set(lejos)) >= dudoso["canciones"]:
                 self.sin_pulso = self.sin_pulso | {a.id}   # con todas falla por mucho: seguir buscando no sirve

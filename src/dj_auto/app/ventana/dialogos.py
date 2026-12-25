@@ -283,6 +283,7 @@ class Barra(QWidget):
 
 class Aprendido(Dialogo):
     olvidar = Signal(str)
+    maestros = Signal()
 
     def __init__(self, padre):
         super().__init__(padre, "Lo que aprendió", 580)
@@ -297,7 +298,9 @@ class Aprendido(Dialogo):
         area.setWidgetResizable(True)
         area.setWidget(self.caja)
         self.v.addWidget(area, 1)
-        self.pie()
+        self.b_maestros = QPushButton("Aprender de mezclas de DJs")
+        self.b_maestros.clicked.connect(self.maestros)
+        self.pie(self.b_maestros)
 
     def poner_guardadas(self, lista: list[dict]) -> None:
         self.guardadas = lista
@@ -321,6 +324,10 @@ class Aprendido(Dialogo):
             w.setLayout(fila)
             self.dentro.addWidget(w)
 
+    def _maestros(self) -> None:
+        self.dentro.addWidget(_seccion("De mezclas de DJs"))
+        self.dentro.addWidget(_parrafo((self.datos.get("maestros") or "Todavía no leí ninguna mezcla de DJ.").replace("\n", " "), False))
+
     def poner(self, x: dict) -> None:
         self.datos = x
         while (i := self.dentro.takeAt(0)) is not None:
@@ -330,6 +337,7 @@ class Aprendido(Dialogo):
         if not x["votos"]:
             self.frase.setText("Todavía no calificaste ninguna mezcla. Después de cada cambio toca Buena o Mala: con eso elige mejor la próxima.")
             self._guardadas()
+            self._maestros()
             return self.dentro.addStretch()
         self.frase.setText(f"Calificaste {x['votos']} mezclas: {x['buenas']} te gustaron.")
         self._guardadas()
@@ -340,6 +348,7 @@ class Aprendido(Dialogo):
             self.dentro.addWidget(_seccion("Géneros que no te gustó juntar"))
             for g in x["generos"]:
                 self.dentro.addWidget(_parrafo(f"{g['a']} con {g['b']}: {g['buenas']} buenas de {g['total']}. Evito juntarlos, salvo que alguien lo pida.", False))
+        self._maestros()
         self.dentro.addWidget(_seccion("Cómo lo usa"))
         self.dentro.addWidget(_parrafo("Prueba más seguido los tipos que te gustan, y de vez en cuando los otros por si cambias de idea.", False))
         if x["recetas_buenas"] or x["recetas_malas"]:

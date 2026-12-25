@@ -26,7 +26,8 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 .venv\Scripts\dj-auto.exe vivo Reggaetón --ritmo normal   # por los parlantes, con pedidos por consola
 .venv\Scripts\dj-auto.exe base dembow Rakata Dile Ginza   # un edit: varias canciones sobre un solo ritmo
 .venv\Scripts\dj-auto.exe exportar fiesta.djauto   # biblioteca ya analizada para otra PC (allá: importar)
-.venv\Scripts\dj-auto.exe aprendido              # qué ha aprendido de los votos
+.venv\Scripts\dj-auto.exe aprender               # lee las mezclas de DJs de mezclas_dj/ y aprende de sus cambios
+.venv\Scripts\dj-auto.exe aprendido              # qué ha aprendido de los votos y de los DJs
 .venv\Scripts\dj-auto.exe escuchar               # página para opinar y prueba a ciegas
 .venv\Scripts\dj-auto.exe resultados             # resultado a ciegas
 .venv\Scripts\dj-auto.exe estado                 # cuenta de veredictos
@@ -65,4 +66,5 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 - `tecnicas/fusion.py`: el puente por pistas; `inventar` elige el plan y `montar` pone los compases sobre la rejilla.
 - `motor/entrenar.py`: arma uniones sueltas (`uniones`). `motor/practica.py`: las toca en la pantalla de entrenar, con la misma forma que `Vivo`.
 - `motor/estilos.py`: qué géneros combinan según los votos. `motor/guardadas.py`: mezclas que se repiten iguales, en `evaluacion/guardadas/`.
+- `analisis/mezcla_dj.py`: reconoce qué canciones suenan en una mezcla ajena y mide cada cambio. `motor/maestros.py`: la lee por trozos, guarda solo medidas (`evaluacion/mezclas_dj.jsonl`) y las usa como padres de fusiones. No cuentan como votos.
 - `mezclar.ensayar`: arma, mide y corrige una mezcla. Usarlo siempre en vez de llamar a `render` y `medir` por separado.

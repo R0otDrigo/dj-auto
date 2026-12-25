@@ -17,7 +17,7 @@ from dj_auto.app.ventana.escenario import Escenario
 from dj_auto.app.ventana.lateral import Avisos, Cola
 from dj_auto.app.ventana.proceso import Proceso, modulo
 from dj_auto.app.ventana.textos import breve, frase, opciones
-from dj_auto.app.ventana.trabajos import Edit, Mejoras, OtraPC
+from dj_auto.app.ventana.trabajos import Edit, Maestros, Mejoras, OtraPC
 
 MINIMO = QSize(1024, 680)
 
@@ -70,8 +70,8 @@ class Ventana(QMainWindow):
         self.mandos = Mandos(self.puestos["ritmo"], self.puestos["volumen"])
         self.biblioteca, self.avisos, self.cola = PanelBiblioteca(), Avisos(), Cola()
         self.agregar, self.otra_pc = Agregar(self, orden_agregar), OtraPC(self, orden_tareas)
-        self.edit, self.mejoras = Edit(self, self.cfg, orden_tareas), Mejoras(self, orden_tareas)
-        self.trabajos = self.agregar, self.otra_pc, self.edit, self.mejoras     # de a uno: así ninguno deja sin fuerza a la música
+        self.edit, self.maestros, self.mejoras = Edit(self, self.cfg, orden_tareas), Maestros(self, orden_tareas), Mejoras(self, orden_tareas)
+        self.trabajos = self.agregar, self.otra_pc, self.edit, self.maestros, self.mejoras     # de a uno: así ninguno deja sin fuerza a la música
         self.resumen, self.activo = "", self.agregar
         self.ajustes = self.aprendido = None    # se crean al abrirlos
 
@@ -313,6 +313,7 @@ class Ventana(QMainWindow):
         if not self.aprendido:
             self.aprendido = Aprendido(self)
             self.aprendido.olvidar.connect(lambda clave: self.motor.enviar("olvidar", clave=clave))
+            self.aprendido.maestros.connect(lambda: self._ver(self.maestros))
         self.aprendido.show()
         self.aprendido.raise_()
         self.motor.enviar("aprendido")

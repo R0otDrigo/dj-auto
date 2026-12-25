@@ -453,6 +453,30 @@ def test_llevar_a_otra_pc(armar):
     assert esperar(lambda: p.ordenes("recargar"), 6) and p.v.fase == "sonando"
 
 
+def test_aprender_de_mezclas_de_djs(armar):
+    p = armar()
+    assert esperar(lambda: p.v.fase == "listo")
+    p.tocar(p.v.b_aprendio)
+    assert esperar(lambda: any("33 cambios medidos" in q.text() for q in p.v.aprendido.findChildren(type(p.v.marca))))
+    p.tocar(p.v.aprendido.b_maestros)
+    d = p.v.maestros
+    assert d.isVisible()
+    d._cuales = lambda: []        # se arrepintió al elegir
+    p.tocar(d.b_elegir)
+    assert not d.trabajando
+    d._cuales = lambda: ["C:/x/lenta.mp3", "C:/x/otra.mp3"]
+    p.tocar(d.b_elegir)
+    assert esperar(lambda: d.detalle.text() == "Mido los cambios: 7 de 21. Boda") and d.linea.text() == "Aprendiendo de DJs: 40 % (mezcla 1 de 2)" and p.v.trabajo.isVisible()
+    p.tocar(d.b_parar)
+    assert esperar(lambda: d.linea.text().startswith("Cancelado.")) and d.b_elegir.isEnabled()
+    d._cuales = lambda: ["C:/x/sin ritmo.mp3"]
+    p.tocar(d.b_elegir)
+    assert esperar(lambda: d.linea.text() == "No pude leer esas mezclas.") and "sin ritmo.mp3" in d.detalle.text()
+    d._cuales = lambda: ["C:/x/boda.mp3"]
+    p.tocar(d.b_elegir)
+    assert esperar(lambda: d.linea.text() == "Listo: medí 33 cambios entre canciones tuyas.") and "En boda.mp3 no reconocí: 1:05 a 3:10." in d.detalle.text()
+
+
 def test_un_trabajo_a_la_vez_y_se_puede_cancelar(armar):
     p = armar()
     assert esperar(lambda: p.v.fase == "listo")

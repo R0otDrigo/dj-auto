@@ -10,6 +10,7 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`). Las metas de oído
 - **9 técnicas**. Nuevas el 24 de diciembre: fusión por pistas, fusión con la voz de A y relevo de bases (tempos lejanos). Siguen cambio de bajo, eco y salida,
   loop que se acorta, voz sobre ritmo, misma palabra (rara) e inventada. **Se quitaron el corte y el puente con eco**.
 - **Entrenar** (botón de la ventana o `entrenar`): suenan solo los cambios, uno tras otro, y cada voto pasa al siguiente. Aquí prueba cosas nuevas; en la fiesta no.
+- **Aprender de DJs** (`aprender`, o Lo que aprendió → Aprender de mezclas de DJs): lee mezclas de 1 a 3 horas en un solo archivo, reconoce las canciones que están en la biblioteca, mide cada cambio y usa esos planes como ideas para sus fusiones.
 - **Muy buena**: pesa el doble y deja el doble de hijos. **Guardar**: esa mezcla se repite igual y esas dos canciones van juntas más seguido. Se quitan desde "Lo que aprendió".
 - **Géneros que no combinan**: salen de los votos. Hoy evita Reggaetón con Salsa (0 de 7) y Electrónica con Merengue (0 de 4), salvo que alguien lo pida.
 - **Pedido que no combina**: avisa antes si esos géneros casi nunca gustaron juntos. Si no encuentra mezcla, pregunta con tres botones: poner antes una canción que sí combine, ponerla igual o seguir sin el pedido. La música no para mientras tanto.
@@ -40,7 +41,7 @@ Cada queja es ahora una prueba en `pruebas/test_transiciones.py`.
 Todas cumplían las reglas (vacío 0 s, opaco 1,7 s, separación 17 ms como mucho). **Cumplir las reglas no significa que guste.**
 Quejas: se pierde el hit de A, voces cortadas, el final de A queda mal bajo B. Por eso se cambió la forma de mezclar.
 
-## Fusión por pistas: PARA, falta escuchar la cuarta tanda
+## Fusión por pistas: cuatro tandas, 13 buenas de 20
 
 Primera tanda (`entrenar-20261224-175407`): **3 buenas de 5**. Quejas: la voz de A se corta pronto, queda un rato largo sin nadie cantando y se pierde el hit de A.
 Causa medida: A callaba al empezar el puente aunque seguía cantando, y nadie cantaba por 16 a 25 s. Ahora A termina sus frases y B canta apenas A calla.
@@ -70,24 +71,53 @@ A callaba aunque B todavía no cantara, y si A empezaba una frase justo antes de
 
 La que queda es Titanium → Wake Me Up, y además no pasa las reglas. Falta el oído.
 
+Cuarta tanda (`entrenar-20261224-200829`): **4 buenas de 5**. La mala fue El Tiburón → La Bilirrubina, sin comentario. Comentarios de las buenas:
+
+- Vivir Mi Vida → La Vida Es Un Carnaval: pidió que la voz de B se entienda mejor. Ahora las melodías bajan hasta 6 dB mientras B canta antes del cambio, si su voz no queda 4 dB sobre lo demás.
+  En esa pareja la voz pasó de 1,0 a 2,7 dB sobre el resto, y en otra mezcla de la misma pareja de −2,5 a 2,7 dB. **Falta el oído.**
+- Idilio → Nunca Es Suficiente: A es más movida que B y el ritmo cambia mucho, pero el cambio gustó. No se cambió nada: ya hay un factor `ambiente`.
+- Wake Me Up → One More Time: el hit de B es cuando dice el título, y podría asomarse antes como preparación. Anotado, sin hacer.
+
 - Antes de este cambio, la fusión cumplió en 25 de 30 intentos (10 parejas) y el relevo de bases en 5 de 6 (3 parejas). Lo que falla es sobre todo salsa y cumbia en vivo, por el pulso que se mueve.
 - La corrección rescata mezclas de 22 a 27 ms y las deja en menos de 20.
 - De 383 parejas al azar, 370 tienen alguna mezcla posible sin el corte ni el eco.
 
 Edits en `salidas/edits/`: dembow (103 s), cumbia (101 s) y dembow con mezcla de géneros (130 s). Ninguna regla rota; separación máxima 15,1 ms.
 
+## Aprender de mezclas de DJs: PARA, faltan las mezclas
+
+El usuario va a traer mezclas de 1 a 3 horas, cada una en un MP3. Todavía no hay ninguna en `mezclas_dj/`: lo de abajo se midió con sesiones de este programa, donde se sabe qué pasó.
+**Con DJs de verdad será más difícil** (remixes, efectos, animador, canciones que no están). La prueba buena será la primera mezcla real.
+
+| Prueba | Canciones | Cambios medidos | Tiempo |
+| --- | --- | --- | --- |
+| Tres sesiones unidas, 24 min | 14 de 14 | 11 de 11 | 2,1 min, contando la primera vez de las 36 canciones |
+| Fiesta de 72 min | 32 de 32 | 30 de 31 | 3,3 min |
+| 25 min de esa fiesta, 3 % más rápidos y agudos, con una voz encima, comprimidos y a 128 kbps | 10 de 11 | 9 de 10 | 1 min |
+
+- Error del inicio en la fiesta: 0,3 s la mitad de las veces y hasta 4,6 s en 9 de cada 10. En la versión difícil, 4,6 s y 13,6 s.
+- Error del largo del puente en la fiesta: 4,4 s la mitad de las veces y hasta 10 s en 9 de cada 10; suele quedar corto. En la difícil, 6,7 s y 19 s. Sirve para saber cómo son los puentes en conjunto, no para copiar uno exacto.
+- Ningún cambio inventado en las tres. RAM: hasta 4,1 GB.
+- En el programa empaquetado, sin tarjeta: 3 canciones y 2 cambios de una mezcla de 3,7 min en 64 s, con 1,7 GB. Eran fundidos de 10 s y midió 19 y 14,5 s: ahí el puente salió largo. Una mezcla de una hora sin tarjeta puede tardar bastante; no se midió.
+- Si falta el separador de instrumentos, avisa y no descarga nada por su cuenta.
+- El `sale` de la melodía de A se mide unos 2 compases antes de tiempo.
+- Con esos planes como guía, 11 de 12 fusiones de 4 parejas cumplieron las reglas; sin ellos, 9 de 12. **Eso no dice si gustan más.**
+- Qué cambia: los planes de fusión (dos padres de DJ por cada cuatro votados, con la mitad del peso), el largo del puente desde 20 cambios medidos, y los géneros que se juntan mientras no haya 4 votos.
+- No aprende de cambios donde falta una de las dos canciones. Al terminar dice en qué minutos sonó algo que no conoce, para saber qué música agregar.
+- Meta acordada para eventos: 8 buenas de cada 10 en 50 votos seguidos y una fiesta de 5 horas sin fallas. Para 5 horas faltan unas 100 canciones.
+
 ## Aprendizaje
 
-- 135 votos, 69 buenos. Fusión por pistas 5 de 8, fusión con la voz de A 1 de 3, relevo de bases 2 de 3, inventada 11 de 19, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
-- Mismo género 60 de 111 (54 %), géneros distintos 9 de 24 (38 %).
-- Examen con votos no vistos: 57 % contra 55 % del promedio por técnica. **No es una ventaja comprobada y hoy no influye** (0 %).
+- 140 votos, 73 buenos. Fusión por pistas 6 de 10, fusión con la voz de A 1 de 3, relevo de bases 2 de 3, inventada 14 de 22, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
+- Mismo género 63 de 115 (55 %), géneros distintos 10 de 25 (40 %).
+- Examen con votos no vistos: 58 % contra 56 % del promedio por técnica. **No es una ventaja comprobada y casi no influye** (1 %).
 - El costo no crece: se rehace en unos 0,04 s aunque haya 5.000 votos.
 - Aprende a elegir y a combinar piezas. No programa piezas nuevas.
 - 20 parejas reservadas en `evaluacion/parejas_prueba.json`: sus votos se guardan y no enseñan.
 
 ## Medido
 
-Pruebas: 286 de 286 pasan (24 de diciembre de 2026).
+Pruebas: 308 de 308 pasan (24 de diciembre de 2026, 21:42).
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |
@@ -98,11 +128,14 @@ Pruebas: 286 de 286 pasan (24 de diciembre de 2026).
 
 - Es un Core Ultra 9 limitado: una i5 real será más lenta.
 - SongFormer sin tarjeta pide 8,8 GB de RAM. En una PC más chica los coros quedan estimados.
-- Motor del programa empaquetado, sin tarjeta y mudo: importa 3 canciones, toca, pausa, atiende un pedido, cambia y guarda el voto. 0 cortes en 1,7 min, 28 s para preparar un cambio, 2,1 GB de RAM y cierre en 3,3 s. El instalador nuevo (16:04) no se volvió a instalar; el anterior sí.
+- Motor del programa empaquetado, sin tarjeta y mudo: importa 3 canciones, toca, pausa, atiende un pedido, cambia y guarda el voto. 0 cortes en 1,7 min, 28 s para preparar un cambio, 2,1 GB de RAM y cierre en 3,3 s.
+- Instalador nuevo (21:47, 293 MB), con lo de aprender de DJs. Su programa se ensayó como en otra PC: entrenar suena a los 15,6 s, la fiesta a los 7 s de pedirla, 0 cortes, 2,5 GB de RAM y cierre en 3,3 s. En ese ensayo no se probó votar. **Falta instalarlo de verdad con doble clic**; uno anterior sí se instaló.
 - Entrenar con el motor real y mudo, 110 s: primera unión a los 15 s, 0 cortes, 4 GB de RAM. Armar cada unión tarda de 7 a 27 s, menos de lo que dura escucharla.
 - Biblioteca vacía aparte, con canciones reales: la primera lista a los 26 s, tres a los 60 s y diez a los 256 s. Después las cuatro pistas se empezaron a leer y guardar a la vez: de 3,8 a 1,1 s al guardar y de 1,2 a 0,4 s al leer.
 - Los coros y la letra de 2 canciones tardaron 81 s, contando abrir los modelos. Falta medir una tanda completa de 10.
 - Un archivo dañado se avisa y la próxima vez va al final, para que no atasque a las demás.
+- Fiesta larga con el motor, sin sonido (24 de diciembre): 72 min de música, 31 cambios, los 4 pedidos atendidos, RAM estable entre 2,1 y 2,8 GB. Preparar un cambio: 24 s típico y 75 s el peor, menos de lo que dura una canción. Una vez usó la salida de emergencia, al salir de Llorarás. Eso fue antes del cambio que sigue.
+- Cuando una canción no tiene pulso claro, ahora prueba con otra canción antes de insistir con la misma: de 10 intentos perdidos a 5 en la prueba que lo imita. Lo descubrió esa prueba, que falló al llegar los votos de la cuarta tanda.
 - La ventana en ensayo mudo: 0 cortes en 4,5 min y 2 cambios, motor con 6,2 GB de RAM en `potente`, cierre en 5,4 s. Con parlantes reales no se ha probado.
 - Estirar congelaba el motor hasta 2,9 s; ahora va en procesos ayudantes y lo peor es 0,05 s. Con 4 núcleos el ayudante usa 33 MB.
 - La memoria se protege sola: el vigilante espera turno y espacio, y guarda la misma parte de RAM en cualquier PC.
@@ -119,7 +152,6 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 ## Falta
 
 - La pregunta de los tres botones con el motor real: en la prueba real salió el aviso previo y el pedido se pudo mezclar, así que la pregunta solo se vio con el motor falso.
-- Repetir la fiesta larga y rehacer el instalador: el actual no tiene la fusión, ni entrenar, ni guardar.
 - La pantalla de entrenar con parlantes reales.
 - Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Muy buena, Buena, Mala, Guardar y el ritmo de la fiesta (tranquilo, normal, rápido).
 - "Misma palabra" en una PC nueva: Whisper se instala a mano (`herramientas/whisper/`); el instalador no lo trae. Sin él, esa técnica no aparece y lo demás sigue igual.
@@ -131,7 +163,7 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 
 ## Solo lo puede cerrar el usuario
 
-1. Escuchar y votar la cuarta tanda y los tres edits. Desde ahora también se puede entrenar solo, con el botón de la ventana.
+1. Poner mezclas de DJs en `mezclas_dj/`, mejor de canciones que ya estén en `musica/`, y votar unas 50 uniones con el botón Entrenar. Escuchar los tres edits.
 2. Probar la ventana con parlantes reales.
 3. Instalar en otra PC, mejor una i5 sin tarjeta. El instalador no está firmado: Windows puede advertir.
 4. Mezclas de VirtualDJ de las 20 parejas, para la prueba a ciegas (pasa con 60 de 100).

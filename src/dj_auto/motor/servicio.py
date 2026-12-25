@@ -334,7 +334,7 @@ class Servicio:
         self.emitir("aviso", codigo="aparato", pedido=aparato or "")
 
     def al_aprendido(self) -> None:
-        from dj_auto.motor import aprender, estilos, gusto
+        from dj_auto.motor import aprender, estilos, gusto, maestros
 
         votos = gusto.votos(self.cfg)
         _, examen = aprender.modelo(self.cfg)
@@ -342,7 +342,7 @@ class Servicio:
         self.emitir("aprendido", votos=sum(map(len, votos.values())), buenas=sum(map(sum, votos.values())),
                     tecnicas=sorted(({"nombre": t, "buenas": sum(v), "total": len(v)} for t, v in votos.items()), key=lambda x: (-x["buenas"] / x["total"], -x["total"])),
                     generos=estilos.malas(self.cfg), recetas_buenas=len(buenas), recetas_malas=len(malas), influencia=examen.get("confianza", 0.0),
-                    acierto=examen.get("acierto_modelo"), acierto_simple=examen.get("acierto_promedio"), probados=examen.get("probados", 0))
+                    acierto=examen.get("acierto_modelo"), acierto_simple=examen.get("acierto_promedio"), probados=examen.get("probados", 0), maestros=maestros.contar(self.cfg))
 
     def al_estado(self) -> None:
         self.emitir("estado", **self._estado())

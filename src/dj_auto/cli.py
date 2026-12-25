@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from dj_auto import config
 
@@ -59,7 +60,10 @@ def main() -> None:
     e.add_argument("--puerto", type=int, default=8766)
     e.add_argument("--sin-abrir", action="store_true")
     sub.add_parser("resultados", help="resultado de la prueba a ciegas")
-    sub.add_parser("aprendido", help="qué ha aprendido de tus votos")
+    sub.add_parser("aprendido", help="qué ha aprendido de tus votos y de los DJs")
+    a = sub.add_parser("aprender", help="escucha mezclas hechas por DJs y aprende de sus cambios")
+    a.add_argument("archivos", nargs="*", help="mezclas de 1 a 3 horas; sin nada, las nuevas de mezclas_dj/")
+    a.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
     sub.add_parser("estado", help="cuenta canciones y veredictos")
     z = sub.add_parser("exportar", help="guarda las canciones analizadas en un archivo para otra PC")
     z.add_argument("archivo", help="nombre del .djauto")
@@ -140,7 +144,27 @@ def main() -> None:
     elif args.orden == "aprendido":
         from dj_auto.motor.aprender import resumen
 
-        print(resumen(cfg))
+        from dj_auto.motor import maestros
+
+        print(resumen(cfg), maestros.contar(cfg), sep="\n")
+    elif args.orden == "aprender":
+        from dj_auto.motor import maestros
+
+        antes = [""]
+
+        def paso(n, total, nombre, etapa, hecho, de):
+            if (dice := f"{n}/{total} {nombre}: {etapa}") != antes[0] and etapa != "biblioteca":
+                antes[0] = dice
+                print(dice, flush=True)
+
+        try:
+            r = maestros.aprender_de(cfg, [Path(x) for x in args.archivos] or None, args.perfil, paso=paso)
+        except ValueError as e:
+            sys.exit(str(e))
+        print("" if r["nuevas"] or r["errores"] else "No hay mezclas nuevas. Pon los archivos en mezclas_dj/ y repite.")
+        print(maestros.contar(cfg))
+        if r["errores"]:
+            sys.exit(1)
     elif args.orden == "vivo":
         from dj_auto.motor.vivo import iniciar
 

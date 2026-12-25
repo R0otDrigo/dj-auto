@@ -1,4 +1,4 @@
-"""Trabajos largos que se piden desde la ventana: llevar la biblioteca a otra PC, hacer un edit e instalar mejoras.
+"""Trabajos largos que se piden desde la ventana: llevar la biblioteca a otra PC, hacer un edit, aprender de mezclas de DJs e instalar mejoras.
 
 Cada uno corre en su propio proceso, con prioridad baja, y se puede cancelar. La primera línea de la entrada dice qué hacer;
 otra línea, o que se cierre la entrada, lo cancela. Cuenta su avance en líneas JSON: progreso, espera y fin.
@@ -127,6 +127,26 @@ def edit(cfg: dict, decir, ritmo: str, canciones: list[str], semilla: int = 1) -
             "descartadas": r["descartadas"], "aviso": r["aviso"]}
 
 
+def maestros(cfg: dict, decir, archivos: list[str] | None = None) -> dict:
+    """Lee mezclas hechas por DJs y aprende de sus cambios. Sin `archivos`, las nuevas de la carpeta `mezclas_dj`."""
+    from dj_auto import modelos
+    from dj_auto.motor import maestros as m
+
+    if not modelos.estado(cfg)["demucs"]:       # nada se descarga sin que la persona toque su botón
+        raise Fallo("Falta la mejora Separar voz e instrumentos. Instálala en Ajustes, Mejoras, e intenta otra vez.")
+
+    def paso(n: int, total: int, nombre: str, etapa: str, hecho: float, de: float) -> None:
+        parte = {"abre": 0, "escucha": 0.4 * hecho / max(1, de), "reconoce": 0.4, "mide": 0.45 + 0.55 * hecho / max(1, de)}.get(etapa, 0)
+        decir("progreso", n=int(100 * (max(0, n - 1) + parte) / total), total=100, etapa=etapa, cancion=nombre, numero=n, de=total, hecho=hecho, partes=de)
+
+    try:
+        r = m.aprender_de(cfg, [Path(a) for a in archivos] if archivos else None, paso=paso)
+    except ValueError as e:
+        raise Fallo(str(e)) from None
+    r["faltan"] = [(nombre, m.tramos_en_palabras(x)) for nombre, x in r["faltan"] if x]
+    return r | {"resumen": m.resumen(cfg)}
+
+
 def mejoras(cfg: dict, decir) -> dict:
     """Qué hay instalado. No descarga nada."""
     from importlib.metadata import PackageNotFoundError, version
@@ -171,7 +191,8 @@ def instalar(cfg: dict, decir, cual: str) -> dict:
     return {"cual": cual}
 
 
-TRABAJOS = {f.__name__: f for f in (exportar, importar, edit, mejoras, instalar)}
+TRABAJOS = {f.__name__: f for f in (exportar, importar, edit, maestros, mejoras, instalar)}
+PESADOS = "edit", "maestros"      # usan los modelos: esperan a que haya memoria y no ocupan todos los núcleos
 
 
 def correr(padre: int | None = None) -> None:
@@ -212,10 +233,10 @@ def correr(padre: int | None = None) -> None:
         ajustes.aplicar(cfg)
         from dj_auto.app.agregar import Memoria, ceder_el_paso
 
-        ceder_el_paso(cfg, con_torch=orden == "edit")
+        ceder_el_paso(cfg, con_torch=orden in PESADOS)
         if hasattr(psutil, "IOPRIO_LOW"):   # copiar gigas tampoco le quita el disco a la música
             psutil.Process().ionice(psutil.IOPRIO_LOW)
-        if orden == "edit":
+        if orden in PESADOS:
             Memoria(cfg, emitir).esperar()
         fin = {"motivo": "listo"} | TRABAJOS[orden](cfg, decir, **pedido)
     except Fallo as e:

@@ -157,3 +157,17 @@ def test_mejoras_sin_descargar_nada(monkeypatch, tmp_path):
     dichos.clear()
     assert tareas.instalar(cfg, decir, "demucs") == {"cual": "demucs"}
     assert dichos[0] == ("detalle", {"texto": "Descargando x"}) and len(dichos) == 101     # un aviso por cada 1 %, no por cada trozo
+
+
+def test_aprender_de_djs_no_descarga_nada_por_su_cuenta(monkeypatch):
+    monkeypatch.setattr(modelos, "estado", lambda cfg: {"demucs": False})
+    with pytest.raises(tareas.Fallo, match="Separar voz e instrumentos"):
+        tareas.maestros(config.cargar(), lambda *_, **__: None, ["C:/x/boda.mp3"])
+
+
+def test_aprender_de_djs_sin_canciones_listas_dice_que_falta(tmp_path, monkeypatch):
+    monkeypatch.setenv("DJ_AUTO_DATOS", str(tmp_path))
+    monkeypatch.setattr(modelos, "estado", lambda cfg: {"demucs": True})
+    (tmp_path / "boda.mp3").write_bytes(b"x")
+    with pytest.raises(tareas.Fallo, match="Primero agrega música"):
+        tareas.maestros(config.cargar(), lambda *_, **__: None, [str(tmp_path / "boda.mp3")])

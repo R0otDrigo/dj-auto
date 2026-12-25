@@ -8,8 +8,9 @@ import numpy as np
 
 from dj_auto import tecnicas
 from dj_auto.huella import ganchos
-from dj_auto.motor import aprender, gusto, medir
+from dj_auto.motor import aprender, gusto, maestros, medir
 from dj_auto.motor.matriz import ambiente, comparar, zonas
+from dj_auto.tecnicas.base import aclarar_voz
 
 FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente", "gusto", "curiosidad")
 
@@ -64,6 +65,8 @@ def generar(a, b, cfg: dict, cuidar_coro: bool = True, ceder: bool = True) -> tu
             f["ambiente"] = ambiente(ha, hb, sale, entra)
             f["gusto"] = np.float64(gustos.get(t.nombre, gustos.get("", 0.5)))
             f["curiosidad"] = np.float64(gusto.curiosidad(cfg, t.nombre))
+            if (usual := maestros.gusto_largo(cfg, largo)) is not None:
+                f["maestros"] = np.float64(usual)
             mapas.append((t, largo, f, np.where(vale, _suma(f, mc["pesos"]), -np.inf)))
     if not any(np.isfinite(p).any() for *_, p in mapas):
         # Sin salidas buenas, es preferible cortar un coro a quedarse sin mezcla
@@ -97,7 +100,13 @@ def repartir(candidatas: list[Candidata], cuantas: int) -> list[Candidata]:
 
 def ensayar(c: Candidata, a, b, m, detector, cfg: dict):
     """Arma la mezcla y la mide. Si los golpes no calzan, la corrige, la arma otra vez y la vuelve a medir con las mismas reglas."""
-    r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg)
+    def armar(cfg: dict):
+        r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg)
+        if db := aclarar_voz(r, cfg):
+            r.notas.append(f"Las melodías bajan hasta {db} dB para que se entienda la voz de B")
+        return r
+
+    r = armar(cfg)
     c.medidas = medir.medir(r, a, b, detector, cfg)
     c.rotas = medir.reglas_rotas(c.medidas, r, cfg["reglas"])
     if not getattr(c.tecnica, "corregible", False):
@@ -105,7 +114,7 @@ def ensayar(c: Candidata, a, b, m, detector, cfg: dict):
     ya, med, rotas = {}, c.medidas, c.rotas
     while cambio := medir.correccion(med, rotas, cfg["reglas"], ya):
         ya |= cambio
-        otra = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg | {"motor": cfg["motor"] | ya})
+        otra = armar(cfg | {"motor": cfg["motor"] | ya})
         med = medir.medir(otra, a, b, detector, cfg)
         rotas = medir.reglas_rotas(med, otra, cfg["reglas"])
         if not rotas:

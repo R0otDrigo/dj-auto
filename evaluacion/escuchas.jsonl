@@ -143,3 +143,8 @@
 {"fecha": "2026-12-24T19:08:00", "sesion": "entrenar-20261224-190018", "archivo": "3-fusión-con-la-voz-de-A.wav", "nota": "mala", "comentario": "", "errores": []}
 {"fecha": "2026-12-24T19:08:44", "sesion": "entrenar-20261224-190018", "archivo": "4-inventada.wav", "nota": "buena", "comentario": "", "errores": []}
 {"fecha": "2026-12-24T19:09:14", "sesion": "entrenar-20261224-190018", "archivo": "5-fusión-por-pistas.wav", "nota": "buena", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T20:24:16", "sesion": "entrenar-20261224-200829", "archivo": "1-inventada.wav", "nota": "buena", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T20:24:43", "sesion": "entrenar-20261224-200829", "archivo": "2-fusión-por-pistas.wav", "nota": "mala", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T20:25:51", "sesion": "entrenar-20261224-200829", "archivo": "3-inventada.wav", "nota": "buena", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T20:26:50", "sesion": "entrenar-20261224-200829", "archivo": "4-fusión-por-pistas.wav", "nota": "buena", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T20:27:49", "sesion": "entrenar-20261224-200829", "archivo": "5-inventada.wav", "nota": "buena", "comentario": "", "errores": []}

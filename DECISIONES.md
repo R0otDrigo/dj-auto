@@ -95,3 +95,9 @@
 | 2026-12-24 | Los coros se buscan cada 10 canciones nuevas y no al final de todas | Las primeras ya suenan con su coro bien puesto. Abrir SongFormer cuesta: por eso no va de a una | Al final; una por una |
 | 2026-12-24 | Un archivo que no cambió de tamaño ni de fecha no se vuelve a leer (`biblioteca/archivos.json`) | "Buscar nuevas" leía completas todas las canciones, también las ya listas | Reconocerlas por el nombre |
 | 2026-12-24 | Las cuatro pistas se escriben y se leen a la vez | Mismo archivo, byte por byte, y unas 3 veces más rápido | Otro formato, que ocupa más |
+| 2026-12-24 | El programa aprende de mezclas de DJs que trae el usuario: reconoce sus canciones, mide cada cambio y usa esos planes como padres de fusiones nuevas | Lo pidió el usuario: votar de a una es lento y los DJs ya tienen experiencia. Todo en esta PC | Bajar mezclas de internet; entrenar un modelo grande, que necesita miles de horas |
+| 2026-12-24 | De una mezcla ajena se guardan medidas, nunca audio | Es música de otros, y con las medidas basta | Guardar los trozos de cada cambio |
+| 2026-12-24 | Los planes de DJs pesan menos que los votados, los cortes no enseñan y nada de eso cuenta como voto | Un DJ enseña cómo se hace; qué gusta lo dice el usuario, y pidió quitar los cortes | Contarlos como votos buenos |
+| 2026-12-24 | Solo se miden los cambios donde las dos canciones están en la biblioteca | Para saber qué instrumento es de quién hace falta tener las dos por separado | Adivinar con la mezcla sola |
+| 2026-12-24 | El largo de los puentes de DJs influye desde 20 cambios medidos | Con menos, una sola mezcla mandaría | Desde el primero |
+| 2026-12-24 | Mientras B canta antes del cambio, las melodías bajan hasta 6 dB si su voz no queda 4 dB sobre lo demás. El ritmo no se toca | El usuario pidió que la voz de B se entienda mejor (Vivir Mi Vida → La Vida Es Un Carnaval) | Subir la voz, que puede saturar; bajar toda la canción A |

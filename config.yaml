@@ -6,6 +6,7 @@ rutas:
   salidas: salidas
   modelos: modelos
   evaluacion: evaluacion
+  mezclas_dj: mezclas_dj      # mezclas largas hechas por DJs, para aprender de ellas
 
 audio:
   extensiones: [.mp3, .wav, .flac, .m4a, .aac, .ogg, .opus, .wma, .aiff, .aif]
@@ -67,6 +68,19 @@ huella:
   voz_minima_s: 0.08
   frase_silencio_s: 0.2       # silencio que separa dos frases cantadas
 
+maestros:                     # aprender de mezclas de DJs
+  trozo_s: 120                # la mezcla se escucha por partes. Más largas, el ritmo de una canción arrastra al de las vecinas
+  ventana_beats: 32           # beats seguidos que se comparan con cada canción
+  parecido_minimo: 0.5        # las canciones que no están llegan a 0,38; las que están suelen pasar de 0,8
+  tramo_beats: 16             # con menos beats seguidos no se cree que sea esa canción
+  hueco_beats: 64             # con más beats sin reconocer entre dos canciones, ese cambio no se mide
+  mira_beats: 64              # lo que se mira antes y después de cada cambio
+  puente_minimo: 2            # compases: con menos es un corte y no enseña a fundir
+  puente_maximo: 32
+  del_genero: 4               # con tantos ejemplos entre dos géneros, se miran solo esos
+  cambios_minimos: 20         # antes de esto, los largos de los DJs no influyen
+  sin_nombre_s: 60            # si faltó reconocer más que esto, la mezcla se vuelve a leer cuando haya canciones nuevas
+
 motor:
   uniones: 16
   uniones_por_tecnica: 4      # además de las mejores, para que toda técnica tenga opciones
@@ -82,6 +96,8 @@ motor:
   anticipo_beats: 16          # B se oye sobre A desde aquí, antes de entrar
   anticipo_melodia: 0.7       # volumen máximo de la melodía de B en el anticipo
   relevo_solape_beats: 1.5    # la voz de B puede empezar esto antes de que A termine su frase
+  voz_clara_db: 4             # mientras B canta antes del cambio, su voz queda así de clara sobre lo demás (300 a 4000 Hz)
+  voz_cede_db: 6              # lo más que bajan las melodías para lograrlo
   relevo_minimo_beats: 3      # con menos voz de B no vale la pena callar a A
   arranque_beats: 2.5         # si la frase siguiente de A empezó hace menos que esto, se calla ese arranque
   solo_b: 0.04                # hasta esta diferencia de tempo solo se mueve B; con más, se acercan las dos
@@ -96,7 +112,7 @@ motor:
   error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento
   volumen_lufs: -14
   pico_maximo: 0.97
-  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, ambiente: 0.3, gusto: 0.4, curiosidad: 0.15, limpieza: 0.03, variedad: 0.1}
+  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, ambiente: 0.3, gusto: 0.4, curiosidad: 0.15, maestros: 0.1, limpieza: 0.03, variedad: 0.1}
   freno_aprendizaje: 4.0      # más alto: el modelo del gusto cambia más despacio con cada voto
   prudencia_votos: 6          # votos imaginarios al promedio: evita que dos votos manden
   experimentar: 0.2           # parte de las inventadas que ignora lo aprendido y prueba algo distinto

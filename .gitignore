@@ -1,6 +1,7 @@
 # Música, audio generado y modelos: nunca van al repositorio
 musica/
 biblioteca/
+mezclas_dj/
 salidas/
 modelos/
 *.wav

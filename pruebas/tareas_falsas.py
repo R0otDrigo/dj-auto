@@ -38,6 +38,14 @@ elif orden == "edit":
         fin("fallo", texto="Queda 1 canción y hacen falta 2 para un edit", descartadas=[{"nombre": "Uno - Lenta", "motivo": "su ritmo no se detectó con seguridad"}])
     fin("listo", archivos=[f"C:/edits/uno__s{x['semilla']}.wav", f"C:/edits/uno__s{x['semilla']}.mp3"], duracion_s=112.4, base="A - Rakata", canciones=["B - Dile", "C - Ginza"],
         descartadas=[{"nombre": "D - Rápida", "motivo": "va a 128 BPM y la base a 95: habría que cambiarla 12 % y el máximo es 8 %"}], aviso="")
+elif orden == "maestros":
+    decir("progreso", n=12, total=100, etapa="escucha", cancion="Boda", numero=1, de=2, hecho=600, partes=3600)
+    decir("progreso", n=40, total=100, etapa="mide", cancion="Boda", numero=1, de=2, hecho=7, partes=21)
+    if "lenta" in x["archivos"][0]:
+        time.sleep(60)
+    if "sin ritmo" in x["archivos"][0]:
+        fin("listo", nuevas=0, cambios=0, errores=[["sin ritmo.mp3", "no se encontró un ritmo que seguir"]], resumen={"mezclas": 0, "cambios": 0})
+    fin("listo", nuevas=2, cambios=33, errores=[], faltan=[["boda.mp3", "1:05 a 3:10"]], resumen={"mezclas": 2, "cambios": 33})
 elif orden == "instalar":
     decir("progreso", n=40, total=100, bytes=2**30, de=2.5 * 2**30)
     time.sleep(60)

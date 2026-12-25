@@ -455,6 +455,54 @@ def nivelar(ya: np.ndarray, yb: np.ndarray, marcas: np.ndarray, puente: int, sal
     return 10 ** (curva(ya.shape[1], puntos) / 20)
 
 
+def aclarar_voz(r: Mezcla, cfg: dict) -> float:
+    """Mientras B canta antes del cambio, las melodías le dejan lugar para que se le entienda. Devuelve cuántos dB bajan como mucho.
+
+    El ritmo no se toca. Cada frase tiene un solo volumen: así no se oye subir y bajar.
+    """
+    from scipy.signal import butter, sosfilt
+
+    mc, cuadro = cfg["motor"], 0.1       # segundos: lo que dura una sílaba corta
+    paso = int(cuadro * FS)
+    tramo = np.s_[r.inicio: r.inicio + (r.entrada - r.inicio) // paso * paso]
+    if r.entrada - r.inicio < 8 * paso:
+        return 0.0
+    voz = np.abs(r.b[VOZ][tramo]).max(1).reshape(-1, paso).max(1)
+    canta = voz > 10 ** (cfg["huella"]["voz_minimo_db"] / 20)
+    canta &= voz > voz.max() * 10 ** (-cfg["huella"]["voz_bajo_pico_db"] / 20)
+    if not canta.any():
+        return 0.0
+    filtro = butter(4, [300, 4000], "band", fs=FS, output="sos")      # donde se entienden las palabras
+    fuerza = lambda x: (sosfilt(filtro, x[tramo].mean(1)) ** 2).reshape(-1, paso).mean(1)
+    voces, fijo, melodias = fuerza(r.b[VOZ]), fuerza(r.a[[BATERIA, BAJO, VOZ]].sum(0) + r.b[[BATERIA, BAJO]].sum(0)), fuerza(r.a[MELODIA] + r.b[MELODIA])
+    de_a = fuerza(r.a.sum(0))
+    g, minimo = np.ones(len(canta) + 1), 10 ** (-mc["voz_cede_db"] / 20)
+    junta = round(1.0 / cuadro)
+    donde = np.flatnonzero(canta)
+    for f in np.split(donde, np.flatnonzero(np.diff(donde) > junta) + 1):
+        q = np.s_[f[0]: f[-1] + 1]
+        si = canta[q]
+        suya, ritmo, notas = (float(np.median(x[q][si])) for x in (voces, fijo, melodias))      # la mediana: un golpe suelto no tapa una frase
+        if np.median(de_a[q][si]) < 0.05 * (ritmo + notas):       # B ya está sola: así es su canción
+            continue
+        g[q] = np.clip(np.sqrt(max(0.0, suya / 10 ** (mc["voz_clara_db"] / 10) - ritmo) / (notas + 1e-12)), minimo, 1)
+    g[-1] = g[-2]
+    if g.min() > 0.9:
+        return 0.0
+    antes, despues = 2, 4
+    ancho = np.array([g[max(0, i - despues): i + antes + 1].min() for i in range(len(g))])       # baja un poco antes de la frase y vuelve sin prisa
+    ancho = np.convolve(np.pad(ancho, antes, mode="edge"), np.ones(2 * antes + 1) / (2 * antes + 1), "valid")
+    total = r.a.shape[1]
+    y = np.interp(np.arange(total), np.r_[r.inicio - 3 * antes * paso, r.inicio + np.arange(len(ancho)) * paso, r.entrada + 2 * despues * paso], np.r_[1.0, ancho, 1.0])
+    y[: r.inicio] = 1.0
+    if y[r.inicio] < 1:      # nunca de golpe: antes del puente todo queda como estaba
+        n = min(3 * antes * paso, total - r.inicio)
+        y[r.inicio: r.inicio + n] = np.maximum(y[r.inicio: r.inicio + n], np.linspace(1, 0, n))
+    for x in (r.a, r.b):
+        x[MELODIA] *= y[:, None].astype(np.float32)
+    return round(-20 * float(np.log10(g.min())), 1)
+
+
 def nota_cuerpo(db: float) -> list[str]:
     return [f"Graves de B reforzados {db:.1f} dB al entrar"] if db else []
 
