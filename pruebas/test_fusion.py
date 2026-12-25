@@ -233,3 +233,21 @@ def test_la_voz_de_b_no_abre_a_mitad_de_una_frase(tmp_path):
             antes = r.colocada.cruda[base.VOZ, max(0, suena[0] - int(0.15 * FS)): max(1, suena[0] - int(0.05 * FS))]
             assert np.abs(antes).max() < 0.005, (c.i, c.j, c.largo)
     assert vistas
+
+
+def test_despues_del_relevo_b_suena_a_su_propio_tempo():
+    """Queja del 25 de diciembre: en el relevo de bases la voz que entraba sonaba deformada. B quedaba sola al tempo de A y tardaba 32 beats en volver al suyo."""
+    a, b = falsa("a", 96, (3,), 1), falsa("c", 122, (0, 2, 4, 6), 2)
+    c, m = candidata(a, b, "relevo de bases")
+    r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
+    e = r.colocada
+    pasos = np.diff(e.destino)[-CFG["motor"]["despues_beats"]:] / np.diff(e.origen)[-CFG["motor"]["despues_beats"]:]
+    assert np.abs(pasos - 1).max() < 0.002
+    # Y en el sonido: 1, 5 y 9 s después, los golpes siguen donde estarían en la grabación de B
+    golpe = lambda x: np.convolve(np.abs(x), np.ones(220) / 220, "same")
+    suena, propia, kb = golpe(r.b_golpes[:, 0]), golpe(b.capas[0, :, 0]), int(round(base.muestras_beats(b.huella)[int(b.huella["frag"][c.j])]))
+    for s in (1, 5, 9):
+        p, q, n, tope = r.entrada + s * FS, kb + s * FS, 2 * FS, int(0.15 * FS)
+        parecido = [float(np.corrcoef(suena[p: p + n: 20], propia[q + d: q + d + n: 20])[0, 1]) for d in range(-tope, tope + 1, 40)]
+        corrido = abs(int(np.argmax(parecido)) * 40 - tope) / FS
+        assert max(parecido) > 0.9 and corrido < 0.012, (s, max(parecido), corrido)

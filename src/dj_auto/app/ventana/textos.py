@@ -94,14 +94,20 @@ def _no_van(d):
     return f"Dijiste que {corto(d['pedido'])} no va con {corto(d['cancion'])}. Si no eliges nada, busco la mejor forma de ponerla."
 
 
+def _tempo_lejos(d):
+    return f"{corto(d['pedido'])} va a {d['a']} BPM y lo que suena, a {d['de']}: el cambio se va a notar. Si no eliges nada, busco la mejor forma de ponerla."
+
+
 def breve(d: dict) -> str:
     """La misma pregunta para cuando hay poco espacio."""
+    if d.get("codigo") == "tempo_lejos":
+        return f"{corto(d['pedido'])} va a otra velocidad."
     return f"{corto(d['pedido'])} {'puede sonar mal' if d.get('codigo') == 'no_combina' else 'no combina'} ahora."
 
 
 def opciones(d: dict) -> list[tuple[str, str, dict]]:
     """Qué puede hacer la persona con un pedido que no combina: (botón, orden para el motor, datos)."""
-    if d.get("codigo") not in ("no_mezcla", "no_combina", "no_van") or not d.get("n"):
+    if d.get("codigo") not in ("no_mezcla", "no_combina", "no_van", "tempo_lejos") or not d.get("n"):
         return []
     r = [(f"Primero {corto(d['recomendada'])}", "antes", {"n": d["n"], "id": d["recomendada_id"]})] if d.get("recomendada") else []
     return r + [("Ponerla igual", "igual", {"n": d["n"]})] * (not d.get("igual")) + [("Seguir sin el pedido", "quitar", {"n": d["n"]})]
@@ -111,6 +117,7 @@ FRASES = {
     ("advertencia", "no_mezcla"): _no_mezcla,
     ("advertencia", "no_combina"): _no_combina,
     ("advertencia", "no_van"): _no_van,
+    ("advertencia", "tempo_lejos"): _tempo_lejos,
     ("advertencia", "no_existe"): lambda d: f"No encuentro \"{d['pedido']}\". Búscala en la lista de canciones.",
     ("advertencia", "varias"): lambda d: f"Hay {d['cuantas']} canciones con \"{d['pedido']}\". Elige una en la lista.",
     ("advertencia", "sin_preparar"): lambda d: f"{d['pedido']} todavía se está preparando. Podrás pedirla cuando termine.",

@@ -424,7 +424,7 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
         # y entre los que quedan parejos, donde A canta más: que no se sienta que se fue antes de tiempo
         r = int(min(prueba, key=lambda r: max(MUDO_S, voces["mudo"][prueba[r], r + 1]) - min(2, voces["aire"][prueba[r]]) - 0.25 * voces["cierres"][prueba[r]]))
         elegido = dict(base=r, calla=round(float(voces["cierres"][prueba[r]]) / 4, 3), percusion=0, bajo=r, sale=r + 2, baja=4, entra=r - 2, sube=4, voz=r + 1, vuelta_a=int(ga.mean() > 1.5 * ea[:r, 0].mean()),
-                       vuelta_b=int(gb.mean() > 1.5 * eb[r:, 0].mean()), compases=puente), np.zeros(puente + 1), 0.0
+                       vuelta_b=int(gb.mean() > 1.5 * eb[r:, 0].mean()), compases=puente), np.ones(puente + 1), 0.0    # cada una va a su tempo: B ya está en el suyo cuando queda sola
     elif elegido is None:     # `viable` ya lo descartó salvo casos límite: mitad y mitad siempre existe
         medio = 2 * (puente // 4)
         plan = dict(base=medio, percusion=0, bajo=medio, sale=min(puente, medio + 2), baja=2, entra=max(0, medio - 2), sube=2, voz=medio, calla=round(float(voces["cierres"][0]) / 4, 3), vuelta_a=0, vuelta_b=0, compases=puente)
@@ -570,7 +570,7 @@ class Fusion(t.Tecnica):
     nombre = "fusión por pistas"
     descripcion = "A termina su hit, su base sigue y los instrumentos de B toman el relevo uno por uno"
     largos = (32, 48, 64)
-    mezcla_larga = corregible = True
+    mezcla_larga = corregible = funde = True
 
     def requisitos(self, a, b, m, largo, reglas):
         return _requisitos(a, b, m, largo, reglas) | {
@@ -591,7 +591,7 @@ class VozFusion(t.Tecnica):
     nombre = "fusión con la voz de A"
     descripcion = "A canta su hit mientras sus instrumentos se cambian por los de B; al terminar, canta B"
     largos = (32, 48)
-    mezcla_larga = corregible = True
+    mezcla_larga = corregible = funde = True
 
     def cruce(self, largo):
         return largo, 0
@@ -623,6 +623,7 @@ class Relevo(t.Tecnica):
     nombre = "relevo de bases"
     descripcion = "Tempos muy distintos: la base de A le pasa el turno a la de B mientras sus melodías se cruzan"
     largos = (32, 48)
+    funde = True
 
     def requisitos(self, a, b, m, largo, reglas):
         r = _requisitos(a, b, m, largo, reglas)

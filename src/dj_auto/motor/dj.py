@@ -123,7 +123,17 @@ def cercania(a: dict, ficha: dict, h: dict | None) -> float:
         return 0.0
     r = np.log2(float(a["bpm"]) / ficha["bpm"])
     r = min(abs(r), abs(r - 1), abs(r + 1))
-    return float(np.exp(-((r / 0.09) ** 2))) + (0.5 * _parecido_tonal(a["tono"], h["tono"]) if h else 0.25)
+    # Entre dos lejanas también hay una menos mala: sin esto, pasar de 129 a 114 valía lo mismo que pasar a 98
+    lejos = 0.3 * min(1.0, max(0.0, r - 0.06) / 0.34)
+    return float(np.exp(-((r / 0.09) ** 2))) - lejos + (0.5 * _parecido_tonal(a["tono"], h["tono"]) if h else 0.25)
+
+
+def salto_tempo(a: float, b: float) -> float:
+    """Cuánto cambia el ritmo que se baila al pasar de un tempo al otro (0.1 = 10 %). El doble o la mitad se bailan igual."""
+    if not (a > 0 and b > 0):
+        return 0.0
+    r = np.log2(b / a)
+    return float(2 ** min(abs(r), abs(r - 1), abs(r + 1)) - 1)
 
 
 def artista(ficha: dict) -> str:
@@ -291,6 +301,18 @@ class DJ:
         peso = self.cfg["dj"].get("peso_estilo", 0)
         return peso * estilos.castigo(self.cfg, de, genero(ficha)) if peso and de and "ruta" in ficha else 0.0
 
+    @staticmethod
+    def lejos(a, b, c) -> float:
+        """Salto de tempo justo donde se unen."""
+        return salto_tempo(float(a.huella["f_bpm"][c.i]), float(b.huella["f_bpm"][c.j]))
+
+    def comodidad(self, a, b, c) -> float:
+        """Lo que se sabe antes de armar la mezcla y en los votos separó las buenas de las malas: el salto de tempo. Y lo que la persona pide: fundir en vez de saltar."""
+        d = self.cfg["dj"]
+        libre, tope = d.get("tempo_comodo", (0.04, 0.16))
+        nota = -d.get("castigo_tempo", 0) * float(np.clip((self.lejos(a, b, c) - libre) / (tope - libre), 0, 2))
+        return nota + d.get("premio_fundir", 0) * bool(getattr(c.tecnica, "funde", False))
+
     def acerca(self, ficha: dict, h: dict | None) -> float:
         """Si un pedido no se dejó mezclar, cuánto ayuda esta canción a llegar a él (0 a 1)."""
         if not self.hacia:
@@ -355,12 +377,13 @@ class DJ:
         return self._ruta[1]
 
     def buscar_paso(self, a, fichas: list[dict], desde: float, hasta: float, ganancia: float, pronto: bool, simples: bool = False,
-                    cuidar_coro: bool = True, insistir: bool = False, ola: tuple[str, float | None] = ("hit", None), rescate: bool = False, vetadas: bool = False) -> Paso | None:
+                    cuidar_coro: bool = True, insistir: bool = False, ola: tuple[str, float | None] = ("hit", None), rescate: bool = False, vetadas: bool = False, cerca: bool = False) -> Paso | None:
         """La mejor transición válida desde A entre esos segundos. `simples`: solo técnicas que no superponen los dos ritmos.
 
         `ola`: cómo conviene que entre B y qué intensidad debería tener.
         `rescate`: la base de A le pasa el turno a la de B, cada una a su tempo. Como los ritmos no suenan juntos, se permite que no calcen.
         `vetadas`: también las canciones que la persona dijo que no van con A.
+        `cerca`: solo uniones que no cambian de golpe el ritmo que se baila.
         """
         d, cfg = self.cfg["dj"], _con(self.cfg, a, desde, hasta)
         if rescate:
@@ -385,14 +408,19 @@ class DJ:
                 cs = [c for c in cs if not c.tecnica.mezcla_larga]
             if rescate:
                 cs = [c for c in cs if c.tecnica.nombre == "relevo de bases"]
+            if cerca:
+                cs = [c for c in cs if self.lejos(a, b, c) <= d.get("tempo_comodo", (0.04, 0.16))[1]]
             fuera = d.get("peso_ola", 0) * abs(self.intensidad(b) - ola[1]) if ola[1] is not None else 0.0
             ayuda = (0.0 if pronto else d.get("peso_hacia", 0) * self.acerca(f, b.huella)) - self.choque(getattr(a, "genero", ""), f)
             for c in repartir(cs, 6):
                 c.espera = float(a.huella["tiempos"][a.huella["frag"][c.i]]) - desde
-                c.orden = c.previo + d["mirar_adelante"] * futuro - (0.25 * c.espera / max(1.0, hasta - desde) if pronto else 0)
+                # Quien pide espera hasta que su canción queda al frente: cuenta también lo que dura el puente
+                al_frente = c.espera + c.largo * 60 / float(a.huella["bpm"])
+                c.orden = c.previo + d["mirar_adelante"] * futuro - (d.get("peso_espera", 0.35) * al_frente / d["atender_s"] if pronto else 0)
                 c.orden -= (0.04 if c.tecnica.nombre == "inventada" else 0.08) * self.historial[-2:].count(c.tecnica.nombre)
                 c.orden += ayuda - d.get("castigo_pulso", 0) * (b.id in self.sin_pulso)
                 c.orden -= d.get("castigo_lejos", 0) * (c.tecnica.nombre == "relevo de bases" and not pronto)
+                c.orden += self.comodidad(a, b, c)
                 c.tipo = self.tipo_entrada(b, c)
                 c.orden += d.get("peso_entrada", 0) * (c.tipo == ola[0]) - fuera + d.get("peso_ruta", 0) * previstas.get(b.id, 0)
                 todas.append((c, b, m))
@@ -459,6 +487,8 @@ class DJ:
             c.medidas["receta"] = r.receta
             aprender.ajustar_gusto(cfg, c)
             c.puntaje, c.factores = puntuar(c, self.historial, cfg)
+            # Una caída o subida de volumen fuerte se nota aunque la técnica la haga a propósito
+            c.orden -= d.get("castigo_volumen", 0) * max(0.0, abs(c.medidas["salto_db"]) - d.get("volumen_comodo_db", 5))
             total = r.a.shape[1]
             p, q = unir(r, b.capas.sum(0), total)
             c.medidas |= {"inicio": r.inicio, "entrada": r.entrada, "fin": r.fin, "notas": r.notas, "receta": r.receta}
@@ -502,11 +532,13 @@ class DJ:
         if paso:
             self.hacia = []
             return paso
-        for ancho, simples, cuidar in ((atender, False, True), (lejos, True, True), (lejos, False, False)):
+        # Si se pidió un género hay de dónde elegir: antes de dar un salto de tempo se busca un poco más lejos
+        cercanas = ((atender, False, True, True), (lejos, False, True, True)) if len(fichas) > 1 else ()
+        for ancho, simples, cuidar, cerca in (*cercanas, (atender, False, True, False), (lejos, True, True, False), (lejos, False, False, False)):
             if e.a.id in self.sin_pulso:
                 paso = self.rescatar(e, [fichas], desde, tope)
             else:
-                paso = self.buscar_paso(e.a, fichas, desde, min(tope, desde + ancho), e.g, True, simples, cuidar)
+                paso = self.buscar_paso(e.a, fichas, desde, min(tope, desde + ancho), e.g, True, simples, cuidar, cerca=cerca)
             if paso:
                 self.hacia = []
                 return paso
@@ -558,10 +590,12 @@ class DJ:
         paso = None if self.hacia else self.repetir(e.a, self.bib.fichas, min(pronto, normal[0]), tope, e.g)
         if paso:
             return paso
-        for desde, hasta, cuidar in (*antes, (*normal, True), (normal[0], tope, True), (min(pronto, normal[0]), tope, True), (normal[0], tope, False)):
+        luego = (*normal, True), (normal[0], tope, True), (min(pronto, normal[0]), tope, True), (normal[0], tope, False)
+        # Igual con el tempo: un salto grande solo si en toda la canción no hubo una salida hacia una cercana
+        for desde, hasta, cuidar, cerca in (*((*x, False) for x in antes), *((*x, True) for x in luego[:2]), *((*x, False) for x in luego)):
             if e.a.id in self.sin_pulso:
                 break
-            paso = self.buscar_paso(e.a, e.fichas, desde, hasta, e.g, False, cuidar_coro=cuidar, ola=self.ola(e))
+            paso = self.buscar_paso(e.a, e.fichas, desde, hasta, e.g, False, cuidar_coro=cuidar, ola=self.ola(e), cerca=cerca)
             if paso:
                 self.hacia = []
                 return paso

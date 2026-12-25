@@ -149,8 +149,15 @@ dj:
   inventar_en_fiesta: false   # probar cosas que nadie votó: en la fiesta no; para eso está la pantalla de entrenar
   peso_guardada: 0.6          # cuánto se acerca una canción a la que la persona guardó mezclada con ella
   castigo_lejos: 0.25         # el relevo de bases es para pedidos de otro tempo, no para seguir en el mismo género
+  # De los votos: con más de 8 % entre los dos tempos gustaron 6 de 23; con menos, 69 de 127
+  castigo_tempo: 0.35         # cuánto baja una mezcla que llega al segundo número de abajo; con saltos mayores, hasta el doble
+  tempo_comodo: [0.04, 0.16]  # hasta el primero no baja nada. Pasar del segundo es el último recurso
+  premio_fundir: 0.2          # cuánto sube lo que releva los instrumentos uno por uno frente a loops y saltos
+  castigo_volumen: 0.1        # por cada dB de salto que pase de `volumen_comodo_db`: con 6 o más gustaron 0 de 4
+  volumen_comodo_db: 5
   peso_hacia: 0.3             # si un pedido no cabe ahora, la siguiente canción se elige para acercarse a él
   peso_ruta: 0.08             # cuánto prefiere la que sigue en la ruta
+  peso_espera: 0.35           # en un pedido, cuánto baja la mezcla que tarda `atender_s` en dejar al frente la canción pedida
   atender_s: 45               # un pedido entra como mucho en este tiempo, si hay una mezcla válida
   pulso_dudoso: {intentos: 6, canciones: 3, veces: 3}   # si tantos intentos, con tantas canciones, quedan todos a más de `veces` el límite de separación, el problema es la que suena
   castigo_pulso: 0.5          # esa canción queda para el final: de ella solo se sale con un relevo de bases

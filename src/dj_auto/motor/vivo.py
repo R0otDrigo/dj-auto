@@ -21,7 +21,7 @@ import numpy as np
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
 from dj_auto.ficha import genero
 from dj_auto.motor import aprender, estilos, guardadas, parejas
-from dj_auto.motor.dj import DJ, Paso, Pedido, en_fase
+from dj_auto.motor.dj import DJ, Paso, Pedido, en_fase, salto_tempo
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.salida import AJUSTES as DE_SALIDA
 from dj_auto.motor.salida import Aparte
@@ -721,6 +721,13 @@ class Vivo(Calificable):
             pedido.avisado = True
             self.avisar(f"  ADVERTENCIA: dijiste que {self.e.a.nombre} no va con {pedido.nombre}")
             self.evento("advertencia", codigo="no_van", pedido=pedido.nombre, n=pedido.n, cancion=self.e.a.nombre, **self._recomendada(fichas, desde, tope))
+            return
+        de = float(self.e.a.huella["bpm"])
+        a = min((float(f.get("bpm") or 0) for f in fichas), key=lambda x: salto_tempo(de, x))      # de un género se elegiría la más cercana
+        if salto_tempo(de, a) > self.dj.cfg["dj"].get("tempo_comodo", (0.04, 0.16))[1]:
+            pedido.avisado = True
+            self.avisar(f"  ADVERTENCIA: {pedido.nombre} va a {a:.0f} BPM y lo que suena a {de:.0f}. El cambio se va a notar")
+            self.evento("advertencia", codigo="tempo_lejos", pedido=pedido.nombre, n=pedido.n, cancion=self.e.a.nombre, de=round(de), a=round(a), **self._recomendada(fichas, desde, tope))
             return
         votos = estilos.choca(self.dj.cfg, sale, entra)
         if votos:

@@ -127,6 +127,24 @@ Lo que sigue es el método que sí conoce las canciones, medido con sesiones de 
 - Si falta una de las dos canciones, usa el método nuevo. Al terminar dice en qué minutos sonó algo que no conoce, para saber qué música agregar.
 - Meta acordada para eventos: 8 buenas de cada 10 en 50 votos seguidos y una fiesta de 5 horas sin fallas. Para 5 horas faltan unas 100 canciones.
 
+## La primera fiesta de verdad: 3 buenas de 11 (25 de diciembre)
+
+Sesión `vivo-20261225-012301`, votada con la ventana mientras sonaba. Fusiones: 3 de 5. Todo lo demás: 0 de 6.
+
+| Queja | Causa medida | Cambio |
+| --- | --- | --- |
+| La voz de la que entra suena deformada (relevo de bases) | Error del programa: B quedaba sola al tempo de A, hasta 24 % fuera del suyo en la prueba, y tardaba 32 beats en volver. Ninguna medida lo miraba | B suena a su propio tempo desde que queda sola |
+| Cambios forzados | Saltaba entre tempos muy distintos, hasta 32 %. De los votos: con más de 8 % gustaron 6 de 23; con menos, 69 de 127 | El salto de tempo resta puntos, y uno de más de 16 % es el último recurso: antes se busca una salida mejor en toda la canción |
+| No basta con superponer; los loops ayudan poco | En la fiesta el loop competía de igual a igual | Fundir los instrumentos suma puntos frente a loops y saltos |
+| Volumen que brinca | Con 6 dB o más: 0 buenas de 4 | Resta puntos desde 5 dB |
+
+- Primera opción para cada una de las 36 canciones, sin armar audio: con salto de más de 8 %, de 6 a 3. Las que quedan salen de canciones que van solas en su género (Vete a 129, Abusadora a 155).
+- Los cambios malos de esa sesión, repetidos con lo que ya había sonado: Motor y Motivo ya no salta a Vete (32 %, loop), va a Cariñito (0 %, fusión). Vete se funde con Chacalón (14 %) en vez de saltar.
+- En un pedido cuenta lo que tarda la canción en quedar al frente, con puente y todo: a igual espera gana la fusión; si obliga a esperar medio minuto más, entra lo más rápido.
+- Si lo pedido (una canción, o todo un género) queda a más de 16 %, se avisa y se ofrece una puente. Si la quieren igual, sigue saliendo un loop o un relevo: no hay mucho más de donde elegir.
+- Se probó si las notas que no se llevan separan las malas: no (19 de 37 en los dos grupos). Tampoco ninguna medida del audio ya armado superó al azar. Por eso no se usan.
+- **Falta escucharlo.** Todo esto se decidió con 11 votos nuevos y 139 anteriores: es una pista, no una prueba.
+
 ## Aprendizaje
 
 - 140 votos, 73 buenos. Fusión por pistas 6 de 10, fusión con la voz de A 1 de 3, relevo de bases 2 de 3, inventada 14 de 22, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
@@ -140,9 +158,12 @@ Lo que sigue es el método que sí conoce las canciones, medido con sesiones de 
 
 ## Medido
 
-Pruebas: 318 de 318 pasan (25 de diciembre de 2026). 312 se corrieron también en una copia recién bajada y sin votos; las 6 últimas, solo aquí.
+Pruebas: 333 de 333 pasaban con el botón "No van juntas" (25 de diciembre de 2026). 312 se corrieron también en una copia recién bajada y sin votos; las demás, solo aquí.
+**Con las mejoras de la fiesta son 338 y falta terminar la corrida.** De la versión final pasaron las 203 livianas y 7 de `test_dj.py`. Faltan las pesadas completas (135):
+`test_motor`, `test_inventada`, `test_dj`, `test_vivo`, `test_fusion`, `test_entrenar`, `test_transiciones`, `test_base_ritmo` y `test_aprender`. En la versión anterior a los dos últimos ajustes (espera de los pedidos y aviso de tempo) solo fallaron dos de `test_dj.py`: una era un número mal puesto en la prueba nueva y la otra se arregló en el programa, sin tocar la prueba.
+Si pasan todas: poner 338 aquí y en `README.md`, y unir la rama `vivo-mejor` a `main`.
 
-El instalador de `salidas/instalador/` (25 de diciembre, 00:52) trae los 140 votos y lo de aprender de canciones que no están. No trae lo aprendido de las 9 mezclas: esas medidas se quedan en esta PC.
+El instalador de `salidas/instalador/` (25 de diciembre, 00:52) trae los 140 votos y lo de aprender de canciones que no están. No trae lo aprendido de las 9 mezclas: esas medidas se quedan en esta PC. **Tampoco trae el botón "No van juntas" ni las mejoras de la fiesta: hay que rehacerlo.**
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |

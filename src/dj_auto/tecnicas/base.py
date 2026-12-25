@@ -45,6 +45,7 @@ class Tecnica(ABC):
     descripcion: str
     # Beats entre el inicio de la transición y el momento en que B queda al frente
     largos: tuple[int, ...] = (0,)
+    funde = False                 # los instrumentos se relevan uno por uno sobre una base que no se corta
     mezcla_larga = False          # suenan los dos ritmos juntos o B cambia de tempo
 
     def cruce(self, largo: int) -> tuple[int, int]:

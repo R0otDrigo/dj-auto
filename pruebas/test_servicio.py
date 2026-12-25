@@ -289,6 +289,26 @@ def test_se_avisa_antes_si_los_generos_casi_nunca_gustan_juntos(servicio, monkey
     assert esperar(lambda: servicio.ultimo()["cancion"]["id"] == "c", 20)     # lo pidieron: se pone igual
 
 
+def test_se_avisa_si_la_cancion_pedida_va_a_otra_velocidad(servicio):
+    """Pedir una sola canción con más de 16 % de diferencia deja pocas formas de mezclarla: se dice antes y se ofrece una puente."""
+    from dj_auto.app.ventana import textos
+
+    empezar(servicio)
+    ficha = next(f for f in servicio.vivo.dj.bib.fichas if f["id"] == "c")
+    bpm = ficha["bpm"]
+    ficha["bpm"] = 150.0       # la que suena va a 120
+    servicio.vivo.dj.recomendar = lambda e, fichas, desde, tope: {"id": "d", "ruta": "y/02 - Grupo D - Tema d.mp3"}
+    try:
+        servicio.orden("pedir", id="c")
+        assert esperar(lambda: servicio.busca(evento="advertencia", codigo="tempo_lejos"), 10)
+        a = servicio.busca(evento="advertencia", codigo="tempo_lejos")
+        assert len(a) == 1 and (a[0]["de"], a[0]["a"]) == (120, 150) and a[0]["recomendada_id"] == "d"
+        assert [x[1] for x in textos.opciones(a[0])] == ["antes", "igual", "quitar"] and "150 BPM" in textos.FRASES["advertencia", "tempo_lejos"](a[0])
+        assert esperar(lambda: servicio.ultimo()["cancion"]["id"] == "c", 20)     # la pidieron: se pone igual
+    finally:
+        ficha["bpm"] = bpm
+
+
 def test_votar_una_transicion_con_comentario(servicio, tmp_path):
     empezar(servicio)
     servicio.orden("votar", numero=1, buena=True)

@@ -406,7 +406,7 @@ def test_cada_aviso_del_motor_tiene_su_frase():
     """Todo código que el motor puede enviar se entiende en la pantalla."""
     import re
 
-    d = {"pedido": "Cumbia", "cancion": "Rakata", "cuantas": 3, "intentos": 1, "sale": "Salsa", "entra": "Cumbia", "buenas": 0, "total": 4}
+    d = {"pedido": "Cumbia", "cancion": "Rakata", "cuantas": 3, "intentos": 1, "sale": "Salsa", "entra": "Cumbia", "buenas": 0, "total": 4, "de": 98, "a": 129}
     codigo = "".join((config.RAIZ / "src" / "dj_auto" / "motor" / f"{n}.py").read_text("utf-8") for n in ("vivo", "servicio"))
     vistos = set(re.findall(r'(?:evento|emitir)\("(aviso|advertencia|error)", codigo="(\w+)"', codigo))
     assert len(vistos) > 12

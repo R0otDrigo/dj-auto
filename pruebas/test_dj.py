@@ -8,7 +8,7 @@ import pytest
 from conftest import FS
 from test_motor import CFG, detector, falsa  # noqa: F401
 
-from dj_auto import config
+from dj_auto import config, tecnicas
 from dj_auto.huella import ganchos
 from dj_auto.motor import dj as dj_mod
 from dj_auto.motor import aprender, gusto
@@ -242,3 +242,42 @@ def test_un_pedido_que_no_combina_se_puede_poner_igual_y_se_recomienda_otra(dete
     f = dj.recomendar(e, pedida, normal[0], tope)
     assert f["id"] in ("b", "d") and dj.hacia == []
     assert dj.recomendar(e, dj.bib.fichas, normal[0], tope) is None      # si pidieron de todo, no queda otra que recomendar
+
+
+def test_el_salto_de_tempo_se_mide_como_se_baila():
+    assert dj_mod.salto_tempo(98, 129) == pytest.approx(0.316, abs=0.001) and dj_mod.salto_tempo(129, 98) == pytest.approx(0.316, abs=0.001)
+    assert dj_mod.salto_tempo(94, 188) == 0 and dj_mod.salto_tempo(97, 188) == pytest.approx(0.032, abs=0.001)      # el doble se baila igual
+    assert dj_mod.salto_tempo(0, 100) == 0
+
+
+def _en_vivo(detector, canciones):  # noqa: F811
+    cfg = copy.deepcopy(CFG)
+    cfg["dj"] |= {"minimo_s": 30, "maximo_s": 70, "resto_b_s": 60, "opciones": 2, "ritmo": None}
+    dj = DJ.__new__(DJ)
+    dj.cfg, dj.detector, dj.avisar, dj.bib = cfg, detector, lambda *_: None, BibliotecaFalsa(canciones)
+    dj.azar, dj.historial, dj.tocadas, dj.rechazos = np.random.default_rng(1), [], [], 0
+    return dj
+
+
+def test_no_salta_a_otro_tempo_si_hay_una_cancion_cercana(detector):  # noqa: F811
+    """Queja del 25 de diciembre: pasó de 98 a 129 BPM con un loop habiendo otras del mismo género a 98. De los votos, más de 8 % gustó 6 de 23 veces."""
+    canciones = [falsa("a", 96, (3,), 1), falsa("lejos", 124, (0, 2, 4, 6), 2), falsa("cerca", 98, (1, 5), 3)]
+    for s in range(3):
+        dj = _en_vivo(detector, canciones)
+        dj.azar = np.random.default_rng(s)
+        e = dj.empezar("a")
+        libre, normal, tope = dj.ventana(e)
+        for paso in (dj.paso_normal(e, normal, tope), dj.paso_pedido(e, dj.bib.fichas[1:], libre, tope)):
+            assert paso.b.id == "cerca" and dj_mod.salto_tempo(96, float(paso.b.huella["bpm"])) < 0.08
+
+
+def test_prefiere_fundir_y_que_el_volumen_no_salte():
+    dj = DJ.__new__(DJ)
+    dj.cfg = copy.deepcopy(CFG)
+    x = lambda bpm: SimpleNamespace(huella={"f_bpm": np.array([bpm])})
+    c = lambda nombre: SimpleNamespace(tecnica=next(t for t in tecnicas.todas() if t.nombre == nombre), i=0, j=0)
+    vale = lambda nombre, de, a: dj.comodidad(x(de), x(a), c(nombre))
+    assert vale("fusión por pistas", 96, 98) == vale("fusión con la voz de A", 96, 98) > vale("loop que se acorta", 96, 98) == 0
+    loop = [vale("loop que se acorta", 98, bpm) for bpm in (101, 107, 113.7, 129)]
+    assert loop[0] == 0 and loop == sorted(loop, reverse=True)
+    assert loop[2:] == pytest.approx([-CFG["dj"]["castigo_tempo"], -2 * CFG["dj"]["castigo_tempo"]], abs=0.01)     # 16 % y 32 %
