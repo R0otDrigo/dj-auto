@@ -27,6 +27,7 @@ RECIENTES = 1000   # aprende de los últimos votos: el gusto cambia y el costo n
 EXAMENES = 30      # veces que se examina, como mucho
 MUY_BUENA, BUENAS = "muy buena", ("buena", "muy buena")   # lo que se guarda en cada voto
 PARIENTES = 60     # recetas buenas y malas que pueden ser padres
+BASE = Path(__file__).with_name("base_votos.jsonl")   # lo ya entrenado, que viene con el programa: notas y medidas, sin canciones ni comentarios
 _cache: dict[str, tuple] = {}
 
 
@@ -73,6 +74,26 @@ def _generos(cfg: dict, m: dict, de: dict, biblioteca: dict) -> list[str] | None
     ids, nombres = m.get("ids") or (None, None), (m.get("a", de.get("a")), m.get("b", de.get("b")))
     r = [biblioteca.get(i) or biblioteca.get(n) for i, n in zip(ids, nombres)]
     return r if all(r) else None
+
+
+def empezar_con_base(cfg: dict) -> int:
+    """Quien abre el programa por primera vez parte de lo ya entrenado, y sus votos se suman. Si ya hay votos en esta PC no se toca nada."""
+    votos = carpeta(cfg, "evaluacion") / "escuchas.jsonl"
+    if votos.exists() or not cfg["motor"].get("votos_de_base", True):
+        return 0
+    x = diario.leer(BASE)
+    if x:
+        diario.anotar(votos.with_name("aprendizaje.jsonl"), *({k: y[k] for k in ("sesion", "archivo", "mezcla")} for y in x))
+        temporal = votos.with_suffix(".tmp")      # aparece entero o no aparece: un corte de luz no deja la base a medias
+        temporal.unlink(missing_ok=True)
+        diario.anotar(temporal, *({"sesion": y["sesion"], "archivo": y["archivo"], "nota": y["nota"], "comentario": "", "errores": [], "base": True} for y in x))
+        temporal.replace(votos)
+    return len(x)
+
+
+def de_base(cfg: dict) -> int:
+    """Cuántos de los votos guardados venían con el programa."""
+    return sum(bool(x.get("base")) for x in diario.leer(carpeta(cfg, "evaluacion") / "escuchas.jsonl"))
 
 
 def recordar(cfg: dict) -> list[dict]:
@@ -263,7 +284,8 @@ def sortear(opciones: tuple, clave: str, inicial: tuple, buenas: list[dict], mal
 def resumen(cfg: dict) -> str:
     _, e = modelo(cfg)
     b, m = familia(cfg)
-    r = [f"{e['votos']} votos recordados. Recetas inventadas: {len(b)} buenas y {len(m)} malas."]
+    base = f" ({n} venían con el programa)" if (n := de_base(cfg)) else ""
+    r = [f"{e['votos']} votos recordados{base}. Recetas inventadas: {len(b)} buenas y {len(m)} malas."]
     if "acierto_modelo" in e:
         r.append(f"Examen con {e['probados']} votos que no había visto: el modelo acierta {e['acierto_modelo']:.0%}; "
                  f"el promedio por técnica, {e['acierto_promedio']:.0%}.")

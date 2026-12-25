@@ -339,7 +339,7 @@ class Servicio:
         votos = gusto.votos(self.cfg)
         _, examen = aprender.modelo(self.cfg)
         buenas, malas = aprender.familia(self.cfg)
-        self.emitir("aprendido", votos=sum(map(len, votos.values())), buenas=sum(map(sum, votos.values())),
+        self.emitir("aprendido", votos=sum(map(len, votos.values())), de_base=aprender.de_base(self.cfg), buenas=sum(map(sum, votos.values())),
                     tecnicas=sorted(({"nombre": t, "buenas": sum(v), "total": len(v)} for t, v in votos.items()), key=lambda x: (-x["buenas"] / x["total"], -x["total"])),
                     generos=estilos.malas(self.cfg), recetas_buenas=len(buenas), recetas_malas=len(malas), influencia=examen.get("confianza", 0.0),
                     acierto=examen.get("acierto_modelo"), acierto_simple=examen.get("acierto_promedio"), probados=examen.get("probados", 0), maestros=maestros.contar(self.cfg))
@@ -394,6 +394,9 @@ def correr(muda: bool = False, padre: int | None = None) -> None:
     canal.atar_hijos()
     cfg = config.cargar()
     puestos = ajustes.aplicar(cfg)
+    from dj_auto.motor.aprender import empezar_con_base
+
+    empezar_con_base(cfg)
     listo, detector, una_vez = threading.Event(), [], threading.Lock()
 
     def terminar(motivo: str):

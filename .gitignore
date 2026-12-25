@@ -10,6 +10,8 @@ modelos/
 *.m4a
 *.djauto
 evaluacion/guardadas/
+# Votos y comentarios de esta PC. Lo ya entrenado va en src/dj_auto/motor/base_votos.jsonl
+evaluacion/*.jsonl
 *.onnx
 *.ckpt
 *.pt

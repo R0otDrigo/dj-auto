@@ -81,6 +81,9 @@ def main() -> None:
 
         return correr(args.muda, args.padre)
     cfg = config.cargar()
+    from dj_auto.motor.aprender import empezar_con_base
+
+    empezar_con_base(cfg)
     if getattr(args, "ritmo", None):
         cfg["dj"]["ritmo"] = args.ritmo
 

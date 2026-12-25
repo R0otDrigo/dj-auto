@@ -82,6 +82,7 @@ maestros:                     # aprender de mezclas de DJs
   sin_nombre_s: 60            # si faltó reconocer más que esto, la mezcla se vuelve a leer cuando haya canciones nuevas
 
 motor:
+  votos_de_base: true         # la primera vez, en una PC sin votos, parte de lo ya entrenado (`motor/base_votos.jsonl`)
   uniones: 16
   uniones_por_tecnica: 4      # además de las mejores, para que toda técnica tenga opciones
   zona_compases: 4            # dos uniones más cercanas que esto son la misma zona

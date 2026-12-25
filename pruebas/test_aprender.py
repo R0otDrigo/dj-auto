@@ -4,6 +4,7 @@ import json
 
 import numpy as np
 
+from dj_auto import diario
 from dj_auto.motor import aprender, gusto
 from dj_auto.tecnicas.inventada import COLA, Buscador
 
@@ -148,3 +149,29 @@ def test_la_prueba_reservada_del_proyecto_esta_completa():
     r = json.loads((RAIZ / "evaluacion" / "parejas_prueba.json").read_text("utf-8"))["parejas"]
     assert [x["tipo"] for x in r].count("facil") == 10 == [x["tipo"] for x in r].count("dificil")
     assert len({frozenset((x["a"], x["b"])) for x in r}) == 20
+
+
+def test_quien_empieza_de_cero_parte_de_lo_entrenado(tmp_path):
+    cfg = {"rutas": {"evaluacion": str(tmp_path / "ev"), "salidas": str(tmp_path / "sal")}, "motor": {}}
+    n = aprender.empezar_con_base(cfg)
+    assert n >= 100 and n == len(aprender.recordar(cfg)) == aprender.de_base(cfg)
+    assert aprender.empezar_con_base(cfg) == 0                      # solo la primera vez
+    paso = {"tecnica": "inventada", "beats": 32, "a": "Una", "b": "Otra", "ids": ["1", "2"], "generos": ["Salsa", "Salsa"], "factores": {},
+            "medidas": {"separacion_ms": 5.0, "salto_db": 0.0, "voces_juntas_beats": 0.0}}
+    aprender.votar_en_vivo(cfg, "mia", 1, paso, True, "me gustó")
+    assert len(aprender.recordar(cfg)) == n + 1 and aprender.de_base(cfg) == n      # los propios se suman
+    assert f"{n + 1} votos recordados ({n} venían con el programa)" in aprender.resumen(cfg)
+
+
+def test_la_base_no_pisa_votos_ni_se_impone(tmp_path):
+    cfg = votar(tmp_path, lambda m, z: True, 5)
+    antes = (tmp_path / "ev" / "escuchas.jsonl").read_bytes()
+    assert aprender.empezar_con_base(cfg | {"motor": {}}) == 0 and (tmp_path / "ev" / "escuchas.jsonl").read_bytes() == antes
+    sin = {"rutas": {"evaluacion": str(tmp_path / "otra")}, "motor": {"votos_de_base": False}}
+    assert aprender.empezar_con_base(sin) == 0 and not (tmp_path / "otra").exists()
+
+
+def test_la_base_no_lleva_canciones_ni_comentarios():
+    x = diario.leer(aprender.BASE)
+    assert {k for y in x for k in y} == {"sesion", "archivo", "nota", "mezcla"} and all(y["sesion"].startswith("base-") for y in x)
+    assert not {"a", "b", "ids", "comentario"} & {k for y in x for k in y["mezcla"]}

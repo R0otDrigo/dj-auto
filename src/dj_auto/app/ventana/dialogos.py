@@ -339,7 +339,9 @@ class Aprendido(Dialogo):
             self._guardadas()
             self._maestros()
             return self.dentro.addStretch()
-        self.frase.setText(f"Calificaste {x['votos']} mezclas: {x['buenas']} te gustaron.")
+        base = x.get("de_base", 0)
+        self.frase.setText(f"Calificaste {x['votos'] - base} mezclas, que se suman a las {base} que venían con el programa. En total gustaron {x['buenas']}." if base else
+                           f"Calificaste {x['votos']} mezclas: {x['buenas']} te gustaron.")
         self._guardadas()
         self.dentro.addWidget(_seccion("Tipos de mezcla que más te gustan"))
         for t in x["tecnicas"]:
