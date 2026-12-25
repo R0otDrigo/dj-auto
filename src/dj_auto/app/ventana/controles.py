@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QTimer, Qt, Signal
+from PySide6.QtCore import QEvent, QTimer, Qt, Signal
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QSlider, QWidget
 
 from dj_auto.app.ventana import estilo as es
@@ -10,18 +10,22 @@ from dj_auto.app.ventana.textos import RITMOS, corto
 
 
 class Mandos(QWidget):
-    empezar, pausar, seguir, mezclar, parar = (Signal() for _ in range(5))
+    empezar, entrenar, pausar, seguir, mezclar, repetir, parar = (Signal() for _ in range(7))
     volumen, ritmo = Signal(int), Signal(str)
 
     def __init__(self, ritmo: str, volumen: int):
         super().__init__()
-        self.pausada = self.apurado = False
-        self.b_empezar, self.b_pausa, self.b_mezclar, self.b_parar = (QPushButton(s) for s in ("Empezar", "Pausa", "Mezclar ya", "Parar"))
+        self.pausada = self.apurado = self.entrenando = False
+        self.b_empezar, self.b_entrenar, self.b_pausa, self.b_mezclar, self.b_repetir, self.b_parar = (
+            QPushButton(s) for s in ("Empezar", "Entrenar", "Pausa", "Mezclar ya", "Repetir", "Parar"))
         es.marcar(self.b_empezar, principal=True)
         es.marcar(self.b_mezclar, principal=True)
+        self.b_entrenar.setToolTip("Suenan solo los cambios entre canciones, uno tras otro, para calificarlos rápido")
         self.b_pausa.setToolTip("Pausa o sigue (Espacio)")
-        self.b_mezclar.setToolTip("Cambia de canción en el próximo buen momento (Ctrl+M)")
+        self.b_repetir.setToolTip("Escuchar esta mezcla otra vez")
         self.b_parar.setToolTip("Baja el volumen y termina")
+        self.b_entrenar.clicked.connect(self.entrenar)
+        self.b_repetir.clicked.connect(self.repetir)
         self.b_empezar.clicked.connect(self.empezar)
         self.b_pausa.clicked.connect(self.alternar)
         self.b_mezclar.clicked.connect(self.mezclar)
@@ -57,7 +61,7 @@ class Mandos(QWidget):
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(8)
-        for b in (self.b_empezar, self.b_mezclar, self.b_pausa, self.b_parar):
+        for b in (self.b_empezar, self.b_entrenar, self.b_mezclar, self.b_repetir, self.b_pausa, self.b_parar):
             h.addWidget(b)
         h.addStretch(1)
         h.addLayout(tramos)
@@ -65,6 +69,7 @@ class Mandos(QWidget):
         h.addWidget(QLabel("Volumen"))
         h.addWidget(self.deslizador, 1)
         h.addWidget(self.cuanto)
+        self.ayuda = None
         self.poner("cargando")
 
     def agrandar(self, escala: float) -> None:
@@ -75,7 +80,7 @@ class Mandos(QWidget):
 
     def _parar(self) -> None:
         """Un toque sin querer no debe apagar la fiesta: pide otro."""
-        if self.duda.isActive():
+        if self.duda.isActive() or self.entrenando:
             self.duda.stop()
             self.b_parar.setText("Parar")
             self.parar.emit()
@@ -84,15 +89,25 @@ class Mandos(QWidget):
             self.duda.start()
 
     def poner(self, fase: str, pausada: bool = False, apurado: bool = False) -> None:
-        suena = fase == "sonando"
+        self.entrenando = fase == "entrenando"
+        suena = fase == "sonando" or self.entrenando
         self.pausada = pausada
-        self.b_empezar.setVisible(not suena)
+        for b in (self.b_empezar, self.b_entrenar):
+            b.setVisible(not suena)
         self.b_empezar.setEnabled(fase == "listo")
+        self.b_entrenar.setEnabled(fase == "listo")
         for b in (self.b_pausa, self.b_mezclar, self.b_parar):
             b.setVisible(suena)
+        self.b_repetir.setVisible(self.entrenando)
+        for b in self.grupo.buttons():
+            b.setVisible(not self.entrenando)      # al entrenar no hay canciones enteras que acortar o alargar
         self.b_pausa.setText("Seguir" if pausada else "Pausa")
-        self.b_mezclar.setText("Buscando..." if apurado else "Mezclar ya")
-        self.b_mezclar.setEnabled(not apurado and not pausada)
+        self.b_mezclar.setText("Siguiente" if self.entrenando else "Buscando..." if apurado else "Mezclar ya")
+        ayuda = "Pasa a otra mezcla sin calificar esta (Ctrl+M)" if self.entrenando else "Cambia de canción en el próximo buen momento (Ctrl+M)"
+        if ayuda != self.ayuda:
+            self.ayuda = ayuda
+            self.b_mezclar.setToolTip(ayuda)
+        self.b_mezclar.setEnabled(self.entrenando or not apurado and not pausada)
         if not suena and self.duda.isActive():
             self.duda.stop()
             self.b_parar.setText("Parar")
@@ -106,7 +121,8 @@ class Mandos(QWidget):
 class BarraVoto(QWidget):
     """Siempre ocupa lo mismo: al aparecer no mueve lo que alguien está por tocar."""
 
-    votar = Signal(int, bool, str)
+    votar = Signal(int, bool, str, bool)       # número, buena, comentario y muy buena
+    guardar, pasar = Signal(int), Signal()
 
     def __init__(self, volver_ms: int):
         super().__init__()
@@ -114,17 +130,24 @@ class BarraVoto(QWidget):
         self.voto, self.puesto = None, None       # la mezcla por calificar y lo último que se eligió
         self.callados: set = set()                # las que no quiso calificar
         self.pregunta, self.comentario = QLabel(), QLineEdit()
-        self.buena, self.mala, self.no = QPushButton("Buena"), QPushButton("Mala"), QPushButton("Ahora no")
+        self.muy, self.buena, self.mala, self.guarda, self.no = (QPushButton(s) for s in ("Muy buena", "Buena", "Mala", "Guardar", "Ahora no"))
+        self.de_guardar = None                    # la mezcla que guardaría el botón
+        es.marcar(self.muy, buena=True)
         es.marcar(self.buena, buena=True)
         es.marcar(self.mala, mala=True)
         es.marcar(self.no, plano=True)
         self.buena.setToolTip("Me gustó la mezcla (Ctrl+1)")
         self.mala.setToolTip("No me gustó (Ctrl+2)")
+        self.muy.setToolTip("Me encantó: haz más así (Ctrl+3)")
+        self.guarda.setToolTip("Repetir esta mezcla igual otras veces, y juntar más seguido estas dos canciones (Ctrl+G)")
         self.comentario.setPlaceholderText("Por qué (opcional)")
         self.comentario.setMaxLength(300)
         self.comentario.setAccessibleName("Comentario de la mezcla, opcional")
         self.pregunta.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.pregunta.setWordWrap(True)
+        self.pregunta.installEventFilter(self)
+        self.muy.clicked.connect(lambda: self._votar(True, True))
+        self.guarda.clicked.connect(self._guardar)
         self.buena.clicked.connect(lambda: self._votar(True))
         self.mala.clicked.connect(lambda: self._votar(False))
         self.no.clicked.connect(self._callar)
@@ -136,7 +159,7 @@ class BarraVoto(QWidget):
         h.setSpacing(10)
         h.addWidget(self.pregunta, 3)
         h.addWidget(self.comentario, 2)
-        for b in (self.buena, self.mala, self.no):
+        for b in (self.muy, self.buena, self.mala, self.guarda, self.no):
             h.addWidget(b)
         self._descansar()
 
@@ -144,13 +167,14 @@ class BarraVoto(QWidget):
         self.setFixedHeight(round(58 * escala))
 
     def _ver(self, activa: bool, comentario: bool) -> None:
-        for b in (self.buena, self.mala, self.no):
+        for b in (self.muy, self.buena, self.mala, self.no):
             b.setVisible(activa)
+        self.guarda.setVisible(not activa and self.de_guardar is not None)      # se ofrece después de votarla buena
         self.comentario.setVisible(comentario)
         self.setStyleSheet(f"BarraVoto {{ background: {es.ALTO if activa else es.PANEL}; border-left: 8px solid {es.AMARILLO if activa else es.PANEL}; }}")
 
     def _descansar(self) -> None:
-        self.voto = None
+        self.voto = self.de_guardar = None
         self._ver(False, False)
         self.comentario.clear()
         self.pregunta.setText("Después de cada mezcla te preguntaré si te gustó. Con eso aprendo.")
@@ -163,34 +187,57 @@ class BarraVoto(QWidget):
         if self.puesto == voto["numero"] and self.vuelta.isActive():
             return   # el motor todavía no se entera del voto recién dado
         self.vuelta.stop()
-        self.voto, self.puesto = voto, None
+        self.voto, self.puesto, self.de_guardar = voto, None, voto["numero"]
+        self.guarda.setText("Guardar")
+        self.guarda.setEnabled(True)
         self.comentario.clear()
         self.comentario.setPlaceholderText("Por qué (opcional)")
-        a, b = corto(voto["a"]), corto(voto["b"])
-        breve = lambda s: s if len(s) <= 26 else s[:25].rstrip() + "…"
-        self.pregunta.setText(f"¿Te gustó el cambio de {breve(a)} a {breve(b)}?")
-        self.pregunta.setToolTip(f"{a} → {b}")
+        self.pregunta.setToolTip(f"{corto(voto['a'])} → {corto(voto['b'])}")
         es.marcar(self.pregunta, tenue=False, seccion=True)
         self._ver(True, True)
+        self._decir()
 
-    def _votar(self, buena: bool) -> None:
+    def _decir(self) -> None:
+        """La pregunta con los nombres tan largos como quepan. Enteros están en la ayuda."""
+        q, (a, b) = self.pregunta, (corto(self.voto[k]) for k in "ab")
+        for n in (26, 18, 12, 0):
+            breve = lambda s: s if len(s) <= n else s[: n - 1].rstrip() + "…"
+            q.setText(f"¿Te gustó de {breve(a)} a {breve(b)}?" if n else "¿Te gustó esta mezcla?")
+            if q.heightForWidth(q.width()) <= q.height():
+                break
+
+    def eventFilter(self, quien, ev) -> bool:
+        """El espacio de la pregunta cambia con la ventana, la letra y los botones que se ven."""
+        if ev.type() in (QEvent.Type.Resize, QEvent.Type.FontChange) and self.voto:
+            self._decir()
+        return super().eventFilter(quien, ev)
+
+    def _guardar(self) -> None:
+        self.guardar.emit(self.de_guardar)
+        self.guarda.setText("Guardada")
+        self.guarda.setEnabled(False)
+
+    def _votar(self, buena: bool, muy: bool = False) -> None:
         if not self.voto:
             return
-        self.votar.emit(self.voto["numero"], buena, self.comentario.text().strip())
+        self.votar.emit(self.voto["numero"], buena, self.comentario.text().strip(), muy)
         con = bool(self.comentario.text().strip())
-        self.ultima = self.voto["numero"], buena
+        self.ultima = self.voto["numero"], buena, muy
+        if not buena:
+            self.de_guardar = None
         self.puesto, self.voto = self.voto["numero"], None
         self._ver(False, not con)
         self.comentario.clear()
         self.comentario.setPlaceholderText("¿Quieres contar por qué? Escribe y pulsa Enter")
-        self.pregunta.setText(f"Anotado: {'buena' if buena else 'mala'}. Ya lo uso para elegir la próxima mezcla.")
+        self.pregunta.setText(f"Anotado: {'muy buena' if muy else 'buena' if buena else 'mala'}. {'Guárdala si quieres que la repita igual.' if buena else 'Ya lo uso para elegir la próxima mezcla.'}")
         self.vuelta.start(self.volver_ms)
 
     def _comentar(self) -> None:
         """Tras votar, el comentario repite el voto con la explicación. Antes de votar solo queda escrito."""
         if self.voto or not self.puesto or not self.comentario.text().strip():
             return
-        self.votar.emit(*self.ultima, self.comentario.text().strip())
+        n, buena, muy = self.ultima
+        self.votar.emit(n, buena, self.comentario.text().strip(), muy)
         self.comentario.hide()
         self.comentario.clear()
         self.pregunta.setText("Gracias, quedó anotado.")
@@ -199,6 +246,7 @@ class BarraVoto(QWidget):
     def _callar(self) -> None:
         if self.voto:
             self.callados.add((self.voto["numero"], self.voto["b"]))
+            self.pasar.emit()
         self._descansar()
 
     def olvidar(self) -> None:

@@ -5,11 +5,13 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`). Las metas de oído
 
 ## Qué hay
 
-- **Ventana** (`dj-auto app`): lo que suena, lo que sigue, pedidos por canción o género, Buena/Mala tras cada cambio, avisos si un pedido no cabe, agregar música, hacer un edit, llevar la biblioteca a otra PC e instalar mejoras.
+- **Ventana** (`dj-auto app`): lo que suena, lo que sigue, pedidos por canción o género, Muy buena/Buena/Mala tras cada cambio, guardar una mezcla, avisos si un pedido no cabe, agregar música, hacer un edit, llevar la biblioteca a otra PC e instalar mejoras.
 - **DJ continuo** (`dj` y `vivo`): elige, mezcla sin parar, atiende pedidos y aprende de cada voto en esta PC, sin internet.
 - **9 técnicas**. Nuevas el 24 de diciembre: fusión por pistas, fusión con la voz de A y relevo de bases (tempos lejanos). Siguen cambio de bajo, eco y salida,
   loop que se acorta, voz sobre ritmo, misma palabra (rara) e inventada. **Se quitaron el corte y el puente con eco**.
-- **Entrenar** (`entrenar`): arma solo uniones de parejas distintas para votarlas rápido. Falta su pantalla en la ventana.
+- **Entrenar** (botón de la ventana o `entrenar`): suenan solo los cambios, uno tras otro, y cada voto pasa al siguiente. Aquí prueba cosas nuevas; en la fiesta no.
+- **Muy buena**: pesa el doble y deja el doble de hijos. **Guardar**: esa mezcla se repite igual y esas dos canciones van juntas más seguido. Se quitan desde "Lo que aprendió".
+- **Géneros que no combinan**: salen de los votos. Hoy evita Reggaetón con Salsa (0 de 7) y Electrónica con Merengue (0 de 4), salvo que alguien lo pida.
 - **Edits con base** (`base`): 2 a 6 canciones sobre un solo ritmo, en WAV y MP3.
 - **Si algo falla**: si una canción no se deja mezclar a ritmo, sale con un relevo de bases y se avisa; si el motor muere, la canción sigue sonando y la ventana lo reabre sola; una canción dañada se aparta; un voto a medias no borra los demás; si se va el parlante, espera a que vuelva.
 - **Biblioteca portátil** (`exportar`, `importar`): una PC analiza y otra solo mezcla.
@@ -47,7 +49,11 @@ Causa medida: A callaba al empezar el puente aunque seguía cantando, y nadie ca
 | Ginza → Llorarás | 25 s | menos de 4 s en el puente |
 | Rakata → Tití Me Preguntó | 16 s | 4 s |
 
-Segunda tanda, **falta escuchar**: `entrenar-20261224-182552`, esas tres y dos nuevas. Que el hueco sea corto no prueba que guste.
+Segunda tanda (`entrenar-20261224-182552`): **2 buenas de 5**. En las 3 malas el usuario dijo que esas canciones no se deben mezclar, no que la mezcla estuviera mal.
+En los 130 votos: mismo género 58 de 109 (53 %), géneros distintos 7 de 21 (33 %). Por eso ahora aprende qué géneros combinan, y esas malas no le quitan puntos a la técnica.
+De las 2 buenas: un cambio quedó algo seco y en la otra A salió muy pronto. La base ya no cambia justo en el último compás y A canta más.
+
+Tercera tanda, **falta escuchar**: `entrenar-20261224-190018`. Dile → Nunca Es Suficiente y Rakata → Tití Me Preguntó otra vez, y tres nuevas.
 
 - Antes de este cambio, la fusión cumplió en 25 de 30 intentos (10 parejas) y el relevo de bases en 5 de 6 (3 parejas). Lo que falla es sobre todo salsa y cumbia en vivo, por el pulso que se mueve.
 - La corrección rescata mezclas de 22 a 27 ms y las deja en menos de 20.
@@ -57,15 +63,15 @@ Edits en `salidas/edits/`: dembow (103 s), cumbia (101 s) y dembow con mezcla de
 
 ## Aprendizaje
 
-- 125 votos, 63 buenos. Fusión por pistas 2 de 3, fusión con la voz de A 1 de 1, relevo de bases 0 de 1, inventada 10 de 18, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
-- Examen con votos no vistos: 55 % contra 50 % del promedio por técnica. **Todavía no es una ventaja comprobada**; influye un 43 %.
+- 130 votos, 65 buenos. Fusión por pistas 3 de 6, fusión con la voz de A 1 de 2, relevo de bases 1 de 2, inventada 10 de 18, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
+- Examen con votos no vistos: 56 % contra 53 % del promedio por técnica. **No es una ventaja comprobada y hoy no influye** (0 %).
 - El costo no crece: se rehace en unos 0,04 s aunque haya 5.000 votos.
 - Aprende a elegir y a combinar piezas. No programa piezas nuevas.
 - 20 parejas reservadas en `evaluacion/parejas_prueba.json`: sus votos se guardan y no enseñan.
 
 ## Medido
 
-Pruebas: 253 de 253 pasan (24 de diciembre de 2026).
+Pruebas: 272 de 272 pasan (24 de diciembre de 2026).
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |
@@ -77,6 +83,7 @@ Pruebas: 253 de 253 pasan (24 de diciembre de 2026).
 - Es un Core Ultra 9 limitado: una i5 real será más lenta.
 - SongFormer sin tarjeta pide 8,8 GB de RAM. En una PC más chica los coros quedan estimados.
 - Motor del programa empaquetado, sin tarjeta y mudo: importa 3 canciones, toca, pausa, atiende un pedido, cambia y guarda el voto. 0 cortes en 1,7 min, 28 s para preparar un cambio, 2,1 GB de RAM y cierre en 3,3 s. El instalador nuevo (16:04) no se volvió a instalar; el anterior sí.
+- Entrenar con el motor real y mudo, 110 s: primera unión a los 15 s, 0 cortes, 4 GB de RAM. Armar cada unión tarda de 7 a 27 s, menos de lo que dura escucharla.
 - La ventana en ensayo mudo: 0 cortes en 4,5 min y 2 cambios, motor con 6,2 GB de RAM en `potente`, cierre en 5,4 s. Con parlantes reales no se ha probado.
 - Estirar congelaba el motor hasta 2,9 s; ahora va en procesos ayudantes y lo peor es 0,05 s. Con 4 núcleos el ayudante usa 33 MB.
 - La memoria se protege sola: el vigilante espera turno y espacio, y guarda la misma parte de RAM en cualquier PC.
@@ -92,9 +99,10 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 
 ## Falta
 
-- Después de que gusten las cinco: botón "Muy buena", guardar una mezcla para una pareja, pantalla de entrenar, análisis por tandas y por género, y las opciones cuando un pedido no combina.
-- Repetir la fiesta larga y rehacer el instalador: el actual no tiene la fusión.
-- Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Buena, Mala y el ritmo de la fiesta (tranquilo, normal, rápido).
+- Análisis por tandas y por género, y las opciones cuando un pedido no combina.
+- Repetir la fiesta larga y rehacer el instalador: el actual no tiene la fusión, ni entrenar, ni guardar.
+- La pantalla de entrenar con parlantes reales.
+- Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Muy buena, Buena, Mala, Guardar y el ritmo de la fiesta (tranquilo, normal, rápido).
 - "Misma palabra" en una PC nueva: Whisper se instala a mano (`herramientas/whisper/`); el instalador no lo trae. Sin él, esa técnica no aparece y lo demás sigue igual.
 - En la ventana, sin probar de verdad: descargar las mejoras, agregar música mientras suena otra, un cambio de canción mientras se hace un edit y la advertencia de "no se puede mezclar" (solo con motor falso).
 - Canciones de 3 tiempos (vals): se cuentan de 4 en 4, quedan como dudosas y solo se les permiten cortes y ecos.
@@ -104,7 +112,7 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 
 ## Solo lo puede cerrar el usuario
 
-1. Escuchar y votar las cinco uniones de `entrenar` y los tres edits.
+1. Escuchar y votar la tercera tanda y los tres edits. Desde ahora también se puede entrenar solo, con el botón de la ventana.
 2. Probar la ventana con parlantes reales.
 3. Instalar en otra PC, mejor una i5 sin tarjeta. El instalador no está firmado: Windows puede advertir.
 4. Mezclas de VirtualDJ de las 20 parejas, para la prueba a ciegas (pasa con 60 de 100).

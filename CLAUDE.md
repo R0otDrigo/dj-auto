@@ -61,5 +61,7 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 - `analisis/estructura.py` y `herramientas/songformer/`: coros con SongFormer en su propio entorno (`modelos/songformer/`).
 - `analisis/palabras.py`, `huella/palabras.py` y `herramientas/whisper/`: letra con tiempos, solo para `tecnicas/misma_palabra.py`. Nunca imprimir la letra.
 - `tecnicas/inventada.py`: arma una receta nueva de capas para cada pareja.
-- `tecnicas/fusion.py`: el puente por pistas; `inventar` elige el plan y `montar` pone los compases sobre la rejilla. `motor/entrenar.py`: uniones sueltas para votar.
+- `tecnicas/fusion.py`: el puente por pistas; `inventar` elige el plan y `montar` pone los compases sobre la rejilla.
+- `motor/entrenar.py`: arma uniones sueltas (`uniones`). `motor/practica.py`: las toca en la pantalla de entrenar, con la misma forma que `Vivo`.
+- `motor/estilos.py`: qué géneros combinan según los votos. `motor/guardadas.py`: mezclas que se repiten iguales, en `evaluacion/guardadas/`.
 - `mezclar.ensayar`: arma, mide y corrige una mezcla. Usarlo siempre en vez de llamar a `render` y `medir` por separado.

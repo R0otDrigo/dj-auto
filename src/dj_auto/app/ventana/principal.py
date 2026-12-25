@@ -27,6 +27,7 @@ class Ventana(QMainWindow):
         super().__init__()
         self.cfg, self.app, self.puestos = cfg, cfg["app"], ajustes.leer()
         self.fase, self.estado, self.escala = "cargando", {}, 0.0
+        self.preparando = ""            # qué se pidió: "musica" o "entrenar"
         self.canciones: list[dict] = []
         self.ultimo_inicio: str | None = None   # para seguir con lo mismo si el motor se cae
         self.al_volver: str | None = None
@@ -132,7 +133,11 @@ class Ventana(QMainWindow):
         self.mandos.parar.connect(lambda: self.motor.enviar("parar"))
         self.mandos.volumen.connect(self._volumen)
         self.mandos.ritmo.connect(self._ritmo)
-        self.voto.votar.connect(lambda n, buena, s: self.motor.enviar("votar", numero=n, buena=buena, comentario=s))
+        self.voto.votar.connect(lambda n, buena, s, muy: self.motor.enviar("votar", numero=n, buena=buena, comentario=s, **({"muy": True} if muy else {})))
+        self.voto.guardar.connect(lambda n: self.motor.enviar("guardar", numero=n))
+        self.voto.pasar.connect(lambda: self.fase == "entrenando" and self.motor.enviar("siguiente"))
+        self.mandos.entrenar.connect(self.entrenar)
+        self.mandos.repetir.connect(lambda: self.motor.enviar("repetir"))
         self.cola.quitar.connect(lambda n: self.motor.enviar("quitar", n=n))
         self.biblioteca.pedir_cancion.connect(lambda c: self.pedir(c["id"], c["id"]))
         self.biblioteca.pedir_genero.connect(lambda g: self.pedir(g))
@@ -151,6 +156,8 @@ class Ventana(QMainWindow):
         atajo("Ctrl+M", lambda: self.mandos.b_mezclar.isVisible() and self.mandos.b_mezclar.click())
         atajo("Ctrl+1", lambda: self.voto.buena.isVisible() and self.voto.buena.click())
         atajo("Ctrl+2", lambda: self.voto.mala.isVisible() and self.voto.mala.click())
+        atajo("Ctrl+3", lambda: self.voto.muy.isVisible() and self.voto.muy.click())
+        atajo("Ctrl+G", lambda: self.voto.guarda.isVisible() and self.voto.guarda.click())
         atajo("Ctrl+Up", lambda: self.mandos.deslizador.setValue(self.mandos.deslizador.value() + 5))
         atajo("Ctrl+Down", lambda: self.mandos.deslizador.setValue(self.mandos.deslizador.value() - 5))
         atajo("Ctrl++ Ctrl+=", lambda: self.cambiar_letra(self.escala + 0.15))
@@ -159,7 +166,7 @@ class Ventana(QMainWindow):
 
     def keyPressEvent(self, ev) -> None:
         """Espacio pausa, salvo que alguien esté escribiendo o tenga un botón elegido: esos lo usan antes."""
-        if ev.key() == Qt.Key.Key_Space and self.fase == "sonando" and not isinstance(QApplication.focusWidget(), QLineEdit):
+        if ev.key() == Qt.Key.Key_Space and self.fase in ("sonando", "entrenando") and not isinstance(QApplication.focusWidget(), QLineEdit):
             self.mandos.alternar()
         else:
             super().keyPressEvent(ev)
@@ -223,8 +230,14 @@ class Ventana(QMainWindow):
         if self.fase == "cargando" and self.motor.vivo():   # se guarda y empieza apenas el motor esté listo
             self.al_volver = inicio
             return self._mostrar()
-        if self.fase == "listo" and self.motor.enviar("empezar", inicio=inicio, ritmo=self._ritmo_elegido()):
-            self.ultimo_inicio, self.fase = inicio, "preparando"
+        if self.fase in ("listo", "entrenando") and self.motor.enviar("empezar", inicio=inicio, ritmo=self._ritmo_elegido()):
+            self.ultimo_inicio, self.fase, self.preparando = inicio, "preparando", "musica"
+            self.voto.olvidar()
+            self._mostrar()
+
+    def entrenar(self) -> None:
+        if self.fase == "listo" and self.motor.enviar("entrenar"):
+            self.fase, self.preparando = "preparando", "entrenar"
             self.voto.olvidar()
             self._mostrar()
 
@@ -288,10 +301,13 @@ class Ventana(QMainWindow):
         self._cabecera()
 
     def abrir_aprendido(self) -> None:
-        self.aprendido = self.aprendido or Aprendido(self)
+        if not self.aprendido:
+            self.aprendido = Aprendido(self)
+            self.aprendido.olvidar.connect(lambda clave: self.motor.enviar("olvidar", clave=clave))
         self.aprendido.show()
         self.aprendido.raise_()
         self.motor.enviar("aprendido")
+        self.motor.enviar("guardadas")
 
     def abrir_ajustes(self) -> None:
         if not self.ajustes:
@@ -333,6 +349,9 @@ class Ventana(QMainWindow):
             self._mostrar()
         elif evento == "aprendido" and self.aprendido:
             self.aprendido.poner(x)
+        elif evento == "guardadas":
+            if self.aprendido:
+                self.aprendido.poner_guardadas(x["lista"])
         elif evento == "aparatos" and self.ajustes:
             self.ajustes.poner_aparatos(x["lista"], x["elegido"])
         elif texto := frase(x):
@@ -341,7 +360,7 @@ class Ventana(QMainWindow):
     def _avanzar(self) -> None:
         """Un cálculo pesado puede dejar al motor callado unos segundos. La música sigue: los relojes de la pantalla también."""
         va, e = time.monotonic() - self.llego, self.estado
-        if self.fase == "sonando" and e.get("cancion") and not e.get("pausa") and 0.4 < va < self.app["sin_respuesta_s"]:
+        if self.fase in ("sonando", "entrenando") and e.get("cancion") and not e.get("pausa") and 0.4 < va < self.app["sin_respuesta_s"]:
             p = e.get("proxima")
             self.escenario.cartel.poner(e | {"posicion": min(e["duracion"], e["posicion"] + va), "proxima": p and p | {"faltan": max(0.0, p["faltan"] - va)}})
 
@@ -351,14 +370,14 @@ class Ventana(QMainWindow):
             inicio, self.al_volver = self.al_volver, None
             return self._empezar(inicio)
         self.mandos.poner(self.fase, x.get("pausa", False), x.get("apurado", False))
-        suena = self.fase in ("sonando", "terminando") and bool(x.get("cancion"))
+        suena = self._suena()
         if suena:
             self.escenario.sonar(x)
         if antes != self.fase or not suena:
             self._mostrar()
         self.cola.poner(x.get("pedidos", []), x.get("ruta", []), self.fase == "sonando")
         marcas = {}
-        if self.fase == "sonando" and suena:
+        if self.fase in ("sonando", "entrenando") and suena:
             nombres = {p["nombre"] for p in x["pedidos"]}
             if nombres:
                 marcas = {c["id"]: "Pedida" for c in self.canciones if " - ".join(s for s in (c["artista"], c["titulo"]) if s) in nombres}
@@ -370,14 +389,27 @@ class Ventana(QMainWindow):
         self.biblioteca.marcar(marcas, self.fase == "sonando")
         self.voto.preguntar(x.get("votar"))
 
+    def _suena(self) -> bool:
+        """¿Va el cartel con la canción? Al entrenar, cuando la unión termina se muestra la pregunta."""
+        e = self.estado
+        return self.fase in ("sonando", "entrenando", "terminando") and bool(e.get("cancion")) and not (e.get("practica") or {}).get("espera")
+
     def _mostrar(self) -> None:
         """El mensaje grande cuando no hay música sonando."""
         poner = self.escenario.avisar
         if self.caido:
             seguir = f"Reiniciar y seguir con {self._nombre(self.ultimo_inicio)}" if self.ultimo_inicio else ""
             poner(*self.caida, "Reiniciar", seguir, alerta=True)
-        elif self.fase in ("sonando", "terminando") and self.estado.get("cancion"):
+        elif self._suena():
             self.rescate = ""
+        elif self.fase == "entrenando" or self.fase == "preparando" and self.preparando == "entrenar":
+            p = self.estado.get("practica") or {}
+            if p.get("espera") and self.estado.get("cancion"):
+                poner("¿Qué tal estuvo?", "Califícala abajo y suena la siguiente. También puedes repetirla o guardarla.")
+            elif p.get("agotada"):
+                poner("No encontré más mezclas", "Con las canciones que hay ninguna otra pareja cumplió las reglas. Agrega más música o prueba otra vez.", alerta=True)
+            else:
+                poner("Armando una mezcla nueva", "Puede tardar cerca de un minuto. Suena solo el cambio entre dos canciones: escúchalo y dime qué tal.")
         elif self.rescate and self.fase != "terminando":
             poner("Vuelvo en unos segundos", f"El motor se detuvo y lo estoy abriendo otra vez. {self.rescate} sigue sonando mientras tanto.")
         elif self.fase == "cargando" and not self.canciones:
@@ -458,7 +490,7 @@ class Ventana(QMainWindow):
     # Cierre
 
     def _seguro(self) -> bool:
-        suena, trabajo = self.fase == "sonando", self._ocupado(None)
+        suena, trabajo = self.fase in ("sonando", "entrenando"), self._ocupado(None)
         m = QMessageBox(self)
         m.setWindowTitle("DJ AUTO")
         m.setText("La música está sonando." if suena else f"Hay algo sin terminar: {trabajo}.")

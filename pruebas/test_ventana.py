@@ -153,6 +153,53 @@ def test_calificar_con_boton_atajo_y_comentario(armar):
     assert not voto.buena.isVisible()
 
 
+def test_muy_buena_y_guardar(armar):
+    p = armar()
+    p.empezar()
+    voto = p.v.voto
+    p.tocar(p.v.mandos.b_mezclar)
+    assert esperar(voto.muy.isVisible) and not voto.guarda.isVisible()
+    p.tocar(voto.muy)
+    assert esperar(lambda: p.ordenes("votar")) and p.ordenes("votar")[0] == {"orden": "votar", "numero": 1, "buena": True, "comentario": "", "muy": True}
+    assert not voto.muy.isVisible() and voto.guarda.isVisible()          # se ofrece después de votarla buena
+    p.tocar(voto.guarda)
+    assert esperar(lambda: p.ordenes("guardar") == [{"orden": "guardar", "numero": 1}]) and not voto.guarda.isEnabled()
+    assert esperar(lambda: any(t.startswith("Guardada") for t in p.avisos()))
+    p.tocar(p.v.b_aprendio)
+    d = p.v.aprendido
+    quitar = lambda: [b for b in d.findChildren(type(voto.muy)) if b.text() == "Quitar" and b.isVisible()]
+    assert esperar(lambda: len(quitar()) == 1)
+    p.tocar(quitar()[0])
+    assert esperar(lambda: p.ordenes("olvidar") == [{"orden": "olvidar", "clave": "k1"}]) and esperar(lambda: not quitar())
+
+
+def test_una_mala_no_ofrece_guardarse(armar):
+    p = armar()
+    p.empezar()
+    p.tocar(p.v.mandos.b_mezclar)
+    assert esperar(p.v.voto.mala.isVisible)
+    p.tocar(p.v.voto.mala)
+    assert not p.v.voto.guarda.isVisible()
+
+
+def test_la_pantalla_de_entrenar(armar):
+    p = armar()
+    m, voto = p.v.mandos, p.v.voto
+    assert esperar(lambda: p.v.fase == "listo") and m.b_entrenar.isVisible()
+    p.tocar(m.b_entrenar)
+    assert "Armando" in p.v.escenario.mensaje.titulo.text()
+    assert esperar(lambda: p.v.fase == "entrenando")
+    assert p.ordenes("entrenar") and p.v.escenario.currentWidget() is p.v.escenario.cartel and "número 4" in p.v.escenario.cartel.accessibleName()
+    assert m.b_repetir.isVisible() and m.b_mezclar.text() == "Siguiente" and not m.b_empezar.isVisible() and not m.b_entrenar.isVisible()
+    assert not any(b.isVisible() for b in m.grupo.buttons())
+    p.tocar(m.b_repetir)                                                   # el motor falso termina la unión
+    assert esperar(voto.buena.isVisible) and p.v.escenario.currentWidget() is p.v.escenario.mensaje
+    p.tocar(voto.no)                                                       # sin calificar, pasa a la siguiente
+    assert esperar(lambda: p.ordenes("siguiente"))
+    p.tocar(m.b_parar)                                                     # aquí no hay fiesta que cuidar: un toque basta
+    assert esperar(lambda: p.v.fase == "listo") and m.b_entrenar.isVisible() and all(b.isVisible() for b in m.grupo.buttons())
+
+
 def test_pausa_volumen_ritmo_y_parar_con_dos_toques(armar):
     p = armar()
     p.empezar()

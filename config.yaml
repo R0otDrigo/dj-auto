@@ -122,6 +122,9 @@ dj:
   peso_entrada: 0.15          # cuánto importa que la entrada sea la que pide la ola
   peso_ola: 0.12              # cuánto importa que la canción tenga la intensidad de la ola
   ruta: 6                     # próximas canciones que planea; se rehace en cada cambio y con cada pedido
+  peso_estilo: 0.35           # cuánto baja una canción cuyo género nunca gustó junto al que suena; sale de los votos
+  inventar_en_fiesta: false   # probar cosas que nadie votó: en la fiesta no; para eso está la pantalla de entrenar
+  peso_guardada: 0.6          # cuánto se acerca una canción a la que la persona guardó mezclada con ella
   castigo_lejos: 0.25         # el relevo de bases es para pedidos de otro tempo, no para seguir en el mismo género
   peso_hacia: 0.3             # si un pedido no cabe ahora, la siguiente canción se elige para acercarse a él
   peso_ruta: 0.08             # cuánto prefiere la que sigue en la ruta
@@ -188,6 +191,10 @@ con_base:
   formatos: [mp3]             # además del WAV; también m4a
 
 # La ventana y el proceso que toca
+entrenar:
+  listas: 2                   # uniones que se tienen armadas de antemano en la pantalla de entrenar
+  por_guardar: 4              # últimas uniones que todavía se pueden guardar
+
 app:
   latencia_s: 6               # sonido listo que se guarda en el proceso del sonido: el motor puede congelarse ese tiempo sin que se note
   respuesta_s: 0.4            # lo que tarda en oírse un cambio de volumen o una pausa; con menos, más riesgo de cortes

@@ -258,11 +258,14 @@ class Barra(QWidget):
 
 
 class Aprendido(Dialogo):
+    olvidar = Signal(str)
+
     def __init__(self, padre):
         super().__init__(padre, "Lo que aprendió", 580)
         self.bajo = 480
         self.frase = _parrafo("Leyendo tus votos...", False)
         self.v.addWidget(self.frase)
+        self.datos, self.guardadas = None, []
         self.caja, area = QWidget(), QScrollArea()
         self.dentro = QVBoxLayout(self.caja)
         self.dentro.setContentsMargins(0, 0, 10, 0)
@@ -272,18 +275,47 @@ class Aprendido(Dialogo):
         self.v.addWidget(area, 1)
         self.pie()
 
+    def poner_guardadas(self, lista: list[dict]) -> None:
+        self.guardadas = lista
+        if self.datos:
+            self.poner(self.datos)
+
+    def _guardadas(self) -> None:
+        """Las que se repiten igual. Quitarla borra solo la mezcla: las canciones no se tocan."""
+        self.dentro.addWidget(_seccion("Mezclas guardadas"))
+        if not self.guardadas:
+            return self.dentro.addWidget(_parrafo("Ninguna todavía. Toca Guardar después de una mezcla que te encante: la repetiré igual y juntaré más seguido esas dos canciones."))
+        for g in self.guardadas:
+            fila, w = QHBoxLayout(), QWidget()
+            fila.setContentsMargins(0, 0, 0, 0)
+            texto, b = _parrafo(f"{corto(g['a'])} → {corto(g['b'])}", False), es.marcar(QPushButton("Quitar"), plano=True)
+            texto.setToolTip(f"{g['a']} → {g['b']}")
+            b.setAccessibleName(f"Quitar la mezcla de {corto(g['a'])} a {corto(g['b'])}")
+            b.clicked.connect(lambda _, c=g["clave"]: self.olvidar.emit(c))
+            fila.addWidget(texto, 1)
+            fila.addWidget(b)
+            w.setLayout(fila)
+            self.dentro.addWidget(w)
+
     def poner(self, x: dict) -> None:
+        self.datos = x
         while (i := self.dentro.takeAt(0)) is not None:
             if i.widget():
                 i.widget().hide()
                 i.widget().deleteLater()
         if not x["votos"]:
             self.frase.setText("Todavía no calificaste ninguna mezcla. Después de cada cambio toca Buena o Mala: con eso elige mejor la próxima.")
-            return
+            self._guardadas()
+            return self.dentro.addStretch()
         self.frase.setText(f"Calificaste {x['votos']} mezclas: {x['buenas']} te gustaron.")
+        self._guardadas()
         self.dentro.addWidget(_seccion("Tipos de mezcla que más te gustan"))
         for t in x["tecnicas"]:
             self.dentro.addWidget(Barra(t["nombre"], t["buenas"], t["total"]))
+        if x.get("generos"):
+            self.dentro.addWidget(_seccion("Géneros que no te gustó juntar"))
+            for g in x["generos"]:
+                self.dentro.addWidget(_parrafo(f"{g['a']} con {g['b']}: {g['buenas']} buenas de {g['total']}. Evito juntarlos, salvo que alguien lo pida.", False))
         self.dentro.addWidget(_seccion("Cómo lo usa"))
         self.dentro.addWidget(_parrafo("Prueba más seguido los tipos que te gustan, y de vez en cuando los otros por si cambias de idea.", False))
         if x["recetas_buenas"] or x["recetas_malas"]:

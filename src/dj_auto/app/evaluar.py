@@ -18,7 +18,7 @@ import soundfile as sf
 from dj_auto import diario, servidor
 from dj_auto.analisis.volumen import lufs
 from dj_auto.config import carpeta
-from dj_auto.motor import aprender
+from dj_auto.motor import aprender, guardadas
 
 PAGINA = Path(__file__).with_name("evaluar.html")
 
@@ -49,7 +49,7 @@ def crear_servidor(cfg: dict, puerto: int):
 
     def sesiones() -> list[dict]:
         ultimas = {(x["sesion"], x["archivo"]): x for x in diario.leer(ev / "escuchas.jsonl")}
-        salida = []
+        salida, ya = [], {x["clave"] for x in guardadas.leer(cfg)}
         for r in sorted(mz.glob("*/reporte.json"), key=lambda p: -p.stat().st_mtime):
             d = json.loads(r.read_text("utf-8"))
             if not d["mezclas"]:
@@ -57,6 +57,7 @@ def crear_servidor(cfg: dict, puerto: int):
             bajo = min(volumen(r.parent / m["archivo"]) for m in d["mezclas"])
             for m in d["mezclas"]:
                 m["volumen"] = min(1.0, 10 ** ((bajo - volumen(r.parent / m["archivo"])) / 20))
+                m["guardada"] = m.get("entera") in ya
                 m["opinion"] = ultimas.get((r.parent.name, m["archivo"]))
             salida.append({"sesion": r.parent.name, "a": d["a"], "b": d["b"], "mezclas": d["mezclas"],
                            "completa": d.get("completa"), "canciones": d.get("canciones", [])})
@@ -103,8 +104,8 @@ def crear_servidor(cfg: dict, puerto: int):
 
     def cambiar(ruta: str, d: dict):
         if ruta == "/api/opinar":
-            if d.get("nota") not in ("buena", "mala"):
-                raise ValueError("Elige Buena o Mala")
+            if d.get("nota") not in (*aprender.BUENAS, "mala"):
+                raise ValueError("Elige Muy buena, Buena o Mala")
             if not audio(f"mezcla/{d.get('sesion')}/{d.get('archivo')}"):
                 raise ValueError("Mezcla desconocida")
             x = {"sesion": d["sesion"], "archivo": d["archivo"], "nota": d["nota"],
@@ -114,6 +115,16 @@ def crear_servidor(cfg: dict, puerto: int):
             x |= aprender.marca_reservada(cfg, m, r)
             guardar("escuchas.jsonl", x)
             return x
+        if ruta == "/api/guardar":
+            if not audio(f"mezcla/{d.get('sesion')}/{d.get('archivo')}"):
+                raise ValueError("Mezcla desconocida")
+            r = json.loads((mz / d["sesion"] / "reporte.json").read_text("utf-8"))
+            entera = next((m.get("entera") for m in r["mezclas"] if m["archivo"] == d["archivo"]), None)
+            if not entera:
+                raise ValueError("Esta mezcla es de antes de que se pudieran guardar")
+            with candado:
+                guardadas.copiar(cfg, mz / d["sesion"] / "enteras", entera)
+            return {"guardada": True}
         if ruta == "/api/turno":
             oyente = str(d.get("oyente", "")).strip()[:40]
             if not oyente:

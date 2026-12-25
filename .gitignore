@@ -8,6 +8,7 @@ modelos/
 *.flac
 *.m4a
 *.djauto
+evaluacion/guardadas/
 *.onnx
 *.ckpt
 *.pt

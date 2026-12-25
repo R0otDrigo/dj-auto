@@ -15,8 +15,13 @@ import sys
 import threading
 import time
 
+import numpy as np
+
 from dj_auto import ajustes, canal, config
 from dj_auto.ficha import Biblioteca, artista_titulo, genero, muy_corta, plano, sirve, utiles
+
+
+SUENA = "sonando", "entrenando"
 
 
 def titulo(nombre: str) -> str:
@@ -36,12 +41,12 @@ def lista(cfg: dict, base=None) -> list[dict]:
 
 
 class Servicio:
-    def __init__(self, cfg: dict, emitir, crear_dj, crear_salida):
-        """`crear_dj()` devuelve un DJ nuevo y `crear_salida(ajustes, volumen)` abre el sonido."""
-        self.cfg, self.emitir, self.crear_dj, self.crear_salida = cfg, emitir, crear_dj, crear_salida
+    def __init__(self, cfg: dict, emitir, crear_dj, crear_salida, crear_uniones=None):
+        """`crear_dj()` devuelve un DJ nuevo, `crear_salida(ajustes, volumen)` abre el sonido y `crear_uniones(fichas, seguir)` arma uniones para entrenar."""
+        self.cfg, self.emitir, self.crear_dj, self.crear_salida, self.crear_uniones = cfg, emitir, crear_dj, crear_salida, crear_uniones
         self.app = cfg["app"]
         self.vivo = None
-        self.fase = "cargando"      # cargando, listo, preparando, sonando o terminando
+        self.fase = "cargando"      # cargando, listo, preparando, sonando, entrenando o terminando
         self.volumen_, self.pausa = 0.8, False
         self.sesion = 0             # cambia al parar: así una preparación larga sabe que ya no hace falta
         self.candado = threading.Lock()
@@ -93,6 +98,8 @@ class Servicio:
     def al_empezar(self, inicio: str, ritmo: str | None = None) -> None:
         if self.fase == "sonando":
             return self.al_pedir(texto=inicio)
+        if self.fase == "entrenando":
+            self.al_parar(0.5)
         with self.candado:
             if self.fase == "preparando":
                 return self.emitir("aviso", codigo="preparando")
@@ -136,6 +143,52 @@ class Servicio:
             if sesion == self.sesion:
                 self.fase = "listo"
                 self.emitir("advertencia" if codigo == "no_empieza" else "error", codigo=codigo, pedido=self._nombre(inicio), texto=str(x))
+
+    def al_entrenar(self) -> None:
+        """Solo las uniones, para votarlas rápido."""
+        with self.candado:
+            if self.fase not in ("listo", "cargando"):
+                return self.emitir("aviso", codigo="preparando")
+            self.fase, self.pausa = "preparando", False
+            self.sesion += 1
+        threading.Thread(target=self._entrenar, args=(self.sesion, self.vivo), name="entrenar", daemon=True).start()
+
+    def _entrenar(self, sesion: int, anterior) -> None:
+        from dj_auto.motor.practica import Practica
+        from dj_auto.motor.salida import AJUSTES
+
+        salida, codigo = None, "no_entrena"
+        try:
+            if anterior:
+                anterior.toca.join(30)
+                anterior.calcula.join(30)
+            fichas = self._listas(Biblioteca(config.carpeta(self.cfg, "biblioteca")).todas())
+            if len(fichas) < 2:
+                raise ValueError("hacen falta al menos 2 canciones listas")
+            puestos = AJUSTES | {k: self.app[k] for k in ("latencia_s", "respuesta_s", "rampa_s") if k in self.app} | {"salida": (self.cfg["dj"].get("vivo") or {}).get("salida")}
+            codigo = "sin_sonido"
+            salida = self.crear_salida(puestos, self.volumen_)
+            vivo = Practica(self.cfg, lambda seguir: self.crear_uniones(fichas, seguir), salida, print, self._suceso)
+            with self.candado:
+                vivo.arrancar()
+                self.vivo, sigue = vivo, sesion == self.sesion
+                self.fase = "entrenando" if sigue else self.fase
+            if not sigue:
+                vivo.salir(0)
+            threading.Thread(target=self._acompanar, args=(vivo, salida), name="acompanar", daemon=True).start()
+        except Exception as x:
+            print(f"No se pudo entrenar: {type(x).__name__}: {x}")
+            if salida:
+                salida.apagar(0)
+                salida.cerrar()
+            if sesion == self.sesion:
+                self.fase = "listo"
+                self.emitir("error" if codigo == "sin_sonido" else "advertencia", codigo=codigo, texto=str(x))
+
+    def al_repetir(self) -> None:
+        if self.fase == "entrenando":
+            self.vivo.repetir()
+            self._pausar(False)
 
     def _acompanar(self, vivo, salida) -> None:
         vivo.toca.join()
@@ -184,12 +237,40 @@ class Servicio:
             self.vivo.quitar(n)
 
     def al_siguiente(self) -> None:
-        if self.fase == "sonando":
+        if self.fase in SUENA:
             self.vivo.siguiente()
+            if self.fase == "entrenando":
+                self._pausar(False)
 
-    def al_votar(self, numero: int, buena: bool, comentario: str = "") -> None:
+    def al_votar(self, numero: int, buena: bool, comentario: str = "", muy: bool = False) -> None:
         if self.vivo:
-            self.vivo.calificar(buena, numero, comentario)
+            self.vivo.calificar(buena, numero, comentario, muy)
+            if self.fase == "entrenando" and self.pausa and self.vivo.saltar:
+                self._pausar(False)     # el voto pasa a la siguiente
+
+    def al_guardar(self, numero: int) -> None:
+        """Escribir el audio tarda un poco: aparte, para que las demás órdenes sigan entrando."""
+        if self.vivo:
+            threading.Thread(target=self._guardar, args=(self.vivo, numero), name="guardar", daemon=True).start()
+
+    def _guardar(self, vivo, numero: int) -> None:
+        try:
+            vivo.guardar(numero)
+        except OSError as x:
+            print(f"No se pudo guardar la mezcla: {x}")
+            self.emitir("advertencia", codigo="no_guardada", texto=str(x))
+        self.al_guardadas()
+
+    def al_guardadas(self) -> None:
+        from dj_auto.motor import guardadas
+
+        self.emitir("guardadas", lista=[{"clave": x["clave"], "a": titulo(x["a"]), "b": titulo(x["b"]), "tecnica": x["tecnica"], "fecha": x["fecha"][:10]} for x in reversed(guardadas.leer(self.cfg))])
+
+    def al_olvidar(self, clave: str) -> None:
+        from dj_auto.motor import guardadas
+
+        guardadas.quitar(self.cfg, clave)
+        self.al_guardadas()
 
     def al_volumen(self, valor: float) -> None:
         self.volumen_ = min(1.0, max(0.0, float(valor)))
@@ -203,7 +284,7 @@ class Servicio:
         self._pausar(False)
 
     def _pausar(self, si: bool) -> None:
-        if self.fase == "sonando":
+        if self.fase in SUENA:
             self.pausa = si
             self.vivo.pausar(si)
 
@@ -234,7 +315,7 @@ class Servicio:
 
     def _salida(self, aparato: str | None) -> None:
         self.cfg["dj"]["vivo"] = (self.cfg["dj"].get("vivo") or {}) | {"salida": aparato}
-        if self.vivo and self.fase == "sonando":
+        if self.vivo and self.fase in SUENA:
             try:
                 self.vivo.salida.cambiar(aparato)
             except Exception as x:
@@ -243,14 +324,14 @@ class Servicio:
         self.emitir("aviso", codigo="aparato", pedido=aparato or "")
 
     def al_aprendido(self) -> None:
-        from dj_auto.motor import aprender, gusto
+        from dj_auto.motor import aprender, estilos, gusto
 
         votos = gusto.votos(self.cfg)
         _, examen = aprender.modelo(self.cfg)
         buenas, malas = aprender.familia(self.cfg)
         self.emitir("aprendido", votos=sum(map(len, votos.values())), buenas=sum(map(sum, votos.values())),
                     tecnicas=sorted(({"nombre": t, "buenas": sum(v), "total": len(v)} for t, v in votos.items()), key=lambda x: (-x["buenas"] / x["total"], -x["total"])),
-                    recetas_buenas=len(buenas), recetas_malas=len(malas), influencia=examen.get("confianza", 0.0),
+                    generos=estilos.malas(self.cfg), recetas_buenas=len(buenas), recetas_malas=len(malas), influencia=examen.get("confianza", 0.0),
                     acierto=examen.get("acierto_modelo"), acierto_simple=examen.get("acierto_promedio"), probados=examen.get("probados", 0))
 
     def al_estado(self) -> None:
@@ -261,7 +342,7 @@ class Servicio:
             self.sesion += 1
             if self.fase == "preparando":
                 self.fase = "listo"
-            if self.fase != "sonando":
+            if self.fase not in SUENA:
                 return
             self.fase, self.pausa = "terminando", False
         self.vivo.salir(segundos)
@@ -281,7 +362,7 @@ class Servicio:
 
     def _estado(self) -> dict:
         r = {"fase": self.fase, "pausa": self.pausa, "volumen": round(self.volumen_, 3), "ritmo": self.cfg["dj"].get("ritmo")}
-        if self.vivo and self.fase in ("sonando", "terminando"):
+        if self.vivo and self.fase in (*SUENA, "terminando"):
             r |= self.vivo.estado()
         return r
 
@@ -289,13 +370,13 @@ class Servicio:
         falta = False
         while not self.fin.is_set():
             try:
-                antes, falta = falta, self.fase == "sonando" and getattr(getattr(self.vivo, "salida", None), "sin_aparato", False)
+                antes, falta = falta, self.fase in SUENA and getattr(getattr(self.vivo, "salida", None), "sin_aparato", False)
                 if falta and not antes:
                     self.emitir("advertencia", codigo="sin_aparato")
                 self.emitir("estado", **self._estado())
             except Exception as x:   # un estado que falla no detiene los siguientes
                 print(f"Estado con error: {type(x).__name__}: {x}")
-            self.fin.wait(self.app["estado_ms"] / 1000 * (1 if self.fase in ("sonando", "terminando", "preparando") else 3))
+            self.fin.wait(self.app["estado_ms"] / 1000 * (1 if self.fase in (*SUENA, "terminando", "preparando") else 3))
 
 
 def correr(muda: bool = False, padre: int | None = None) -> None:
@@ -327,8 +408,16 @@ def correr(muda: bool = False, padre: int | None = None) -> None:
 
         return Aparte(ajustes_salida, volumen, muda, padre)
 
+    def crear_uniones(fichas, seguir):
+        listo.wait()
+        if not detector:
+            raise RuntimeError("no se pudo cargar el motor; mira registros/motor.log")
+        from dj_auto.motor import entrenar
+
+        return entrenar.uniones(cfg, *detector, np.random.default_rng(), fichas=fichas, seguir=seguir)
+
     emitir = canal.Canal(salida, lambda: threading.Thread(target=terminar, args=("la ventana dejó de leer",)).start())
-    servicio = Servicio(cfg, emitir, crear_dj, crear_salida)
+    servicio = Servicio(cfg, emitir, crear_dj, crear_salida, crear_uniones)
     servicio.volumen_ = puestos["volumen"] / 100
     if padre:
         canal.seguir_a(padre, lambda: terminar("la ventana ya no existe"))

@@ -37,7 +37,7 @@ def latir():
 decir("biblioteca", canciones=CANCIONES)
 decir("listo", perfil="basico", tarjeta=False)
 threading.Thread(target=latir, daemon=True).start()
-n_pedido = 0
+n_pedido, guardadas = 0, []
 for linea in sys.stdin:
     x = json.loads(linea)
     with open(ANOTA, "a", encoding="utf-8") as f:
@@ -66,6 +66,20 @@ for linea in sys.stdin:
     elif orden == "votar":
         e["votar"] = None
         decir("voto", numero=x["numero"], buena=x["buena"], a="", b="", comentario=x["comentario"])
+    elif orden == "entrenar":
+        e |= {"fase": "entrenando", "cancion": datos(CANCIONES[3]), "posicion": 0.0, "duracion": 50.0, "mezcla": None, "pedidos": [], "ruta": [], "calculando": True, "apurado": False,
+              "votar": None, "proxima": datos(CANCIONES[4]) | {"tecnica": "inventada", "faltan": 12.0, "pedido": False}, "practica": {"numero": 1, "listas": 0, "espera": False, "agotada": False}}
+    elif orden == "repetir":      # aquí hace que la unión termine: es lo que falta ver en la ventana
+        e |= {"proxima": None, "votar": {"numero": 1, "a": CANCIONES[3]["nombre"], "b": CANCIONES[4]["nombre"], "tecnica": "inventada"}, "practica": e["practica"] | {"espera": True}}
+    elif orden == "guardar":
+        guardadas = [{"clave": "k1", "a": "Artista 3 - Canción número 3", "b": "Artista 4 - Canción número 4", "tecnica": "inventada", "fecha": "2026-12-24"}]
+        decir("aviso", codigo="guardada", cancion=guardadas[0]["a"], pedido=guardadas[0]["b"])
+        decir("guardadas", lista=guardadas)
+    elif orden == "guardadas":
+        decir("guardadas", lista=guardadas)
+    elif orden == "olvidar":
+        guardadas = [g for g in guardadas if g["clave"] != x["clave"]]
+        decir("guardadas", lista=guardadas)
     elif orden in ("pausa", "seguir"):
         e["pausa"] = orden == "pausa"
     elif orden == "parar":

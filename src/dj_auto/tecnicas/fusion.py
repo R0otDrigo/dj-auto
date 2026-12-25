@@ -30,7 +30,7 @@ VOZ_VA = 0.6                # desde aquí la voz de A puede ir sobre las notas d
 FILTROS, REMATES, ECOS = ("ninguno", "sube"), ("ninguno", "subida", "redoble"), ("no", "si")
 CAMPOS = ("base", "percusion", "bajo", "sale", "baja", "entra", "sube", "calla", "voz", "vuelta_a", "vuelta_b")
 PESOS = {"energia": 0.5, "salto": 0.6, "choque": 4.0, "acordes": 1.5, "juntas": 2.0, "desnuda": 0.8, "suelta": 3.0,
-         "prepara": 0.6, "relevo": 0.35, "frase": 0.5, "prisa": 1.0, "mudo": 2.5, "cierre": 0.4, "pulso": 4.0}
+         "prepara": 0.6, "relevo": 1.0, "frase": 0.5, "prisa": 1.0, "seca": 0.6, "mudo": 2.5, "cierre": 0.4, "pulso": 4.0}
 MUDO_S = 6.0                # segundos sin nadie cantando que no molestan; con más, el plan pierde puntos
 
 
@@ -236,8 +236,10 @@ def notas(p: dict, d: dict, w: dict) -> np.ndarray:
     suya = np.concatenate([np.ones((len(parte), 1)), parte, np.zeros((len(parte), 1))], 1)
     r -= w["suelta"] * np.maximum(0, -np.diff(suya, axis=1) - 0.45).max(1) / 0.55
     r += w["prepara"] * vb[:, -2:].mean(1) * (d["melodia_b"][-2:].mean() > 0)
-    # El relevo de la batería no espera al último compás: ahí ya llegan la voz y el hit de B
-    r += w["relevo"] * ((p["base"] >= n / 2) & (p["base"] < n))
+    # El relevo de la batería no espera al último compás: si todo llega junto con la voz y el hit de B, el cambio se siente seco
+    r += w["relevo"] * ((p["base"] >= n / 2) & (p["base"] <= n - 2))
+    # Y la melodía de A se va de a poco, no en un compás
+    r -= w["seca"] * (p["baja"] < 2) * (d["melodia_a"][:4].mean() > 0.02 * d["golpe_a"][:4].mean())
     r += w["frase"] * np.mean([np.where(p[k] % 4 == 0, 1.0, 0.4) for k in ("base", "bajo", "sale", "entra")], 0)
     return r
 
@@ -437,7 +439,8 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     if aparte:
         # A canta hasta donde llega su base; de los relevos posibles, el que menos rato deja sin cantante
         prueba = {r: int(callar(r, voces["cierres"], 4 * r)[0]) for r in azar.permutation([puente // 2, puente // 2 + 1, puente // 2 + 2])}
-        r = int(min(prueba, key=lambda r: max(MUDO_S, voces["mudo"][prueba[r], r + 1]) - min(2, voces["aire"][prueba[r]])))
+        # y entre los que quedan parejos, donde A canta más: que no se sienta que se fue antes de tiempo
+        r = int(min(prueba, key=lambda r: max(MUDO_S, voces["mudo"][prueba[r], r + 1]) - min(2, voces["aire"][prueba[r]]) - 0.25 * voces["cierres"][prueba[r]]))
         elegido = dict(base=r, calla=round(float(voces["cierres"][prueba[r]]) / 4, 3), percusion=0, bajo=r, sale=r + 2, baja=4, entra=r - 2, sube=4, voz=r + 1, vuelta_a=int(ga.mean() > 1.5 * ea[:r, 0].mean()),
                        vuelta_b=int(gb.mean() > 1.5 * eb[r:, 0].mean()), compases=puente), np.zeros(puente + 1), 0.0
     elif elegido is None:     # `viable` ya lo descartó salvo casos límite: mitad y mitad siempre existe
@@ -636,7 +639,7 @@ class VozFusion(t.Tecnica):
 class Relevo(t.Tecnica):
     nombre = "relevo de bases"
     descripcion = "Tempos muy distintos: la base de A le pasa el turno a la de B mientras sus melodías se cruzan"
-    largos = (32,)
+    largos = (32, 48)
 
     def requisitos(self, a, b, m, largo, reglas):
         r = _requisitos(a, b, m, largo, reglas)

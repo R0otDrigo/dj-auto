@@ -56,8 +56,13 @@ function tarjeta(s, m, n) {
   const saltar = el('button', { textContent: 'Ir a la transición' });
   saltar.onclick = () => { audio.currentTime = Math.max(0, m.medidas.inicio_s - 8); audio.play(); };
   const comentario = el('input', { placeholder: 'Comentario (opcional)', value: m.opinion?.comentario || '' });
-  const votos = ['buena', 'mala'].map(nota => {
-    const b = el('button', { textContent: nota === 'buena' ? 'Buena' : 'Mala' }); b.setAttribute('aria-pressed', m.opinion?.nota === nota);
+  const guardar = el('button', { textContent: m.guardada ? 'Guardada' : 'Guardar mezcla', disabled: m.guardada, title: 'La repite igual y junta más seguido estas dos canciones' });
+  guardar.onclick = async () => {
+    try { await api('/api/guardar', { sesion: s.sesion, archivo: m.archivo }); m.guardada = guardar.disabled = true; guardar.textContent = 'Guardada'; }
+    catch (e) { aviso.textContent = e.message; }
+  };
+  const votos = ['muy buena', 'buena', 'mala'].map(nota => {
+    const b = el('button', { textContent: nota[0].toUpperCase() + nota.slice(1) }); b.setAttribute('aria-pressed', m.opinion?.nota === nota);
     b.onclick = async () => {
       try {
         m.opinion = await api('/api/opinar', { sesion: s.sesion, archivo: m.archivo, nota, comentario: comentario.value, errores });
@@ -73,7 +78,7 @@ function tarjeta(s, m, n) {
   return el('section', { className: 'mezcla' }, el('h3', { textContent: `${n}. ${m.a ? `${m.a} → ${m.b}: ${m.tecnica}` : m.tecnica[0].toUpperCase() + m.tecnica.slice(1)}` }),
     el('p', { textContent: `${m.descripcion}.` }),
     el('p', { className: 'gris', textContent: `Sale en ${m.sale_a} y entra en ${m.entra_b}. La transición va de ${hora(med.inicio_s)} a ${hora(med.fin_s)} de este audio.` }),
-    audio, el('div', { className: 'fila' }, saltar), ...marcador([audio], errores), comentario, el('div', { className: 'fila' }, ...votos), aviso, detalle);
+    audio, el('div', { className: 'fila' }, saltar), ...marcador([audio], errores), comentario, el('div', { className: 'fila' }, ...votos, ...(m.entera ? [guardar] : [])), aviso, detalle);
 }
 let verTodas = false;
 async function nuestras() {

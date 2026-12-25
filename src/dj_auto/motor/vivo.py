@@ -18,7 +18,7 @@ from itertools import count
 import numpy as np
 
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
-from dj_auto.motor import aprender
+from dj_auto.motor import aprender, guardadas
 from dj_auto.motor.dj import DJ, Paso, Pedido, en_fase
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.salida import AJUSTES as DE_SALIDA
@@ -37,6 +37,7 @@ AJUSTES = DE_SALIDA | {
     "salida_suave_s": 6,
     "bloque": 2048,
     "proximas": 6,          # canciones de la ruta que se muestran
+    "por_guardar": 4,       # últimos cambios cuyo sonido se conserva por si la persona quiere guardarlos; cada uno ocupa unos 20 MB
 }
 _CRUCE = int(0.012 * FS)
 
@@ -241,9 +242,44 @@ class Linea:
             return salida
 
 
-class Vivo:
+class Calificable:
+    """Votar y guardar los cambios que ya se oyeron. Quien hereda tiene `cfg`, `sesion`, `pasos`, `por_guardar` y `_sonadas`."""
+
+    def calificar(self, buena: bool, numero: int | None = None, comentario: str = "", muy: bool = False) -> bool:
+        """Vota una transición que ya sonó completa; sin número, la última. La próxima que se calcule ya lo tiene en cuenta."""
+        n = numero or self._sonadas()
+        if not 1 <= n <= self._sonadas():
+            self.avisar("  Todavía no ha sonado ninguna transición completa" if numero is None else f"  La transición {n} todavía no termina o no existe")
+            self.evento("advertencia", codigo="sin_transicion")
+            return False
+        p = self.pasos[n - 1]
+        aprender.votar_en_vivo(self.cfg, self.sesion, n, p, buena, comentario, muy)
+        p["voto"] = buena
+        self.avisar(f"  Anotado: {p['a']} → {p['b']} fue {'muy ' * (buena and muy)}{'buena' if buena else 'mala'}")
+        self.evento("voto", numero=n, buena=buena, muy=buena and muy, a=p["a"], b=p["b"], comentario=comentario)
+        return True
+
+    def guardar(self, numero: int | None = None) -> bool:
+        """Guarda un cambio reciente tal como sonó, para repetirlo. Sin número, el último que se oyó."""
+        n = numero or self._sonadas()
+        if n not in self.por_guardar:
+            ya = 1 <= n <= len(self.pasos) and "guardada" in self.pasos[n - 1]
+            self.avisar("  Esa mezcla ya está guardada" if ya else "  Esa mezcla ya no se puede guardar")
+            self.evento("aviso" if ya else "advertencia", codigo="ya_guardada" if ya else "no_guardable")
+            return ya
+        a, paso, g = self.por_guardar[n]
+        x = guardadas.guardar(self.cfg, a, paso, g)
+        self.pasos[n - 1]["guardada"] = x["clave"]
+        del self.por_guardar[n]
+        self.avisar(f"  Guardada: {a.nombre} → {paso.b.nombre}")
+        self.evento("aviso", codigo="guardada", cancion=a.nombre, pedido=paso.b.nombre)
+        return True
+
+
+class Vivo(Calificable):
     # La ventana lo cambia por una función que recibe el tipo de suceso y sus datos; la consola usa `avisar`
     evento = staticmethod(lambda tipo, **datos: None)
+    cfg = property(lambda self: self.dj.cfg)
 
     def __init__(self, dj: DJ, salida, avisar=print, evento=None):
         self.dj, self.salida, self.avisar, self.evento = dj, salida, avisar, evento or self.evento
@@ -253,6 +289,7 @@ class Vivo:
         self.pendientes: list[Pedido] = []
         self.fin = threading.Event()
         self.pasos: list[dict] = []
+        self.por_guardar: dict[int, tuple] = {}   # número de cambio: la canción que salía, el cambio y su volumen
         self.sesion = time.strftime("vivo-%Y%m%d-%H%M%S")
         self.preguntada = 0              # transición por la que ya se pidió voto
         self.margen = self.ajustes["margen_s"]
@@ -309,20 +346,6 @@ class Vivo:
     def biblioteca(self, fichas: list[dict]) -> None:
         """Canciones nuevas ya analizadas: entran en juego sin parar la música."""
         self.entrada.put(("fichas", fichas))
-
-    def calificar(self, buena: bool, numero: int | None = None, comentario: str = "") -> bool:
-        """Vota una transición que ya sonó completa; sin número, la última. La próxima que se calcule ya lo tiene en cuenta."""
-        n = numero or self._sonadas()
-        if not 1 <= n <= self._sonadas():
-            self.avisar("  Todavía no ha sonado ninguna transición completa" if numero is None else f"  La transición {n} todavía no termina o no existe")
-            self.evento("advertencia", codigo="sin_transicion")
-            return False
-        p = self.pasos[n - 1]
-        aprender.votar_en_vivo(self.dj.cfg, self.sesion, n, p, buena, comentario)
-        p["voto"] = buena
-        self.avisar(f"  Anotado: {p['a']} → {p['b']} fue {'buena' if buena else 'mala'}")
-        self.evento("voto", numero=n, buena=buena, a=p["a"], b=p["b"], comentario=comentario)
-        return True
 
     def _atraso(self) -> float:
         """Segundos entre lo que entrega la línea y lo que se oye."""
@@ -497,13 +520,17 @@ class Vivo:
         if not p:
             return
         e.cursor, e.reloj = p.paso.origen, p.inicio
-        bien = True
+        bien, sale, volumen = True, e.a, e.g
         try:
             self.pasos.append(self.dj.avanzar(e, p.paso, len(p.trozo), p.g, p.sigue, p.atendido))
         except Exception as x:   # la canción nueva ya suena: el DJ tiene que seguir desde ella
             bien = False
             e.a, e.g, e.cursor, e.reloj = p.paso.b, p.g, p.sigue, p.inicio + len(p.trozo)
             self.avisar(f"  No se guardaron los datos de este cambio ({type(x).__name__}: {x})")
+        if bien and "guardada" not in self.pasos[-1] and "rescate" not in self.pasos[-1]:
+            self.por_guardar[len(self.pasos)] = sale, p.paso, volumen
+            for n in sorted(self.por_guardar)[: -self.ajustes["por_guardar"]]:
+                del self.por_guardar[n]
         if p.atendido:
             self.pendientes = [x for x in self.pendientes if x is not p.atendido]
             e.fichas = p.fichas
@@ -681,7 +708,7 @@ def iniciar(cfg: dict, inicio: str, perfil_pedido=None, semilla: int = 1, avisar
     vivo = Vivo(dj, salida, avisar)
     avisar("Preparando la primera canción...")
     vivo.empezar(inicio)
-    avisar("Escribe un género o canción y Enter para pedir. `siguiente` cambia pronto. `buena` o `mala` califica el último cambio. `salir` termina.")
+    avisar("Escribe un género o canción y Enter para pedir. `siguiente` cambia pronto. `muy buena`, `buena` o `mala` califica el último cambio y `guardar` lo repite otras veces. `salir` termina.")
     consola = threading.Thread(target=atender, args=(vivo, sys.stdin), daemon=True)
     consola.start()
     while vivo.toca.is_alive():
@@ -703,8 +730,10 @@ def atender(vivo: Vivo, lineas) -> None:
         texto = texto.strip()
         if texto.lower() == "salir":
             break
-        if texto.lower() in ("buena", "mala"):
-            vivo.calificar(texto.lower() == "buena")
+        if texto.lower() in ("muy buena", "buena", "mala"):
+            vivo.calificar(texto.lower() != "mala", muy=texto.lower() == "muy buena")
+        elif texto.lower() == "guardar":
+            vivo.guardar()
         elif texto.lower() == "siguiente":
             vivo.siguiente()
         elif texto:

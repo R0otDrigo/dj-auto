@@ -25,6 +25,7 @@ CUERPO = ("opaco_s", "vacio_s", "dura_s", "bateria_db")   # lo que se siente al 
 MINIMO = 30        # votos para empezar a probar el modelo
 RECIENTES = 1000   # aprende de los últimos votos: el gusto cambia y el costo no crece con los años
 EXAMENES = 30      # veces que se examina, como mucho
+MUY_BUENA, BUENAS = "muy buena", ("buena", "muy buena")   # lo que se guarda en cada voto
 PARIENTES = 60     # recetas buenas y malas que pueden ser padres
 _cache: dict[str, tuple] = {}
 
@@ -34,7 +35,8 @@ def ejemplo(m: dict) -> dict:
     med = m["medidas"]
     return {"tecnica": m["tecnica"], "beats": m["beats"], "factores": {k: float(m["factores"].get(k, 0.5)) for k in FACTORES},
             "separacion_ms": float(med["separacion_ms"]), "salto_db": float(med["salto_db"]),
-            "voces": float(med["voces_juntas_beats"]), **{k: float(med[k]) for k in CUERPO if med.get(k) is not None}, "receta": med.get("receta") or {}}
+            "voces": float(med["voces_juntas_beats"]), **{k: float(med[k]) for k in CUERPO if med.get(k) is not None}, "receta": med.get("receta") or {},
+            **({"generos": m["generos"]} if "generos" in m else {})}
 
 
 def de_candidata(c) -> dict:
@@ -59,6 +61,20 @@ def marca_reservada(cfg: dict, m: dict, de: dict | None = None) -> dict:
     return ({"reservada": True} if es_reservada(cfg, m, de) else {}) | ({"rescate": True} if m.get("rescate") else {})
 
 
+def _generos(cfg: dict, m: dict, de: dict, biblioteca: dict) -> list[str] | None:
+    """Los géneros de una mezcla guardada. Los reportes viejos solo traen los nombres."""
+    if m.get("generos"):
+        return m["generos"]
+    if not biblioteca and "biblioteca" in cfg["rutas"]:
+        from dj_auto.ficha import Biblioteca, genero
+
+        for f in Biblioteca(carpeta(cfg, "biblioteca")).todas():
+            biblioteca[f["id"]] = biblioteca[Path(f["ruta"]).stem] = genero(f)
+    ids, nombres = m.get("ids") or (None, None), (m.get("a", de.get("a")), m.get("b", de.get("b")))
+    r = [biblioteca.get(i) or biblioteca.get(n) for i, n in zip(ids, nombres)]
+    return r if all(r) else None
+
+
 def recordar(cfg: dict) -> list[dict]:
     """Votos con las medidas de su mezcla, en orden. Copia lo nuevo a un archivo propio: borrar los audios no borra lo aprendido."""
     ev = carpeta(cfg, "evaluacion")
@@ -75,27 +91,29 @@ def recordar(cfg: dict) -> list[dict]:
         if x.get("reservada") or x.get("rescate") or es_reservada(cfg, x, None, aparte):
             continue
         notas.pop(clave, None)   # un voto cambiado cuenta como el más reciente
-        notas[clave] = x["nota"] == "buena"
-    nuevos, reportes = [], {}
+        notas[clave] = x["nota"]
+    nuevos, reportes, biblioteca = [], {}, {}
     if "salidas" in cfg["rutas"]:
         for s, a in notas:
-            if (s, a) in guardados:
+            if "generos" in guardados.get((s, a), ()):
                 continue
             if s not in reportes:
                 r = carpeta(cfg, "salidas") / "mezclas" / s / "reporte.json"
                 todo = json.loads(r.read_text("utf-8")) if r.exists() else {"mezclas": []}
-                reportes[s] = {m["archivo"]: m for m in todo["mezclas"] if not es_reservada(cfg, m, todo, aparte)}
+                reportes[s] = {m["archivo"]: m | {"generos": _generos(cfg, m, todo, biblioteca)} for m in todo["mezclas"] if not es_reservada(cfg, m, todo, aparte)}
             if a in reportes[s]:
-                guardados[s, a] = ejemplo(reportes[s][a])
+                # Lo que ya estaba guardado manda: solo se le agregan los géneros, que antes no se anotaban
+                guardados[s, a] = guardados.get((s, a)) or ejemplo(reportes[s][a])
+                guardados[s, a] = guardados[s, a] | {"generos": reportes[s][a]["generos"]}
                 nuevos.append({"sesion": s, "archivo": a, "mezcla": guardados[s, a]})
     if nuevos:
         diario.anotar(memoria, *nuevos)
-    r = [guardados[k] | {"sesion": k[0], "buena": v} for k, v in notas.items() if k in guardados]
+    r = [guardados[k] | {"sesion": k[0], "archivo": k[1], "buena": v in BUENAS, "muy": v == MUY_BUENA} for k, v in notas.items() if k in guardados]
     _cache[str(ev)] = marca, r, {}
     return r
 
 
-def votar_en_vivo(cfg: dict, sesion: str, numero: int, paso: dict, buena: bool, comentario: str = "") -> None:
+def votar_en_vivo(cfg: dict, sesion: str, numero: int, paso: dict, buena: bool, comentario: str = "", muy: bool = False) -> None:
     """Guarda el voto de una transición que acaba de sonar. No hay audio ni reporte: se guardan sus medidas."""
     ev = carpeta(cfg, "evaluacion")
     marca = marca_reservada(cfg, paso)
@@ -103,7 +121,7 @@ def votar_en_vivo(cfg: dict, sesion: str, numero: int, paso: dict, buena: bool, 
     if not marca:
         diario.anotar(ev / "aprendizaje.jsonl", clave | {"mezcla": ejemplo(paso)})
     diario.anotar(ev / "escuchas.jsonl", {"fecha": time.strftime("%Y-%m-%dT%H:%M:%S")} | clave | {
-        "nota": "buena" if buena else "mala", "comentario": comentario.strip(), "errores": [], "a": paso["a"], "b": paso["b"]} | marca)
+        "nota": MUY_BUENA if buena and muy else "buena" if buena else "mala", "comentario": comentario.strip(), "errores": [], "a": paso["a"], "b": paso["b"]} | marca)
 
 
 def _rasgos(xs: list[dict]) -> np.ndarray:
@@ -174,14 +192,17 @@ def _examinar(datos: list[dict], freno: float) -> dict:
 
 def modelo(cfg: dict) -> tuple[np.ndarray | None, dict]:
     """El modelo con todos los votos y su examen. Se rehace solo cuando hay votos nuevos."""
+    from dj_auto.motor import estilos
+
     todos = recordar(cfg)
-    datos = todos[-RECIENTES:]
+    datos = [x for x in todos[-RECIENTES:] if not estilos.culpa_de_la_pareja(cfg, x)]
     if len(datos) < MINIMO or len({x["buena"] for x in datos}) < 2:
         return None, {"votos": len(todos), "confianza": 0.0}
     guardado = _cache[str(carpeta(cfg, "evaluacion"))][2]
     if "modelo" not in guardado:
         freno = cfg.get("motor", {}).get("freno_aprendizaje", 4.0)
-        guardado["modelo"] = (_ajustar(_rasgos(datos), np.array([x["buena"] for x in datos], float), freno),
+        pesan = datos + [x for x in datos if x["muy"]]      # una muy buena vale por dos
+        guardado["modelo"] = (_ajustar(_rasgos(pesan), np.array([x["buena"] for x in pesan], float), freno),
                               {"votos": len(todos)} | _examinar(datos, freno))
     return guardado["modelo"]
 
@@ -196,17 +217,23 @@ def ajustar_gusto(cfg: dict, c) -> None:
 
 # --- Recetas que evolucionan ---
 
+def _separar(cfg: dict, votos: list[dict], que) -> tuple[list[dict], list[dict]]:
+    """Lo bueno y lo malo que dejó cada voto. Lo muy bueno va dos veces, y lo malo de dos géneros que no combinan no es culpa de la receta."""
+    from dj_auto.motor import estilos
+
+    buenos = [que(x) for x in votos if x["buena"] for _ in range(1 + x["muy"])]
+    return buenos[-PARIENTES:], [que(x) for x in votos if not x["buena"] and not estilos.culpa_de_la_pareja(cfg, x)][-PARIENTES:]
+
+
 def familia(cfg: dict) -> tuple[list[dict], list[dict]]:
     """Recetas votadas buenas y malas."""
-    r = [x for x in recordar(cfg) if x["receta"].get("capas")]
-    return [x["receta"] for x in r if x["buena"]][-PARIENTES:], [x["receta"] for x in r if not x["buena"]][-PARIENTES:]
+    return _separar(cfg, [x for x in recordar(cfg) if x["receta"].get("capas")], lambda x: x["receta"])
 
 
 def planes(cfg: dict, sobre: bool) -> tuple[list[dict], list[dict]]:
     """Planes de fusión votados buenos y malos, con sus adornos. `sobre`: los que llevan la voz de A."""
     r = [x for x in recordar(cfg) if x["receta"].get("plan") and bool(x["receta"].get("sobre")) == sobre]
-    junta = lambda x: x["receta"]["plan"] | {k: x["receta"].get(k) for k in ("filtro", "remate", "eco")}
-    return [junta(x) for x in r if x["buena"]][-PARIENTES:], [junta(x) for x in r if not x["buena"]][-PARIENTES:]
+    return _separar(cfg, r, lambda x: x["receta"]["plan"] | {k: x["receta"].get(k) for k in ("filtro", "remate", "eco")})
 
 
 def al_largo(capas, n: int) -> np.ndarray:

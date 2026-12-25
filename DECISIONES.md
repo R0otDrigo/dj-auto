@@ -75,8 +75,15 @@
 | 2026-12-24 | "Relevo de bases" para tempos lejanos y como salida de emergencia: los ritmos no suenan juntos y las melodías se cruzan. En emergencia se avisa y su voto no enseña | Reemplaza al eco. "Llorarás" no dejaba salir porque su pulso se detecta a contratiempo | Quedarse pegado en la canción; un corte |
 | 2026-12-24 | Los experimentos van en `entrenar`, no en la fiesta | Lo eligió el usuario | Una de cada cinco en la fiesta |
 | 2026-12-24 | La duración del puente y si canta A encima de B lo deciden los votos | Lo eligió el usuario | Fijar 20 a 30 s |
-| 2026-12-24 | Una mezcla guardada se repetirá igual y esas dos canciones irán juntas más seguido. Falta hacerlo | Lo eligió el usuario | Repetirla solo si coinciden; variarla a veces |
+| 2026-12-24 | Una mezcla guardada se repite igual y esas dos canciones van juntas más seguido | Lo eligió el usuario | Repetirla solo si coinciden; variarla a veces |
 | 2026-12-24 | A sigue cantando hasta terminar una frase dentro del puente y B canta apenas A calla. Es una preferencia del plan, no una regla dura | Votos de las 5 primeras fusiones: 3 buenas de 5, con tres quejas de voz cortada o vacío largo. Había 16 a 25 s sin nadie cantando. En los 125 votos ese hueco solo no separa buenas de malas (0,44; azar 0,50), por eso no es una regla | Una regla de segundos sin voz |
 | 2026-12-24 | La voz de A solo va sobre el bajo de B si sus notas se llevan (0,6 o más) | Es el mismo límite de "fusión con la voz de A" | Dejarla siempre |
 | 2026-12-24 | Un plan pierde puntos si le pasa el ritmo a un tramo casi sin batería | Lo encontró una prueba al cambiar los votos | |
 | 2026-12-24 | `entrenar --pareja A B` repite una pareja exacta; las reservadas no se pueden pedir | Sirve para comparar una queja antes y después | |
+| 2026-12-24 | El programa aprende qué géneros combinan. Con 4 votos o más y casi ninguno bueno, evita juntarlos; un pedido manda igual | El usuario dijo en 3 malas que el problema era la pareja. Reggaetón con Salsa 0 de 7; Electrónica con Merengue 0 de 4 | Una lista fija de géneros escrita a mano |
+| 2026-12-24 | Un voto malo entre géneros que no combinan no enseña nada sobre la técnica ni la receta | Castigaba a la fusión por algo que no era su culpa | Contarlo igual |
+| 2026-12-24 | De una mezcla guardada se conserva el sonido, no la receta. Se usa aunque la otra canción sea de otro género, si su punto de salida no pasó y la canción no sonó hace poco | Así suena igual aunque cambien los votos o el programa. Ocupa de 5 a 15 MB | Volver a calcularla |
+| 2026-12-24 | "Muy buena" cuenta doble, y Guardar aparece después de votar bien | Con más botones a la vez no cabían en la ventana chica con letra grande | Que Guardar también vote |
+| 2026-12-24 | En la fiesta no hay recetas sin mirar lo aprendido ni impulso por técnica nueva (`inventar_en_fiesta`) | Es lo que eligió el usuario | |
+| 2026-12-24 | Un plan gana puntos si la batería se releva al menos 2 compases antes del final del puente | Al usuario un cambio le quedó algo seco. Es una sola opinión: es una preferencia, no una regla | Una regla dura |
+| 2026-12-24 | Los planes de fusión con relevo de bases también pueden durar 12 compases | Al usuario le pareció que A salía muy pronto | Fijarlos en 12 |

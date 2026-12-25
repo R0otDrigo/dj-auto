@@ -80,6 +80,16 @@ class Salida:
             self.soltada = True
             self.turno.notify_all()
 
+    def vaciar(self) -> None:
+        """Tira lo que falta por sonar, bajando en un instante, y deja lugar para otra cosa."""
+        with self.turno:
+            k = min(self.hay, int(2 * self.ajustes["rampa_s"] * FS))
+            x = self._tomar(k) * np.linspace(1, 0, k, dtype=np.float32)[:, None]
+            self.cola.clear()
+            self.cola.extend([x] * (k > 0))
+            self.hay, self.usado = k, 0
+            self.turno.notify_all()
+
     def atraso(self) -> float:
         """Segundos entre lo que se entrega y lo que se oye."""
         return self.hay / FS + self.ajustes["respuesta_s"]
@@ -351,6 +361,9 @@ class Aparte:
     def pausar(self, si: bool) -> None:
         self._orden(pausar=bool(si))
 
+    def vaciar(self) -> None:
+        self._orden(vaciar=True)
+
     def apagar(self, segundos: float) -> None:
         with self.turno:
             self.soltada = True
@@ -552,6 +565,13 @@ def _proceso(puestos: dict) -> None:
             except Exception as e:   # sin respaldo la fiesta sigue igual
                 respaldo = None
                 print(f"Sin respaldo: {type(e).__name__}: {e}", file=sys.stderr)
+        elif "vaciar" in x:
+            with s.turno:
+                if previas is None:
+                    s.vaciar()
+                else:
+                    recibido += sum(map(len, previas))      # lo que no llegó a sonar también cuenta como gastado
+                    previas = []
         elif "apagar" in x:
             previas = None
             s.apagar(x["apagar"])
