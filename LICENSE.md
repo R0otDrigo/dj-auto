@@ -74,4 +74,4 @@ The **licensor** is the individual or entity offering these terms, and the **sof
 
 ---
 
-Required Notice: Copyright 2026 rod (DJ AUTO)
+Required Notice: Copyright 2026 R0otDrigo (https://github.com/R0otDrigo/dj-auto)
