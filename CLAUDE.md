@@ -9,7 +9,7 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 - No decir que algo suena bien: reportar lo medido y lo que falta escuchar.
 - No cambiar pruebas ni umbrales para que un resultado pase.
 - `musica/` es solo lectura. No descargar canciones.
-- Todo local, sin API de pago. No subir nada a GitHub sin que el usuario lo pida.
+- Todo local, sin API de pago. No subir nada a GitHub (`R0otDrigo/dj-auto`) sin que el usuario lo pida.
 - Números ajustables en `config.yaml`. Licencias revisadas en `LICENCIAS.md`.
 - Español simple al hablar, en comentarios y en documentación.
 
@@ -44,6 +44,8 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 ## Código
 
 - `diario.py`: votos y medidas, una línea por dato; aguanta un corte de luz. Usarlo siempre en vez de abrir esos `.jsonl` a mano.
+- `motor/base_votos.jsonl`: lo ya entrenado, sin comentarios ni canciones; con eso empieza una PC sin votos. Solo se actualiza si el usuario lo pide.
+- `evaluacion/*.jsonl` (votos nuevos y comentarios) no se sube nunca. Tampoco citar sus comentarios en documentos, pruebas ni commits: se cuentan con otras palabras.
 - `config.py`: configuración y perfiles. `audio.py`: lectura con FFmpeg.
 - `analisis/beats.py`: Beat This! con ajuste fino. `analisis/decodificar.py`: pulso y compás de toda la canción.
 - `analisis/correccion.py`: correcciones a mano.

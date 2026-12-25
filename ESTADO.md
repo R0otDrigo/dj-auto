@@ -113,11 +113,12 @@ El usuario va a traer mezclas de 1 a 3 horas, cada una en un MP3. Todavía no ha
 - Examen con votos no vistos: 58 % contra 56 % del promedio por técnica. **No es una ventaja comprobada y casi no influye** (1 %).
 - El costo no crece: se rehace en unos 0,04 s aunque haya 5.000 votos.
 - Aprende a elegir y a combinar piezas. No programa piezas nuevas.
+- Quien baja el programa empieza con las 140 mezclas votadas hasta el 24 de diciembre (`motor/base_votos.jsonl`). Sus votos se suman y se quedan en su PC. Los votos nuevos de esta PC no se suben.
 - 20 parejas reservadas en `evaluacion/parejas_prueba.json`: sus votos se guardan y no enseñan.
 
 ## Medido
 
-Pruebas: 308 de 308 pasan (24 de diciembre de 2026, 21:42).
+Pruebas: 311 de 311 pasan (24 de diciembre de 2026).
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |
