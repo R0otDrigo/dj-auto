@@ -18,7 +18,7 @@ from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
 from dj_auto.ficha import Biblioteca, genero, utiles
 from dj_auto.huella.cancion import preparar
 from dj_auto.huella.ganchos import clase_entrada
-from dj_auto.motor import aprender, estilos, guardadas, medir
+from dj_auto.motor import aprender, estilos, guardadas, medir, parejas
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.matriz import _parecido_tonal
 from dj_auto.motor.mezclar import ensayar, explicar, generar, puntuar, repartir, tiempo
@@ -234,7 +234,7 @@ class DJ:
 
     def repetir(self, a, fichas: list[dict], desde: float, hasta: float, g: float) -> Paso | None:
         """Una mezcla guardada que salga de A entre esos segundos hacia una de esas canciones, si no sonó hace poco."""
-        hay = [x for x in guardadas.leer(self.cfg) if x["ids"][0] == a.id]
+        hay = [x for x in guardadas.leer(self.cfg) if x["ids"][0] == a.id and not parejas.no_van(self.cfg, *x["ids"])]
         if not hay:
             return None
         recientes = set(self.tocadas[-max(1, len(fichas) // 2):]) | self.apartadas
@@ -263,8 +263,14 @@ class DJ:
         """Premio para la canción que la persona guardó mezclada con esta."""
         return self.cfg["dj"].get("peso_guardada", 0) * ((id_a, ficha["id"]) in guardadas.juntas(self.cfg))
 
-    def opciones(self, a, fichas: list[dict]) -> list[dict]:
+    def opciones(self, a, fichas: list[dict], vetadas: bool = False) -> list[dict]:
+        """Las canciones que mejor siguen a A. Las que la persona dijo que no van con ella quedan fuera, salvo que haya pedido justo esa.
+
+        `vetadas`: también esas. Nada más se dejó mezclar; antes que callar la música, vale cualquiera.
+        """
         fichas = [f for f in fichas if f["id"] not in self.apartadas]
+        if not vetadas and len(fichas) > 1 and (fuera := parejas.leer(self.cfg)):
+            fichas = [f for f in fichas if frozenset((a.id, f["id"])) not in fuera]
         if not any(f["id"] != a.id for f in fichas):
             return []
         quedan = [f for f in fichas if f["id"] not in self.tocadas]
@@ -291,7 +297,9 @@ class DJ:
             return 0.0
         x, listas = h or {"bpm": ficha["bpm"], "tono": None}, {i: c.huella for (i, _), c in self.bib.listas.items()}
         propio = genero(ficha) if "ruta" in ficha else ""
-        return max(0.0, max(cercania(x, f, listas.get(f["id"]) if h else None) - self.choque(propio, f) for f in self.hacia)) / 1.5
+        fuera = parejas.leer(self.cfg)
+        van = [f for f in self.hacia if frozenset((ficha["id"], f["id"])) not in fuera]
+        return max([0.0, *(cercania(x, f, listas.get(f["id"]) if h else None) - self.choque(propio, f) for f in van)]) / 1.5
 
     def ruta(self, e: Estado, cuantas: int | None = None) -> list[dict]:
         """Las próximas canciones previstas. Es un plan, no una promesa: manda la mezcla que de verdad quede bien."""
@@ -304,7 +312,8 @@ class DJ:
         Solo compara datos ya guardados, por eso sirve igual con 500 canciones.
         """
         cuantas = cuantas or self.cfg["dj"].get("ruta", 6)
-        clave = a.id, len(self.tocadas), turno, cuantas, len(fichas), fichas[0]["id"] if fichas else ""
+        fuera = parejas.leer(self.cfg)
+        clave = a.id, len(self.tocadas), turno, cuantas, len(fichas), fichas[0]["id"] if fichas else "", set(fuera)
         if self._ruta[0] == clave:
             return self._ruta[1]
         quedan = [f for f in fichas if f["id"] not in self.tocadas and f["id"] != a.id and f["id"] not in self.apartadas]
@@ -335,6 +344,7 @@ class DJ:
                     hf = h.get(f["id"]) if x["tono"] is not None else None
                     p = cercania(x, f, hf) - 0.3 * bool(quien[f["id"]] and quien[f["id"]] in artistas[-2:])
                     p += premio * ((x["id"], f["id"]) in juntas) - choques[x["genero"]][genero_de[f["id"]]]
+                    p -= 9 * (bool(fuera) and frozenset((x["id"], f["id"])) in fuera)      # al final de todo: solo si no queda otra
                     if meta is not None:
                         p -= 0.4 * abs(puesto.get(f["id"], 0.5) - meta)
                     nuevos.append((nota + p, camino, f, artistas))
@@ -345,11 +355,12 @@ class DJ:
         return self._ruta[1]
 
     def buscar_paso(self, a, fichas: list[dict], desde: float, hasta: float, ganancia: float, pronto: bool, simples: bool = False,
-                    cuidar_coro: bool = True, insistir: bool = False, ola: tuple[str, float | None] = ("hit", None), rescate: bool = False) -> Paso | None:
+                    cuidar_coro: bool = True, insistir: bool = False, ola: tuple[str, float | None] = ("hit", None), rescate: bool = False, vetadas: bool = False) -> Paso | None:
         """La mejor transición válida desde A entre esos segundos. `simples`: solo técnicas que no superponen los dos ritmos.
 
         `ola`: cómo conviene que entre B y qué intensidad debería tener.
         `rescate`: la base de A le pasa el turno a la de B, cada una a su tempo. Como los ritmos no suenan juntos, se permite que no calcen.
+        `vetadas`: también las canciones que la persona dijo que no van con A.
         """
         d, cfg = self.cfg["dj"], _con(self.cfg, a, desde, hasta)
         if rescate:
@@ -358,7 +369,7 @@ class DJ:
         todas = []
         # La ruta solo inclina la balanza en los cambios normales; un pedido manda sobre el plan
         previstas = {} if pronto else {f["id"]: 1 / (1 + n) for n, f in enumerate(self.planear(a, fichas, self.turno))}
-        for f in self.opciones(a, fichas):
+        for f in self.opciones(a, fichas, vetadas):
             if self.interrumpir([]):
                 return None
             b = self.probar(f, float(a.huella["bpm"]))
@@ -529,12 +540,14 @@ class DJ:
 
     def rescatar(self, e: Estado, opciones: list[list[dict]], desde: float, tope: float) -> Paso | None:
         """Nada cumplió: antes que quedarse pegado en una canción, se sale con un relevo de bases. No es una mezcla a ritmo y así se dice."""
-        for fichas in opciones:
-            for cuidar in (True, False):
-                self.corridas = {}
-                paso = None if self.interrumpir([]) else self.buscar_paso(e.a, fichas, desde, tope, e.g, False, cuidar_coro=cuidar, insistir=True, ola=self.ola(e), rescate=True)
-                if paso:
-                    return paso
+        # Las que no van juntas, solo si ni así hubo otra
+        for vetadas in (False, True) if any(e.a.id in x for x in parejas.leer(self.cfg)) else (False,):
+            for fichas in opciones:
+                for cuidar in (True, False):
+                    self.corridas = {}
+                    paso = None if self.interrumpir([]) else self.buscar_paso(e.a, fichas, desde, tope, e.g, False, cuidar_coro=cuidar, insistir=True, ola=self.ola(e), rescate=True, vetadas=vetadas)
+                    if paso:
+                        return paso
         return None
 
     def paso_normal(self, e: Estado, normal: tuple[float, float], tope: float) -> Paso | None:

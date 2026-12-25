@@ -37,7 +37,7 @@ def latir():
 decir("biblioteca", canciones=CANCIONES)
 decir("listo", perfil="basico", tarjeta=False)
 threading.Thread(target=latir, daemon=True).start()
-n_pedido, guardadas = 0, []
+n_pedido, guardadas, parejas = 0, [], []
 for linea in sys.stdin:
     x = json.loads(linea)
     with open(ANOTA, "a", encoding="utf-8") as f:
@@ -82,6 +82,14 @@ for linea in sys.stdin:
         guardadas = [{"clave": "k1", "a": "Artista 3 - Canción número 3", "b": "Artista 4 - Canción número 4", "tecnica": "inventada", "fecha": "2026-12-24"}]
         decir("aviso", codigo="guardada", cancion=guardadas[0]["a"], pedido=guardadas[0]["b"])
         decir("guardadas", lista=guardadas)
+    elif orden == "no_van":
+        e["votar"] = None
+        parejas = [{"ids": ["id3", "id4"], "a": "Artista 3 - Canción número 3", "b": "Artista 4 - Canción número 4"}]
+        decir("aviso", codigo="no_van", cancion=parejas[0]["a"], pedido=parejas[0]["b"])
+        decir("parejas", lista=parejas)
+    elif orden in ("parejas", "si_van"):
+        parejas = [p for p in parejas if p["ids"] != x.get("ids")]
+        decir("parejas", lista=parejas)
     elif orden == "guardadas":
         decir("guardadas", lista=guardadas)
     elif orden == "olvidar":

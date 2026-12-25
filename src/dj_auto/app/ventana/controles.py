@@ -122,22 +122,26 @@ class BarraVoto(QWidget):
     """Siempre ocupa lo mismo: al aparecer no mueve lo que alguien está por tocar."""
 
     votar = Signal(int, bool, str, bool)       # número, buena, comentario y muy buena
-    guardar, pasar = Signal(int), Signal()
+    guardar, no_van, pasar = Signal(int), Signal(int), Signal()
 
     def __init__(self, volver_ms: int):
         super().__init__()
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.voto, self.puesto = None, None       # la mezcla por calificar y lo último que se eligió
         self.callados: set = set()                # las que no quiso calificar
+        self.con_comentario = False
         self.pregunta, self.comentario = QLabel(), QLineEdit()
-        self.muy, self.buena, self.mala, self.guarda, self.no = (QPushButton(s) for s in ("Muy buena", "Buena", "Mala", "Guardar", "Ahora no"))
+        self.muy, self.buena, self.mala, self.pareja, self.guarda, self.no = (QPushButton(s) for s in ("Muy buena", "Buena", "Mala", "No van juntas", "Guardar", "Ahora no"))
         self.de_guardar = None                    # la mezcla que guardaría el botón
+        self.de_pareja = None                     # la mezcla cuyas canciones separaría el botón
         es.marcar(self.muy, buena=True)
         es.marcar(self.buena, buena=True)
         es.marcar(self.mala, mala=True)
+        es.marcar(self.pareja, mala=True)
         es.marcar(self.no, plano=True)
         self.buena.setToolTip("Me gustó la mezcla (Ctrl+1)")
-        self.mala.setToolTip("No me gustó (Ctrl+2)")
+        self.mala.setToolTip("No me gustó cómo las mezcló (Ctrl+2)")
+        self.pareja.setToolTip("Estas dos canciones no combinan, con ningún efecto: no las juntes más (Ctrl+4)")
         self.muy.setToolTip("Me encantó: haz más así (Ctrl+3)")
         self.guarda.setToolTip("Repetir esta mezcla igual otras veces, y juntar más seguido estas dos canciones (Ctrl+G)")
         self.comentario.setPlaceholderText("Por qué (opcional)")
@@ -150,6 +154,7 @@ class BarraVoto(QWidget):
         self.guarda.clicked.connect(self._guardar)
         self.buena.clicked.connect(lambda: self._votar(True))
         self.mala.clicked.connect(lambda: self._votar(False))
+        self.pareja.clicked.connect(self._separar)
         self.no.clicked.connect(self._callar)
         self.comentario.returnPressed.connect(self._comentar)
         self.volver_ms, self.vuelta = volver_ms, QTimer(self, singleShot=True)
@@ -159,7 +164,7 @@ class BarraVoto(QWidget):
         h.setSpacing(10)
         h.addWidget(self.pregunta, 3)
         h.addWidget(self.comentario, 2)
-        for b in (self.muy, self.buena, self.mala, self.guarda, self.no):
+        for b in (self.muy, self.buena, self.mala, self.pareja, self.guarda, self.no):
             h.addWidget(b)
         self._descansar()
 
@@ -170,11 +175,26 @@ class BarraVoto(QWidget):
         for b in (self.muy, self.buena, self.mala, self.no):
             b.setVisible(activa)
         self.guarda.setVisible(not activa and self.de_guardar is not None)      # se ofrece después de votarla buena
-        self.comentario.setVisible(comentario)
+        self.pareja.setVisible(self.de_pareja is not None and (activa or self.de_guardar is None))     # y esta, también después de una mala
+        self.con_comentario = comentario
+        self._acomodar()
         self.setStyleSheet(f"BarraVoto {{ background: {es.ALTO if activa else es.PANEL}; border-left: 8px solid {es.AMARILLO if activa else es.PANEL}; }}")
 
+    def _acomodar(self) -> None:
+        """Si no alcanza el ancho, la pregunta manda: el comentario se puede escribir igual después de votar."""
+        botones = [b.sizeHint().width() for b in (self.muy, self.buena, self.mala, self.pareja, self.guarda, self.no) if not b.isHidden()]
+        libre = self.width() - 26 - sum(botones) - 10 * (len(botones) + 1)
+        cabe = not self.voto or bool(self.comentario.text()) or libre >= 24 * self.fontMetrics().averageCharWidth() * 5 / 3
+        self.comentario.setVisible(self.con_comentario and cabe)
+
+    def event(self, ev) -> bool:
+        """El ancho de los botones también cambia con el tamaño de la letra."""
+        if ev.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest) and self.con_comentario:
+            self._acomodar()
+        return super().event(ev)
+
     def _descansar(self) -> None:
-        self.voto = self.de_guardar = None
+        self.voto = self.de_guardar = self.de_pareja = None
         self._ver(False, False)
         self.comentario.clear()
         self.pregunta.setText("Después de cada mezcla te preguntaré si te gustó. Con eso aprendo.")
@@ -187,7 +207,7 @@ class BarraVoto(QWidget):
         if self.puesto == voto["numero"] and self.vuelta.isActive():
             return   # el motor todavía no se entera del voto recién dado
         self.vuelta.stop()
-        self.voto, self.puesto, self.de_guardar = voto, None, voto["numero"]
+        self.voto, self.puesto, self.de_guardar, self.de_pareja = voto, None, voto["numero"], voto["numero"]
         self.guarda.setText("Guardar")
         self.guarda.setEnabled(True)
         self.comentario.clear()
@@ -216,6 +236,23 @@ class BarraVoto(QWidget):
         self.guardar.emit(self.de_guardar)
         self.guarda.setText("Guardada")
         self.guarda.setEnabled(False)
+
+    def _separar(self) -> None:
+        """Las dos canciones no combinan. Si la mezcla no tenía voto, el motor la cuenta como mala, pero sin culpar al efecto."""
+        n = self.de_pareja
+        if n is None:
+            return
+        texto = self.comentario.text().strip() if self.voto else ""
+        self.no_van.emit(n)
+        if texto:
+            self.votar.emit(n, False, texto, False)
+        self.ultima, self.puesto = (n, False, False), n
+        self.voto = self.de_guardar = self.de_pareja = None
+        self._ver(False, not texto)
+        self.comentario.clear()
+        self.comentario.setPlaceholderText("¿Quieres contar por qué? Escribe y pulsa Enter")
+        self.pregunta.setText("Anotado: no van juntas. No las vuelvo a juntar, salvo que alguien lo pida.")
+        self.vuelta.start(self.volver_ms)
 
     def _votar(self, buena: bool, muy: bool = False) -> None:
         if not self.voto:

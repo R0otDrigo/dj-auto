@@ -5,13 +5,14 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`). Las metas de oído
 
 ## Qué hay
 
-- **Ventana** (`dj-auto app`): lo que suena, lo que sigue, pedidos por canción o género, Muy buena/Buena/Mala tras cada cambio, guardar una mezcla, avisos si un pedido no cabe o no combina, agregar música, hacer un edit, llevar la biblioteca a otra PC e instalar mejoras.
+- **Ventana** (`dj-auto app`): lo que suena, lo que sigue, pedidos por canción o género, Muy buena/Buena/Mala/No van juntas tras cada cambio, guardar una mezcla, avisos si un pedido no cabe o no combina, agregar música, hacer un edit, llevar la biblioteca a otra PC e instalar mejoras.
 - **DJ continuo** (`dj` y `vivo`): elige, mezcla sin parar, atiende pedidos y aprende de cada voto en esta PC, sin internet.
 - **9 técnicas**. Nuevas el 24 de diciembre: fusión por pistas, fusión con la voz de A y relevo de bases (tempos lejanos). Siguen cambio de bajo, eco y salida,
   loop que se acorta, voz sobre ritmo, misma palabra (rara) e inventada. **Se quitaron el corte y el puente con eco**.
 - **Entrenar** (botón de la ventana o `entrenar`): suenan solo los cambios, uno tras otro, y cada voto pasa al siguiente. Aquí prueba cosas nuevas; en la fiesta no.
 - **Aprender de DJs** (`aprender`, o Lo que aprendió → Aprender de mezclas de DJs): lee mezclas de 1 a 3 horas en un solo archivo, encuentra y mide cada cambio, estén o no esas canciones en la biblioteca, y usa esos planes como ideas para sus fusiones.
 - **Muy buena**: pesa el doble y deja el doble de hijos. **Guardar**: esa mezcla se repite igual y esas dos canciones van juntas más seguido. Se quitan desde "Lo que aprendió".
+- **No van juntas** (botón, Ctrl+4, o `no van` en la consola): esas dos canciones no se vuelven a juntar solas, en ningún orden, ni en la fiesta ni al entrenar. Si no tenía voto, cuenta como mala, pero no le quita puntos al efecto. Si alguien pide una mientras suena la otra, avisa y pregunta. Se deshace en "Lo que aprendió".
 - **Géneros que no combinan**: salen de los votos. Hoy evita Reggaetón con Salsa (0 de 7) y Electrónica con Merengue (0 de 4), salvo que alguien lo pida.
 - **Pedido que no combina**: avisa antes si esos géneros casi nunca gustaron juntos. Si no encuentra mezcla, pregunta con tres botones: poner antes una canción que sí combine, ponerla igual o seguir sin el pedido. La música no para mientras tanto.
 - **Preparar música por tandas**: 5 de cada género por vuelta, o primero el género que se elija (se puede cambiar a mitad de camino), y todas o solo 10, 25 o 50. Cada canción se puede tocar apenas está lista. Los coros se buscan cada 10. Por consola: `analizar --genero Salsa`.
@@ -134,6 +135,7 @@ Lo que sigue es el método que sí conoce las canciones, medido con sesiones de 
 - El costo no crece: se rehace en unos 0,04 s aunque haya 5.000 votos.
 - Aprende a elegir y a combinar piezas. No programa piezas nuevas.
 - Quien baja el programa empieza con las 140 mezclas votadas hasta el 24 de diciembre (`motor/base_votos.jsonl`). Sus votos se suman y se quedan en su PC. Los votos nuevos de esta PC no se suben.
+- Se buscó si algo medible dice que dos canciones van a gustar juntas (147 votos, 59 parejas, 25 de diciembre). Tempo, tono, energía, brillo, volumen, patrón y género dieron entre 0,46 y 0,53, y cómo les fue antes a esas mismas dos canciones, 0,51 (azar: 0,50). Por eso lo dice la persona con un botón, y el programa **no adivina** parejas parecidas a las marcadas.
 - 20 parejas reservadas en `evaluacion/parejas_prueba.json`: sus votos se guardan y no enseñan.
 
 ## Medido
@@ -176,7 +178,7 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 
 - La pregunta de los tres botones con el motor real: en la prueba real salió el aviso previo y el pedido se pudo mezclar, así que la pregunta solo se vio con el motor falso.
 - La pantalla de entrenar con parlantes reales.
-- Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Muy buena, Buena, Mala, Guardar y el ritmo de la fiesta (tranquilo, normal, rápido).
+- Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Muy buena, Buena, Mala, No van juntas, Guardar y el ritmo de la fiesta (tranquilo, normal, rápido).
 - "Misma palabra" en una PC nueva: Whisper se instala a mano (`herramientas/whisper/`); el instalador no lo trae. Sin él, esa técnica no aparece y lo demás sigue igual.
 - En la ventana, sin probar de verdad: descargar las mejoras, agregar música mientras suena otra y un cambio de canción mientras se hace un edit.
 - Canciones de 3 tiempos (vals): se cuentan de 4 en 4, quedan como dudosas y solo se les permiten cortes y ecos.

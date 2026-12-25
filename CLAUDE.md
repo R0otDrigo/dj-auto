@@ -67,6 +67,7 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 - `tecnicas/inventada.py`: arma una receta nueva de capas para cada pareja.
 - `tecnicas/fusion.py`: el puente por pistas; `inventar` elige el plan y `montar` pone los compases sobre la rejilla.
 - `motor/entrenar.py`: arma uniones sueltas (`uniones`). `motor/practica.py`: las toca en la pantalla de entrenar, con la misma forma que `Vivo`.
+- `motor/parejas.py`: canciones que la persona dijo que no van juntas, en `evaluacion/parejas.jsonl`. Su voto malo no culpa a la técnica.
 - `motor/estilos.py`: qué géneros combinan según los votos. `motor/guardadas.py`: mezclas que se repiten iguales, en `evaluacion/guardadas/`.
 - `analisis/mezcla_dj.py`: reconoce qué canciones suenan en una mezcla ajena y mide cada cambio. `analisis/mezcla_ciega.py`: encuentra y mide cambios entre canciones que no están; no sabe nada de la voz. `motor/maestros.py`: la lee por trozos, guarda solo medidas (`evaluacion/mezclas_dj.jsonl`) y las usa como padres de fusiones. No cuentan como votos.
 - `mezclar.ensayar`: arma, mide y corrige una mezcla. Usarlo siempre en vez de llamar a `render` y `medir` por separado.

@@ -21,9 +21,10 @@ Usa nueve técnicas, entre ellas la fusión por pistas, el cambio de bajo y la v
 
 1. Beat This! encuentra los golpes y Demucs separa los instrumentos. Si instalas SongFormer, también ubica mejor los coros.
 2. El programa compara cada fragmento de las dos canciones por ritmo, armonía, frase, energía y voz, y busca que no se pierda la parte más conocida de ninguna.
-3. Cada técnica propone sus puentes. La fusión sortea 600 planes por pareja y elige uno con lo que aprendió de los votos.
-4. Antes de que suene, mide el resultado: golpes desalineados, voces encimadas, ratos vacíos u opacos y saltos de volumen. Si algo pasa los límites de `config.yaml`, prueba otra mezcla.
-5. Mientras un proceso toca la música, otro calcula el cambio que sigue.
+3. Si dos canciones no combinan, toca "No van juntas": no las vuelve a juntar solo y no culpa al efecto. Se puede deshacer.
+4. Cada técnica propone sus puentes. La fusión sortea 600 planes por pareja y elige uno con lo que aprendió de los votos.
+5. Antes de que suene, mide el resultado: golpes desalineados, voces encimadas, ratos vacíos u opacos y saltos de volumen. Si algo pasa los límites de `config.yaml`, prueba otra mezcla.
+6. Mientras un proceso toca la música, otro calcula el cambio que sigue.
 
 Está hecho con Python 3.12, PyTorch, PySide6, FFmpeg y Signalsmith Stretch.
 

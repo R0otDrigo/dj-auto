@@ -27,7 +27,7 @@ def tabla(cfg: dict) -> tuple[dict[frozenset, tuple[int, int]], float, float]:
         if x.get("generos") and all(x["generos"]):
             k = clave(*x["generos"])
             b, n = por.get(k, (0, 0))
-            por[k] = b + x["buena"], n + 1
+            por[k] = b + (x["buena"] and not x.get("no_van")), n + 1     # si no van juntas, es un punto en contra de esos géneros
     suma = lambda iguales: [sum(v[c] for k, v in por.items() if (len(k) == 1) == iguales) for c in (0, 1)]
     (b1, n1), (b2, n2) = suma(True), suma(False)
     propio = (b1 + 3) / (n1 + 6)
@@ -73,4 +73,6 @@ def malas(cfg: dict) -> list[dict]:
 
 def culpa_de_la_pareja(cfg: dict, x: dict) -> bool:
     """`x`: un voto recordado. Verdadero si no enseña nada sobre la técnica."""
+    if x.get("no_van"):
+        return not x["buena"]       # la persona dijo de quién fue la culpa; si aun así le gustó la mezcla, la técnica se lleva el mérito
     return bool(x.get("generos") and choca(cfg, *x["generos"]))

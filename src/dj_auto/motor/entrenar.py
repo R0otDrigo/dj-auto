@@ -19,7 +19,7 @@ from dj_auto import tecnicas
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
 from dj_auto.ficha import Biblioteca, genero, utiles
 from dj_auto.huella.cancion import preparar
-from dj_auto.motor import aprender, estilos, guardadas, gusto, medir
+from dj_auto.motor import aprender, estilos, guardadas, gusto, medir, parejas as juntas
 from dj_auto.motor.dj import Paso, cercania, unir
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.mezclar import ensayar, explicar, generar, puntuar, tiempo
@@ -32,9 +32,9 @@ ANTES_S, DESPUES_S = 12, 18
 def parejas(cfg: dict, fichas: list[dict], azar, usadas: dict[str, int]) -> list[tuple[dict, dict]]:
     """Todas las parejas permitidas: primero las de tempo cercano y las canciones que menos han salido, con algo de azar.
 
-    Dos géneros que nunca gustan juntos no vuelven a salir: ya se sabe la respuesta. Los que faltan probar sí.
+    Dos géneros que nunca gustan juntos no vuelven a salir, ni dos canciones que la persona dijo que no van: ya se sabe la respuesta.
     """
-    aparte, salida = aprender.reservadas(cfg), []
+    aparte, salida, vetadas = aprender.reservadas(cfg), [], juntas.leer(cfg)
     # Con 500 canciones son 250 000 parejas: lo que depende solo del género o de la canción se calcula una vez
     de, nombre = {f["id"]: genero(f) for f in fichas}, {f["id"]: Path(f["ruta"]).stem for f in fichas}
     pares = {(x, y): (estilos.choca(cfg, x, y), 0.3 * estilos.castigo(cfg, x, y)) for x in set(de.values()) for y in set(de.values())}
@@ -42,7 +42,7 @@ def parejas(cfg: dict, fichas: list[dict], azar, usadas: dict[str, int]) -> list
         for b in fichas:
             x, y = a["id"], b["id"]
             choca, castigo = pares[de[x], de[y]]
-            if x != y and not choca and not (aparte and aprender.es_reservada(cfg, {"a": nombre[x], "b": nombre[y], "ids": [x, y]}, None, aparte)):
+            if x != y and not choca and not (vetadas and frozenset((x, y)) in vetadas) and not (aparte and aprender.es_reservada(cfg, {"a": nombre[x], "b": nombre[y], "ids": [x, y]}, None, aparte)):
                 salida.append((cercania(a, b, None) - castigo - 0.8 * (usadas.get(x, 0) + usadas.get(y, 0)) + float(azar.uniform(0, 0.8)), a, b))
     return [(a, b) for _, a, b in sorted(salida, key=lambda x: -x[0])]
 

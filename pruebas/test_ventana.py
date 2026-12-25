@@ -215,6 +215,41 @@ def test_una_mala_no_ofrece_guardarse(armar):
     assert not p.v.voto.guarda.isVisible()
 
 
+def test_no_van_juntas_se_marca_y_se_deshace(armar):
+    p = armar()
+    p.empezar()
+    voto = p.v.voto
+    p.tocar(p.v.mandos.b_mezclar)
+    assert esperar(voto.pareja.isVisible)
+    p.tocar(voto.pareja)
+    assert esperar(lambda: p.ordenes("no_van") == [{"orden": "no_van", "numero": 1}]) and not p.ordenes("votar")     # la mala la anota el motor
+    assert not voto.pareja.isVisible() and not voto.guarda.isVisible() and "no van juntas" in voto.pregunta.text()
+    QTest.keyClicks(voto.comentario, "una es muy triste")                  # el porqué va con el voto, como siempre
+    QTest.keyClick(voto.comentario, Qt.Key.Key_Return)
+    assert esperar(lambda: p.ordenes("votar") == [{"orden": "votar", "numero": 1, "buena": False, "comentario": "una es muy triste"}])
+    p.tocar(p.v.b_aprendio)
+    d = p.v.aprendido
+    quitar = lambda: [b for b in d.findChildren(type(voto.muy)) if b.text() == "Quitar" and b.isVisible()]
+    assert esperar(lambda: len(quitar()) == 1)
+    p.tocar(quitar()[0])
+    assert esperar(lambda: p.ordenes("si_van") == [{"orden": "si_van", "ids": ["id3", "id4"]}]) and esperar(lambda: not quitar())
+
+
+def test_no_van_juntas_tambien_despues_de_una_mala(armar):
+    p = armar()
+    p.empezar()
+    voto = p.v.voto
+    p.tocar(p.v.mandos.b_mezclar)
+    assert esperar(voto.mala.isVisible)
+    p.tocar(voto.mala)
+    assert voto.pareja.isVisible() and not voto.guarda.isVisible()
+    p.tocar(voto.pareja)
+    assert esperar(lambda: p.ordenes("no_van") == [{"orden": "no_van", "numero": 1}])
+    voto.preguntar({"numero": 2, "a": "x - y", "b": "x - z", "tecnica": "inventada"})
+    p.tocar(voto.buena)
+    assert not voto.pareja.isVisible() and voto.guarda.isVisible()         # si gustó, lo que se ofrece es guardarla
+
+
 def test_la_pantalla_de_entrenar(armar):
     p = armar()
     m, voto = p.v.mandos, p.v.voto

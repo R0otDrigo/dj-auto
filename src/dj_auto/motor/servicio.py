@@ -271,6 +271,26 @@ class Servicio:
             self.emitir("advertencia", codigo="no_guardada", texto=str(x))
         self.al_guardadas()
 
+    def al_no_van(self, numero: int) -> None:
+        """Esas dos canciones no van juntas: no se vuelven a juntar solas."""
+        if self.vivo:
+            self.vivo.no_van(numero)
+            if self.fase == "entrenando" and self.pausa and self.vivo.saltar:
+                self._pausar(False)
+            self.al_parejas()
+
+    def al_parejas(self) -> None:
+        from dj_auto.motor import parejas
+
+        self.emitir("parejas", lista=[{"ids": x["ids"], "a": titulo(x["a"]), "b": titulo(x["b"])} for x in reversed(parejas.leer(self.cfg).values())])
+
+    def al_si_van(self, ids: list[str]) -> None:
+        """Cambió de idea: pueden volver a sonar juntas."""
+        from dj_auto.motor import parejas
+
+        parejas.quitar(self.cfg, ids)
+        self.al_parejas()
+
     def al_guardadas(self) -> None:
         from dj_auto.motor import guardadas
 

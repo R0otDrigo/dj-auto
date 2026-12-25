@@ -283,6 +283,7 @@ class Barra(QWidget):
 
 class Aprendido(Dialogo):
     olvidar = Signal(str)
+    si_van = Signal(list)
     maestros = Signal()
 
     def __init__(self, padre):
@@ -290,7 +291,7 @@ class Aprendido(Dialogo):
         self.bajo = 480
         self.frase = _parrafo("Leyendo tus votos...", False)
         self.v.addWidget(self.frase)
-        self.datos, self.guardadas = None, []
+        self.datos, self.guardadas, self.parejas = None, [], []
         self.caja, area = QWidget(), QScrollArea()
         self.dentro = QVBoxLayout(self.caja)
         self.dentro.setContentsMargins(0, 0, 10, 0)
@@ -307,22 +308,39 @@ class Aprendido(Dialogo):
         if self.datos:
             self.poner(self.datos)
 
+    def poner_parejas(self, lista: list[dict]) -> None:
+        self.parejas = lista
+        if self.datos:
+            self.poner(self.datos)
+
+    def _fila(self, g: dict, une: str, ayuda: str, al_quitar) -> None:
+        """Dos canciones y un botón para deshacer lo que la persona dijo de ellas."""
+        fila, w = QHBoxLayout(), QWidget()
+        fila.setContentsMargins(0, 0, 0, 0)
+        texto, b = _parrafo(f"{corto(g['a'])} {une} {corto(g['b'])}", False), es.marcar(QPushButton("Quitar"), plano=True)
+        texto.setToolTip(f"{g['a']} {une} {g['b']}")
+        b.setAccessibleName(ayuda)
+        b.clicked.connect(lambda _: al_quitar())
+        fila.addWidget(texto, 1)
+        fila.addWidget(b)
+        w.setLayout(fila)
+        self.dentro.addWidget(w)
+
+    def _parejas(self) -> None:
+        """Quitar una de aquí solo deja que vuelvan a sonar juntas."""
+        self.dentro.addWidget(_seccion("Canciones que no van juntas"))
+        if not self.parejas:
+            return self.dentro.addWidget(_parrafo("Ninguna todavía. Si dos canciones no combinan, toca No van juntas después de oírlas: no las vuelvo a juntar y no culpo al efecto."))
+        for g in self.parejas:
+            self._fila(g, "y", f"Permitir otra vez {corto(g['a'])} con {corto(g['b'])}", lambda ids=g["ids"]: self.si_van.emit(ids))
+
     def _guardadas(self) -> None:
         """Las que se repiten igual. Quitarla borra solo la mezcla: las canciones no se tocan."""
         self.dentro.addWidget(_seccion("Mezclas guardadas"))
         if not self.guardadas:
             return self.dentro.addWidget(_parrafo("Ninguna todavía. Toca Guardar después de una mezcla que te encante: la repetiré igual y juntaré más seguido esas dos canciones."))
         for g in self.guardadas:
-            fila, w = QHBoxLayout(), QWidget()
-            fila.setContentsMargins(0, 0, 0, 0)
-            texto, b = _parrafo(f"{corto(g['a'])} → {corto(g['b'])}", False), es.marcar(QPushButton("Quitar"), plano=True)
-            texto.setToolTip(f"{g['a']} → {g['b']}")
-            b.setAccessibleName(f"Quitar la mezcla de {corto(g['a'])} a {corto(g['b'])}")
-            b.clicked.connect(lambda _, c=g["clave"]: self.olvidar.emit(c))
-            fila.addWidget(texto, 1)
-            fila.addWidget(b)
-            w.setLayout(fila)
-            self.dentro.addWidget(w)
+            self._fila(g, "→", f"Quitar la mezcla de {corto(g['a'])} a {corto(g['b'])}", lambda c=g["clave"]: self.olvidar.emit(c))
 
     def _maestros(self) -> None:
         self.dentro.addWidget(_seccion("De mezclas de DJs"))
@@ -337,12 +355,14 @@ class Aprendido(Dialogo):
         if not x["votos"]:
             self.frase.setText("Todavía no calificaste ninguna mezcla. Después de cada cambio toca Buena o Mala: con eso elige mejor la próxima.")
             self._guardadas()
+            self._parejas()
             self._maestros()
             return self.dentro.addStretch()
         base = x.get("de_base", 0)
         self.frase.setText(f"Calificaste {x['votos'] - base} mezclas, que se suman a las {base} que venían con el programa. En total gustaron {x['buenas']}." if base else
                            f"Calificaste {x['votos']} mezclas: {x['buenas']} te gustaron.")
         self._guardadas()
+        self._parejas()
         self.dentro.addWidget(_seccion("Tipos de mezcla que más te gustan"))
         for t in x["tecnicas"]:
             self.dentro.addWidget(Barra(t["nombre"], t["buenas"], t["total"]))

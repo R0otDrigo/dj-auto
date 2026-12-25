@@ -90,6 +90,10 @@ def _no_combina(d):
     return f"{corto(d['pedido'])} puede sonar mal: de {d['total']} cambios entre {d['sale']} y {d['entra']} {gusto}. Si no eliges nada, busco la mejor forma de ponerla."
 
 
+def _no_van(d):
+    return f"Dijiste que {corto(d['pedido'])} no va con {corto(d['cancion'])}. Si no eliges nada, busco la mejor forma de ponerla."
+
+
 def breve(d: dict) -> str:
     """La misma pregunta para cuando hay poco espacio."""
     return f"{corto(d['pedido'])} {'puede sonar mal' if d.get('codigo') == 'no_combina' else 'no combina'} ahora."
@@ -97,7 +101,7 @@ def breve(d: dict) -> str:
 
 def opciones(d: dict) -> list[tuple[str, str, dict]]:
     """Qué puede hacer la persona con un pedido que no combina: (botón, orden para el motor, datos)."""
-    if d.get("codigo") not in ("no_mezcla", "no_combina") or not d.get("n"):
+    if d.get("codigo") not in ("no_mezcla", "no_combina", "no_van") or not d.get("n"):
         return []
     r = [(f"Primero {corto(d['recomendada'])}", "antes", {"n": d["n"], "id": d["recomendada_id"]})] if d.get("recomendada") else []
     return r + [("Ponerla igual", "igual", {"n": d["n"]})] * (not d.get("igual")) + [("Seguir sin el pedido", "quitar", {"n": d["n"]})]
@@ -106,6 +110,7 @@ def opciones(d: dict) -> list[tuple[str, str, dict]]:
 FRASES = {
     ("advertencia", "no_mezcla"): _no_mezcla,
     ("advertencia", "no_combina"): _no_combina,
+    ("advertencia", "no_van"): _no_van,
     ("advertencia", "no_existe"): lambda d: f"No encuentro \"{d['pedido']}\". Búscala en la lista de canciones.",
     ("advertencia", "varias"): lambda d: f"Hay {d['cuantas']} canciones con \"{d['pedido']}\". Elige una en la lista.",
     ("advertencia", "sin_preparar"): lambda d: f"{d['pedido']} todavía se está preparando. Podrás pedirla cuando termine.",
@@ -126,6 +131,7 @@ FRASES = {
     ("aviso", "sigue"): lambda d: f"Aún busco un buen cambio. {d['cancion']} sigue sonando.",
     ("aviso", "aparato"): lambda d: f"El sonido sale por {d['pedido'] or 'el aparato de Windows'}.",
     ("aviso", "preparando"): lambda d: "Ya se está preparando la primera canción.",
+    ("aviso", "no_van"): lambda d: f"Anotado: {d['cancion']} y {d['pedido']} no van juntas. Si cambias de idea, está en Lo que aprendió.",
     ("aviso", "guardada"): lambda d: f"Guardada: {d['cancion']} → {d['pedido']}. La repetiré igual.",
     ("aviso", "ya_guardada"): lambda d: "Esa mezcla ya está guardada.",
     ("advertencia", "no_guardable"): lambda d: "Esa mezcla ya no se puede guardar: solo las últimas. Guárdala cuando vuelva a salir.",

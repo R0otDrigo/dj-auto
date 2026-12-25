@@ -4,6 +4,7 @@ Cada voto cambia dos cosas en la siguiente mezcla:
 - Un modelo del gusto: probabilidad de que una mezcla guste según sus medidas. Solo influye en la medida en que haya
   acertado con votos que no había visto; si no supera al promedio por técnica, no se usa.
 - Las recetas inventadas: las votadas buenas son padres de las nuevas y las malas se evitan.
+Si la persona dijo que esas dos canciones no van juntas (`parejas.py`), la mala no cuenta contra la técnica ni la receta.
 """
 
 from __future__ import annotations
@@ -102,17 +103,21 @@ def recordar(cfg: dict) -> list[dict]:
     votos, memoria = ev / "escuchas.jsonl", ev / "aprendizaje.jsonl"
     if not votos.exists():
         return []
-    marca = votos.stat().st_mtime_ns, votos.stat().st_size
+    from dj_auto.motor import parejas
+
+    marca = votos.stat().st_mtime_ns, votos.stat().st_size, parejas.marca(cfg)
     if _cache.get(str(ev), (None,))[0] == marca:
         return _cache[str(ev)][1]
     guardados = {(x["sesion"], x["archivo"]): x["mezcla"] for x in diario.leer(memoria)}
-    notas, aparte = {}, reservadas(cfg)
+    notas, aparte, no_van = {}, reservadas(cfg), set()
     for x in diario.leer(votos):
         clave = x["sesion"], x["archivo"]
         if x.get("reservada") or x.get("rescate") or es_reservada(cfg, x, None, aparte):
             continue
         notas.pop(clave, None)   # un voto cambiado cuenta como el más reciente
         notas[clave] = x["nota"]
+        if parejas.del_voto(cfg, x):
+            no_van.add(clave)
     nuevos, reportes, biblioteca = [], {}, {}
     if "salidas" in cfg["rutas"]:
         for s, a in notas:
@@ -129,7 +134,7 @@ def recordar(cfg: dict) -> list[dict]:
                 nuevos.append({"sesion": s, "archivo": a, "mezcla": guardados[s, a]})
     if nuevos:
         diario.anotar(memoria, *nuevos)
-    r = [guardados[k] | {"sesion": k[0], "archivo": k[1], "buena": v in BUENAS, "muy": v == MUY_BUENA} for k, v in notas.items() if k in guardados]
+    r = [guardados[k] | {"sesion": k[0], "archivo": k[1], "buena": v in BUENAS, "muy": v == MUY_BUENA, "no_van": k in no_van} for k, v in notas.items() if k in guardados]
     _cache[str(ev)] = marca, r, {}
     return r
 
@@ -142,7 +147,7 @@ def votar_en_vivo(cfg: dict, sesion: str, numero: int, paso: dict, buena: bool, 
     if not marca:
         diario.anotar(ev / "aprendizaje.jsonl", clave | {"mezcla": ejemplo(paso)})
     diario.anotar(ev / "escuchas.jsonl", {"fecha": time.strftime("%Y-%m-%dT%H:%M:%S")} | clave | {
-        "nota": MUY_BUENA if buena and muy else "buena" if buena else "mala", "comentario": comentario.strip(), "errores": [], "a": paso["a"], "b": paso["b"]} | marca)
+        "nota": MUY_BUENA if buena and muy else "buena" if buena else "mala", "comentario": comentario.strip(), "errores": [], "a": paso["a"], "b": paso["b"], "ids": list(paso.get("ids") or ())} | marca)
 
 
 def _rasgos(xs: list[dict]) -> np.ndarray:

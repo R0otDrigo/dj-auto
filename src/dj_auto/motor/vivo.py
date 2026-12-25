@@ -20,7 +20,7 @@ import numpy as np
 
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
 from dj_auto.ficha import genero
-from dj_auto.motor import aprender, estilos, guardadas
+from dj_auto.motor import aprender, estilos, guardadas, parejas
 from dj_auto.motor.dj import DJ, Paso, Pedido, en_fase
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.salida import AJUSTES as DE_SALIDA
@@ -250,18 +250,39 @@ class Linea:
 class Calificable:
     """Votar y guardar los cambios que ya se oyeron. Quien hereda tiene `cfg`, `sesion`, `pasos`, `por_guardar` y `_sonadas`."""
 
+    def _oido(self, numero: int | None) -> int:
+        """El número de un cambio que ya sonó completo; sin número, el último. 0 si todavía no se puede opinar."""
+        n, hay = numero or self._sonadas(), self._sonadas()
+        if 1 <= n <= hay:
+            return n
+        self.avisar("  Todavía no ha sonado ninguna transición completa" if numero is None else f"  La transición {n} todavía no termina o no existe")
+        self.evento("advertencia", codigo="sin_transicion")
+        return 0
+
     def calificar(self, buena: bool, numero: int | None = None, comentario: str = "", muy: bool = False) -> bool:
         """Vota una transición que ya sonó completa; sin número, la última. La próxima que se calcule ya lo tiene en cuenta."""
-        n = numero or self._sonadas()
-        if not 1 <= n <= self._sonadas():
-            self.avisar("  Todavía no ha sonado ninguna transición completa" if numero is None else f"  La transición {n} todavía no termina o no existe")
-            self.evento("advertencia", codigo="sin_transicion")
+        n = self._oido(numero)
+        if not n:
             return False
         p = self.pasos[n - 1]
         aprender.votar_en_vivo(self.cfg, self.sesion, n, p, buena, comentario, muy)
         p["voto"] = buena
         self.avisar(f"  Anotado: {p['a']} → {p['b']} fue {'muy ' * (buena and muy)}{'buena' if buena else 'mala'}")
         self.evento("voto", numero=n, buena=buena, muy=buena and muy, a=p["a"], b=p["b"], comentario=comentario)
+        return True
+
+    def no_van(self, numero: int | None = None) -> bool:
+        """Esas dos canciones no van juntas, con ningún efecto. Si el cambio no tenía voto, cuenta como malo, pero la culpa es de la pareja."""
+        n = self._oido(numero)
+        if not n:
+            return False
+        p = self.pasos[n - 1]
+        parejas.marcar(self.cfg, p)
+        self.ruta_vieja = True                   # lo que venía después pudo contar con esa pareja
+        if "voto" not in p:
+            self.calificar(False, n)
+        self.avisar(f"  Anotado: {p['a']} y {p['b']} no van juntas")
+        self.evento("aviso", codigo="no_van", cancion=p["a"], pedido=p["b"])
         return True
 
     def guardar(self, numero: int | None = None) -> bool:
@@ -274,6 +295,7 @@ class Calificable:
             return ya
         a, paso, g = self.por_guardar[n]
         x = guardadas.guardar(self.cfg, a, paso, g)
+        parejas.quitar(self.cfg, (a.id, paso.b.id))      # manda lo último que dijo
         self.pasos[n - 1]["guardada"] = x["clave"]
         del self.por_guardar[n]
         self.avisar(f"  Guardada: {a.nombre} → {paso.b.nombre}")
@@ -691,9 +713,16 @@ class Vivo(Calificable):
                         **self._recomendada(fichas, desde, tope))
 
     def _advertir(self, pedido: Pedido, fichas: list[dict], desde: float, tope: float) -> None:
-        """Los votos dicen que esos géneros casi nunca gustan juntos: se avisa antes, y se sigue buscando porque lo pidieron."""
+        """La persona dijo que no van juntas, o los votos dicen que esos géneros casi nunca gustan: se avisa antes, y se sigue buscando porque lo pidieron."""
         sale, entra = getattr(self.e.a, "genero", ""), genero(fichas[0]) if "ruta" in fichas[0] else ""
-        votos = None if getattr(pedido, "avisado", True) or pedido.igual else estilos.choca(self.dj.cfg, sale, entra)
+        if getattr(pedido, "avisado", True) or pedido.igual:
+            return
+        if len(fichas) == 1 and parejas.no_van(self.dj.cfg, self.e.a.id, fichas[0]["id"]):
+            pedido.avisado = True
+            self.avisar(f"  ADVERTENCIA: dijiste que {self.e.a.nombre} no va con {pedido.nombre}")
+            self.evento("advertencia", codigo="no_van", pedido=pedido.nombre, n=pedido.n, cancion=self.e.a.nombre, **self._recomendada(fichas, desde, tope))
+            return
+        votos = estilos.choca(self.dj.cfg, sale, entra)
         if votos:
             pedido.avisado = True
             self.avisar(f"  ADVERTENCIA: {sale} con {entra} gustó {votos[0]} de {votos[1]} veces. Puede sonar mal")
@@ -758,7 +787,7 @@ def iniciar(cfg: dict, inicio: str, perfil_pedido=None, semilla: int = 1, avisar
     vivo = Vivo(dj, salida, avisar)
     avisar("Preparando la primera canción...")
     vivo.empezar(inicio)
-    avisar("Escribe un género o canción y Enter para pedir. `siguiente` cambia pronto. `muy buena`, `buena` o `mala` califica el último cambio y `guardar` lo repite otras veces. `salir` termina.")
+    avisar("Escribe un género o canción y Enter para pedir. `siguiente` cambia pronto. `muy buena`, `buena` o `mala` califica el último cambio, `no van` evita juntar otra vez esas dos canciones y `guardar` lo repite otras veces. `salir` termina.")
     consola = threading.Thread(target=atender, args=(vivo, sys.stdin), daemon=True)
     consola.start()
     while vivo.toca.is_alive():
@@ -784,6 +813,8 @@ def atender(vivo: Vivo, lineas) -> None:
             vivo.calificar(texto.lower() != "mala", muy=texto.lower() == "muy buena")
         elif texto.lower() == "guardar":
             vivo.guardar()
+        elif texto.lower() == "no van":
+            vivo.no_van()
         elif texto.lower() == "siguiente":
             vivo.siguiente()
         elif texto.lower() == "igual":     # el último que no combinó

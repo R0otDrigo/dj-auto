@@ -137,6 +137,7 @@ class Ventana(QMainWindow):
         self.mandos.ritmo.connect(self._ritmo)
         self.voto.votar.connect(lambda n, buena, s, muy: self.motor.enviar("votar", numero=n, buena=buena, comentario=s, **({"muy": True} if muy else {})))
         self.voto.guardar.connect(lambda n: self.motor.enviar("guardar", numero=n))
+        self.voto.no_van.connect(lambda n: self.motor.enviar("no_van", numero=n))
         self.voto.pasar.connect(lambda: self.fase == "entrenando" and self.motor.enviar("siguiente"))
         self.mandos.entrenar.connect(self.entrenar)
         self.mandos.repetir.connect(lambda: self.motor.enviar("repetir"))
@@ -161,6 +162,7 @@ class Ventana(QMainWindow):
         atajo("Ctrl+1", lambda: self.voto.buena.isVisible() and self.voto.buena.click())
         atajo("Ctrl+2", lambda: self.voto.mala.isVisible() and self.voto.mala.click())
         atajo("Ctrl+3", lambda: self.voto.muy.isVisible() and self.voto.muy.click())
+        atajo("Ctrl+4", lambda: self.voto.pareja.isVisible() and self.voto.pareja.click())
         atajo("Ctrl+G", lambda: self.voto.guarda.isVisible() and self.voto.guarda.click())
         atajo("Ctrl+Up", lambda: self.mandos.deslizador.setValue(self.mandos.deslizador.value() + 5))
         atajo("Ctrl+Down", lambda: self.mandos.deslizador.setValue(self.mandos.deslizador.value() - 5))
@@ -313,11 +315,13 @@ class Ventana(QMainWindow):
         if not self.aprendido:
             self.aprendido = Aprendido(self)
             self.aprendido.olvidar.connect(lambda clave: self.motor.enviar("olvidar", clave=clave))
+            self.aprendido.si_van.connect(lambda ids: self.motor.enviar("si_van", ids=ids))
             self.aprendido.maestros.connect(lambda: self._ver(self.maestros))
         self.aprendido.show()
         self.aprendido.raise_()
         self.motor.enviar("aprendido")
         self.motor.enviar("guardadas")
+        self.motor.enviar("parejas")
 
     def abrir_ajustes(self) -> None:
         if not self.ajustes:
@@ -362,6 +366,9 @@ class Ventana(QMainWindow):
         elif evento == "guardadas":
             if self.aprendido:
                 self.aprendido.poner_guardadas(x["lista"])
+        elif evento == "parejas":
+            if self.aprendido:
+                self.aprendido.poner_parejas(x["lista"])
         elif evento == "aparatos" and self.ajustes:
             self.ajustes.poner_aparatos(x["lista"], x["elegido"])
         elif texto := frase(x):
