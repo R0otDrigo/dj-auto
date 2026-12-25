@@ -11,7 +11,7 @@ sobre la misma base, mientras el tempo pasa poco a poco de la primera a la segun
 
 - Dejarlo mezclando solo y pedirle canciones o géneros mientras suena. Si un pedido no combina con lo que está sonando, te avisa y te da opciones.
 - Calificar cada mezcla. Tus votos cambian lo que elige después.
-- Darle mezclas de DJs en un solo archivo. Reconoce las canciones que ya tengas, mide cómo pasa el DJ de una a otra y guarda esas medidas, nunca el audio.
+- Darle mezclas de DJs en un solo archivo. Mide cómo pasa el DJ de una canción a otra, aunque no las tengas, y guarda esas medidas, nunca el audio.
 - Agregar música por tandas o por género. Cada canción se puede tocar apenas está lista, sin esperar a las demás.
 - Juntar varias canciones sobre un solo ritmo, o llevar tu biblioteca ya analizada a otra PC.
 
@@ -58,7 +58,7 @@ Funciona, pero sigue en entrenamiento. Esto es lo medido hasta el 24 de diciembr
 - La parte que intenta adivinar si una mezcla va a gustar acierta el 58 % de las veces, contra 56 % de usar solo el promedio de cada técnica. Todavía ayuda muy poco.
 - La sesión más larga duró 72 minutos, sin parlantes conectados.
 - Los valses todavía no los mezcla bien.
-- Pasan las 313 pruebas automáticas.
+- Pasan las 318 pruebas automáticas.
 
 En [ESTADO.md](ESTADO.md) está el detalle, también de lo que salió mal, y en [DECISIONES.md](DECISIONES.md) la razón de cada decisión.
 

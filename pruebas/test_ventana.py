@@ -474,7 +474,7 @@ def test_aprender_de_mezclas_de_djs(armar):
     assert esperar(lambda: d.linea.text() == "No pude leer esas mezclas.") and "sin ritmo.mp3" in d.detalle.text()
     d._cuales = lambda: ["C:/x/boda.mp3"]
     p.tocar(d.b_elegir)
-    assert esperar(lambda: d.linea.text() == "Listo: medí 33 cambios entre canciones tuyas.") and "En boda.mp3 no reconocí: 1:05 a 3:10." in d.detalle.text()
+    assert esperar(lambda: d.linea.text() == "Listo: medí 33 cambios.") and "En boda.mp3 no reconocí: 1:05 a 3:10." in d.detalle.text()
 
 
 def test_un_trabajo_a_la_vez_y_se_puede_cancelar(armar):

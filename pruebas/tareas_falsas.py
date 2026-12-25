@@ -45,7 +45,7 @@ elif orden == "maestros":
         time.sleep(60)
     if "sin ritmo" in x["archivos"][0]:
         fin("listo", nuevas=0, cambios=0, errores=[["sin ritmo.mp3", "no se encontró un ritmo que seguir"]], resumen={"mezclas": 0, "cambios": 0})
-    fin("listo", nuevas=2, cambios=33, errores=[], faltan=[["boda.mp3", "1:05 a 3:10"]], resumen={"mezclas": 2, "cambios": 33})
+    fin("listo", nuevas=2, cambios=33, errores=[], faltan=[["boda.mp3", "1:05 a 3:10"]], resumen={"mezclas": 2, "cambios": 33, "fundidos": 20})
 elif orden == "instalar":
     decir("progreso", n=40, total=100, bytes=2**30, de=2.5 * 2**30)
     time.sleep(60)

@@ -136,7 +136,7 @@ def maestros(cfg: dict, decir, archivos: list[str] | None = None) -> dict:
         raise Fallo("Falta la mejora Separar voz e instrumentos. Instálala en Ajustes, Mejoras, e intenta otra vez.")
 
     def paso(n: int, total: int, nombre: str, etapa: str, hecho: float, de: float) -> None:
-        parte = {"abre": 0, "escucha": 0.4 * hecho / max(1, de), "reconoce": 0.4, "mide": 0.45 + 0.55 * hecho / max(1, de)}.get(etapa, 0)
+        parte = {"abre": 0, "escucha": 0.85 * hecho / max(1, de), "reconoce": 0.85, "mide": 0.87 + 0.13 * hecho / max(1, de)}.get(etapa, 0)
         decir("progreso", n=int(100 * (max(0, n - 1) + parte) / total), total=100, etapa=etapa, cancion=nombre, numero=n, de=total, hecho=hecho, partes=de)
 
     try:

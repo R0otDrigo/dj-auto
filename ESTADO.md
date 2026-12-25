@@ -10,7 +10,7 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`). Las metas de oído
 - **9 técnicas**. Nuevas el 24 de diciembre: fusión por pistas, fusión con la voz de A y relevo de bases (tempos lejanos). Siguen cambio de bajo, eco y salida,
   loop que se acorta, voz sobre ritmo, misma palabra (rara) e inventada. **Se quitaron el corte y el puente con eco**.
 - **Entrenar** (botón de la ventana o `entrenar`): suenan solo los cambios, uno tras otro, y cada voto pasa al siguiente. Aquí prueba cosas nuevas; en la fiesta no.
-- **Aprender de DJs** (`aprender`, o Lo que aprendió → Aprender de mezclas de DJs): lee mezclas de 1 a 3 horas en un solo archivo, reconoce las canciones que están en la biblioteca, mide cada cambio y usa esos planes como ideas para sus fusiones.
+- **Aprender de DJs** (`aprender`, o Lo que aprendió → Aprender de mezclas de DJs): lee mezclas de 1 a 3 horas en un solo archivo, encuentra y mide cada cambio, estén o no esas canciones en la biblioteca, y usa esos planes como ideas para sus fusiones.
 - **Muy buena**: pesa el doble y deja el doble de hijos. **Guardar**: esa mezcla se repite igual y esas dos canciones van juntas más seguido. Se quitan desde "Lo que aprendió".
 - **Géneros que no combinan**: salen de los votos. Hoy evita Reggaetón con Salsa (0 de 7) y Electrónica con Merengue (0 de 4), salvo que alguien lo pida.
 - **Pedido que no combina**: avisa antes si esos géneros casi nunca gustaron juntos. Si no encuentra mezcla, pregunta con tres botones: poner antes una canción que sí combine, ponerla igual o seguir sin el pedido. La música no para mientras tanto.
@@ -84,10 +84,30 @@ Cuarta tanda (`entrenar-20261224-200829`): **4 buenas de 5**. La mala fue El Tib
 
 Edits en `salidas/edits/`: dembow (103 s), cumbia (101 s) y dembow con mezcla de géneros (130 s). Ninguna regla rota; separación máxima 15,1 ms.
 
-## Aprender de mezclas de DJs: PARA, faltan las mezclas
+## Aprender de mezclas de DJs: PARA, falta votar
 
-El usuario va a traer mezclas de 1 a 3 horas, cada una en un MP3. Todavía no hay ninguna en `mezclas_dj/`: lo de abajo se midió con sesiones de este programa, donde se sabe qué pasó.
-**Con DJs de verdad será más difícil** (remixes, efectos, animador, canciones que no están). La prueba buena será la primera mezcla real.
+El usuario puso 9 mezclas en `mezclas_dj/` (25 de diciembre de 2026): 5,8 horas en total, de 6 a 72 minutos cada una. Se leyeron en unos 19 minutos.
+
+- Solo 7 trozos son de canciones de su biblioteca, así que con el método anterior no salió ningún cambio.
+- Con el nuevo, que no necesita conocer las canciones: **134 cambios medidos y 58 enseñan**, porque las dos canciones suenan juntas. En los otros 76 una termina y la otra empieza, o la medida no es de fiar.
+- Dos de las mezclas largas son casi todo canciones una tras otra, sin fundir. Las que más enseñan son otras cuatro. Una es de una orquesta en vivo y otra, de 6 minutos, no dio ningún cambio.
+- Comprobación aparte en dos de ellas: en 9 de cada 10 cambios encontrados salta el tempo; a mitad de canción pasa en 1 a 3 de cada 10.
+- Se descartan 15 cambios que parecían fundidos pero con tempos a más de 5 % uno del otro: así no se puede mezclar, la medida se equivocó.
+- Con esos 58 como ideas, 8 de 9 fusiones de 3 parejas cumplieron las reglas; sin ellos, también 8 de 9. Cambiaron el plan de 5 de las 9.
+- **No se sabe si con esto las fusiones gustan más.** Falta votar.
+
+Cómo le fue al método nuevo donde se sabe la respuesta (tres sesiones de este programa, sin decirle qué canciones eran):
+
+| Qué | Resultado |
+| --- | --- |
+| Cambios encontrados | 40 de 52, con 1 inventado |
+| En qué compás cambian la batería y el bajo | exacto la mitad de las veces; a 2 compases o menos en 92 % y 85 % |
+| Cuándo entra la melodía de B | a 1 compás o menos en 69 % |
+| Cuándo sale la melodía de A | falla por 2 compases la mitad de las veces |
+| Largo del cambio | unos 6 compases más corto de lo real: por eso no se copia |
+| La voz | falla por 2 a 3 compases: no se guarda |
+
+Lo que sigue es el método que sí conoce las canciones, medido con sesiones de este programa:
 
 | Prueba | Canciones | Cambios medidos | Tiempo |
 | --- | --- | --- | --- |
@@ -103,7 +123,7 @@ El usuario va a traer mezclas de 1 a 3 horas, cada una en un MP3. Todavía no ha
 - El `sale` de la melodía de A se mide unos 2 compases antes de tiempo.
 - Con esos planes como guía, 11 de 12 fusiones de 4 parejas cumplieron las reglas; sin ellos, 9 de 12. **Eso no dice si gustan más.**
 - Qué cambia: los planes de fusión (dos padres de DJ por cada cuatro votados, con la mitad del peso), el largo del puente desde 20 cambios medidos, y los géneros que se juntan mientras no haya 4 votos.
-- No aprende de cambios donde falta una de las dos canciones. Al terminar dice en qué minutos sonó algo que no conoce, para saber qué música agregar.
+- Si falta una de las dos canciones, usa el método nuevo. Al terminar dice en qué minutos sonó algo que no conoce, para saber qué música agregar.
 - Meta acordada para eventos: 8 buenas de cada 10 en 50 votos seguidos y una fiesta de 5 horas sin fallas. Para 5 horas faltan unas 100 canciones.
 
 ## Aprendizaje
@@ -118,9 +138,9 @@ El usuario va a traer mezclas de 1 a 3 horas, cada una en un MP3. Todavía no ha
 
 ## Medido
 
-Pruebas: 313 de 313 pasan (24 de diciembre de 2026). 312 se corrieron también en una copia recién bajada y sin votos; la última, del empaquetador, solo aquí.
+Pruebas: 318 de 318 pasan (25 de diciembre de 2026). 312 se corrieron también en una copia recién bajada y sin votos; las 6 últimas, solo aquí.
 
-El instalador que hay en `salidas/instalador/` es de antes de incluir los 140 votos. Falta rehacerlo con `herramientas/empacar.py --solo-codigo` y ensayarlo; hacen falta 7,5 GB de memoria libre.
+El instalador de `salidas/instalador/` (24 de diciembre, 23:53) trae los 140 votos y se ensayó. **No trae** lo de aprender de canciones que no están: para eso hay que rehacerlo con `herramientas/empacar.py --solo-codigo`, con 7,5 GB de memoria libre.
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |
@@ -132,7 +152,7 @@ El instalador que hay en `salidas/instalador/` es de antes de incluir los 140 vo
 - Es un Core Ultra 9 limitado: una i5 real será más lenta.
 - SongFormer sin tarjeta pide 8,8 GB de RAM. En una PC más chica los coros quedan estimados.
 - Motor del programa empaquetado, sin tarjeta y mudo: importa 3 canciones, toca, pausa, atiende un pedido, cambia y guarda el voto. 0 cortes en 1,7 min, 28 s para preparar un cambio, 2,1 GB de RAM y cierre en 3,3 s.
-- Instalador nuevo (21:47, 293 MB), con lo de aprender de DJs. Su programa se ensayó como en otra PC: entrenar suena a los 15,6 s, la fiesta a los 7 s de pedirla, 0 cortes, 2,5 GB de RAM y cierre en 3,3 s. En ese ensayo no se probó votar. **Falta instalarlo de verdad con doble clic**; uno anterior sí se instaló.
+- Instalador del 24 de diciembre (23:53, 293 MB). Su programa se ensayó como en otra PC: empieza con los 140 votos, entrenar suena a los 23,8 s, 0 cortes, 2 GB de RAM y cierre en 3,3 s. En ese ensayo no se probó votar. **Falta instalarlo de verdad con doble clic**; uno anterior sí se instaló.
 - Entrenar con el motor real y mudo, 110 s: primera unión a los 15 s, 0 cortes, 4 GB de RAM. Armar cada unión tarda de 7 a 27 s, menos de lo que dura escucharla.
 - Biblioteca vacía aparte, con canciones reales: la primera lista a los 26 s, tres a los 60 s y diez a los 256 s. Después las cuatro pistas se empezaron a leer y guardar a la vez: de 3,8 a 1,1 s al guardar y de 1,2 a 0,4 s al leer.
 - Los coros y la letra de 2 canciones tardaron 81 s, contando abrir los modelos. Falta medir una tanda completa de 10.
@@ -166,7 +186,7 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 
 ## Solo lo puede cerrar el usuario
 
-1. Poner mezclas de DJs en `mezclas_dj/`, mejor de canciones que ya estén en `musica/`, y votar unas 50 uniones con el botón Entrenar. Escuchar los tres edits.
+1. Votar unas 50 uniones con el botón Entrenar. Escuchar los tres edits.
 2. Probar la ventana con parlantes reales.
 3. Instalar en otra PC, mejor una i5 sin tarjeta. El instalador no está firmado: Windows puede advertir.
 4. Mezclas de VirtualDJ de las 20 parejas, para la prueba a ciegas (pasa con 60 de 100).

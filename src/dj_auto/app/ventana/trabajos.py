@@ -382,14 +382,14 @@ class Edit(Trabajo):
 class Maestros(Trabajo):
     """Mezclas largas hechas por DJs, para que el programa vea cómo pasan de una canción a otra."""
 
-    ETAPAS = {"biblioteca": "Preparo tus canciones para compararlas", "abre": "Abro la mezcla", "escucha": "Sigo su ritmo", "reconoce": "Busco qué canciones tuyas suenan",
+    ETAPAS = {"biblioteca": "Preparo tus canciones para compararlas", "abre": "Abro la mezcla", "escucha": "Escucho cada instrumento", "reconoce": "Busco qué canciones tuyas suenan",
               "mide": "Mido los cambios:"}
 
     def __init__(self, padre, orden: list[str] | None = None):
         super().__init__(padre, "Aprender de DJs", 600, orden)
-        self.v.addWidget(_parrafo("Elige mezclas completas hechas por DJs, de una, dos o tres horas. Busco en ellas tus canciones y mido cómo pasa el DJ de una a otra: "
-                                  "cuánto duran juntas y cuándo cambia cada instrumento.", False))
-        self.v.addWidget(_parrafo("Aprendo más si la mezcla usa canciones que ya tienes aquí. No guardo su audio, solo las medidas, y nada sale de esta PC."))
+        self.v.addWidget(_parrafo("Elige mezclas completas hechas por DJs, de una, dos o tres horas. Busco dónde pasa de una canción a otra y mido "
+                                  "cuándo cambia cada instrumento.", False))
+        self.v.addWidget(_parrafo("Sirve aunque no tengas esas canciones. Si las tienes, aprendo también de la voz y de cuánto dura el cambio. No guardo su audio, solo las medidas, y nada sale de esta PC."))
         self.b_elegir = es.marcar(QPushButton("Elegir mezclas"), principal=True)
         self.v.addWidget(self.b_elegir, alignment=Qt.AlignmentFlag.AlignLeft)
         self.armar_avance()
@@ -423,9 +423,9 @@ class Maestros(Trabajo):
         if not x["nuevas"]:
             return self.descansar("No pude leer esas mezclas." if malas else "Esas mezclas ya las había leído.", malas)
         r, faltan = x["resumen"], "\n".join(f"En {nombre} no reconocí: {tramos}." for nombre, tramos in x.get("faltan", ()))
-        self.descansar(f"Listo: medí {x['cambios']} {'cambio' if x['cambios'] == 1 else 'cambios'} entre canciones tuyas." if x["cambios"] else
-                       "Terminé, pero no encontré ningún cambio entre dos canciones tuyas. Agrega música que suene en esa mezcla y elígela otra vez.",
-                       f"En total llevo {r['mezclas']} {'mezcla' if r['mezclas'] == 1 else 'mezclas'} y {r['cambios']} cambios. Mira el detalle en Lo que aprendió." + "".join(f"\n{t}" for t in (faltan, malas) if t))
+        self.descansar(f"Listo: medí {x['cambios']} {'cambio' if x['cambios'] == 1 else 'cambios'}." if x["cambios"] else
+                       "Terminé, pero no encontré ningún cambio claro entre dos canciones.",
+                       f"En total llevo {r['mezclas']} {'mezcla' if r['mezclas'] == 1 else 'mezclas'} y {r['cambios']} cambios; en {r['fundidos']} las dos canciones conviven. Mira el detalle en Lo que aprendió." + "".join(f"\n{t}" for t in (faltan, malas) if t))
 
 
 class Mejoras(Trabajo):

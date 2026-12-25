@@ -80,6 +80,12 @@ maestros:                     # aprender de mezclas de DJs
   del_genero: 4               # con tantos ejemplos entre dos géneros, se miran solo esos
   cambios_minimos: 20         # antes de esto, los largos de los DJs no influyen
   sin_nombre_s: 60            # si faltó reconocer más que esto, la mezcla se vuelve a leer cuando haya canciones nuevas
+  # Para encontrar los cambios entre canciones que no están en la biblioteca
+  vuelve_beats: 96            # hasta cuánto se mira hacia atrás y hacia adelante para ver si algo se repite
+  vuelve_maximo: 0.36         # con más parecido que esto entre lo de antes y lo de después, es la misma canción
+  claridad_minima: 0.2        # la batería y el bajo de las dos deben distinguirse al menos esto. En los cambios de prueba pasó de 0,2; en los falsos, 0,13
+  cambio_minimo_beats: 48     # dos cambios no pueden estar más cerca
+  tempo_junto: 0.05           # si los tempos de las dos difieren más que esto, no sonaron juntas de verdad y ese cambio no enseña
 
 motor:
   votos_de_base: true         # la primera vez, en una PC sin votos, parte de lo ya entrenado (`motor/base_votos.jsonl`)

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from dj_auto import config, diario
-from dj_auto.analisis import mezcla_dj as md
+from dj_auto.analisis import mezcla_ciega as mc, mezcla_dj as md
 from dj_auto.analisis.capas import FS
 from dj_auto.motor import estilos, maestros
 from dj_auto.tecnicas import fusion
@@ -123,6 +123,86 @@ def test_una_vuelta_dentro_de_la_misma_cancion_no_es_un_cambio():
     assert len(partes) == 1 and len(partes[0]["corre"]) == 232 and (partes[0]["corre"][0], partes[0]["corre"][-1]) == (0, 32)
 
 
+# --- Sin conocer las canciones ---
+
+def oido(y, tm):
+    """Lo que se guarda de cada beat de una mezcla."""
+    return {"tiempos": tm[:-1], "unos": np.arange(len(tm) - 1) % 4 == 0, "notas": mc.notas(y, tm), "bandas": np.stack([md.bandas(c, tm) for c in y], 1)}
+
+
+def con_bateria_fija(semilla: int, beats: int):
+    """La misma canción falsa, pero cada golpe repite siempre el mismo sonido, como en una grabación con caja de ritmos."""
+    x, t = cuatro_capas(semilla, beats, 0.5)
+    azar, n = np.random.default_rng(100 + semilla), int(0.12 * FS)
+    q = np.arange(n) / FS
+    golpes = [np.sin(2 * np.pi * (45 + 12 * semilla) * q) * np.exp(-q * 30), *(np.convolve(azar.normal(size=n), azar.normal(size=1 + 6 * semilla), "same") * np.exp(-q * 45) for _ in range(2))]
+    golpes = [g / np.abs(g).max() * v for g, v in zip(golpes, (0.6, 0.35, 0.2))]
+    dibujo = azar.integers(0, 4, 16)
+    x[0] = 0
+    for b in range(beats):
+        for k in range(4):
+            if (g := dibujo[(4 * b + k) % 16] if k or b % 2 else 0) < 3:
+                j = int((t[b] + k * 0.125) * FS)
+                x[0, j: j + n] += golpes[g][:, None].astype(np.float32)
+    return x, t
+
+
+@pytest.fixture(scope="module")
+def tres():
+    """Tres canciones seguidas. La 2 entra fundida, con 8 compases de las dos (56 a 64), y la 3 de golpe en el compás 108."""
+    a, b, c = (con_bateria_fija(n, 260) for n in (1, 2, 5))
+    y, tm = unir(a, b, 200, {0: 60, 1: 60, 2: 64, 3: 55}, {0: 60, 1: 60, 2: 56, 3: 64}, 432)
+    z, tc = unir((y, tm), c, 432, {k: 108 for k in range(4)}, {k: 108 for k in range(4)}, 432)
+    fin = int(c[1][200] * FS)
+    corre = int(round(tm[432] * FS)) - int(round(c[1][0] * FS))
+    todo = np.zeros((4, corre + fin, 2), np.float32)
+    todo[:, : z.shape[1]] = z
+    todo[:, z.shape[1]:] = c[0][:, z.shape[1] - corre: fin]
+    return oido(todo, tm[0] + np.arange(432 + 200) * 0.5)
+
+
+def test_encuentra_los_cambios_sin_conocer_las_canciones(tres):
+    hay = mc.cortes(tres["bandas"], tres["notas"], config.cargar())
+    assert len(hay) == 2 and 4 * 54 <= hay[0] <= 4 * 66 and abs(hay[1] - 4 * 108) <= 6
+
+
+def test_una_sola_cancion_no_tiene_cambios():
+    """Tiene partes sin voz y acordes que se mueven, pero todo vuelve."""
+    x, t = con_bateria_fija(3, 400)
+    o = oido(x, t)
+    assert mc.cortes(o["bandas"], o["notas"], config.cargar()) == []
+
+
+def test_mide_un_cambio_sin_conocer_las_canciones(tres):
+    a, b = mc.cortes(tres["bandas"], tres["notas"], config.cargar())
+    r = mc.medir(tres["bandas"], tres["unos"], a, (0, b))
+    donde = {k: r["inicio"] // 4 + r["plan"][k] for k in ("base", "bajo", "sale", "entra")}
+    assert all(abs(donde[k] - v) <= 1 for k, v in {"base": 60, "bajo": 60, "sale": 64, "entra": 56}.items()) and r["juntas"] >= 7
+    assert mc.medir(tres["bandas"], tres["unos"], b, (a, len(tres["unos"])))["juntas"] <= 1       # el corte no parece una fusión
+
+
+def test_lo_que_no_se_midio_no_se_inventa(cfg):
+    """De canciones desconocidas no se sabe la voz, el género ni el largo exacto: enseñan lo demás."""
+    ciego = {"a": "", "b": "", "ids": [None, None], "generos": ["", ""], "ciego": True, "juntas": 5, "plan": {k: PLAN[k] for k in ("compases", "base", "bajo", "sale", "entra")}}
+    diario.anotar(maestros.archivo(cfg), {"id": "m", "version": maestros.VERSION, "archivo": "x.mp3", "duracion_s": 3600, "sin_nombre_s": 3600, "biblioteca": 36, "canciones": [],
+                                          "cambios": [ciego] * 30 + [ciego | {"juntas": 0}] * 4})
+    r = maestros.resumen(cfg)
+    assert (r["cambios"], r["fundidos"], r["cortes"], r["ciegos"], r["basta"], r["generos"]) == (34, 30, 4, 34, False, [])
+    assert maestros.guias(cfg) == [ciego["plan"]] * 30 and maestros.gusto_largo(cfg, 32) is None and not maestros.juntan(cfg)
+    assert "no la voz" in maestros.contar(cfg)
+    azar = np.random.default_rng(1)
+    assert set(fusion.sortear_planes(16, 600, azar, maestros.guias(cfg), np.arange(0, 65, 2), True)["baja"][:300]) == {1, 2, 4}      # lo que falta se sortea
+
+
+def test_dos_tempos_lejanos_no_son_una_fusion(cfg):
+    """A 100 y 120 nadie funde dos canciones: si la medida dice que sí, se equivocó. A 90 y 180 sí van juntas."""
+    ciego = {"a": "", "b": "", "ids": [None, None], "generos": ["", ""], "ciego": True, "juntas": 5, "plan": {k: PLAN[k] for k in ("compases", "base", "bajo", "sale", "entra")}}
+    diario.anotar(maestros.archivo(cfg), {"id": "m", "version": maestros.VERSION, "archivo": "x.mp3", "duracion_s": 3600, "sin_nombre_s": 3600, "biblioteca": 36, "canciones": [],
+                                          "cambios": [ciego | {"bpm_a": a, "bpm_b": b} for a, b in ((100, 101), (90, 180), (180, 91), (100, 120))]})
+    r = maestros.resumen(cfg)
+    assert (r["cambios"], r["fundidos"], r["cortes"]) == (4, 3, 1) and len(maestros.guias(cfg)) == 3
+
+
 # --- Usar lo aprendido ---
 
 PLAN = {"compases": 8, "base": 4, "bajo": 4, "percusion": 2, "sale": 6, "entra": 2, "baja": 4, "sube": 4, "calla": 3, "voz": 8}
@@ -223,7 +303,8 @@ def test_lee_una_mezcla_de_principio_a_fin(cfg, tmp_path, monkeypatch):
     class Detector:
         def analizar(self, x, fs):
             t = tm - pedido[0]
-            return type("B", (), {"tiempos": t[(t >= 0) & (t < len(x) / fs - 0.1)]})
+            q = (t >= 0) & (t < len(x) / fs - 0.1)
+            return type("B", (), {"tiempos": t[q], "unos": (np.arange(len(t)) % 4 == 0)[q]})
 
     class Separador:
         def separar(self, x):

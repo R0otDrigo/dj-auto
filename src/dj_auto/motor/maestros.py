@@ -1,7 +1,8 @@
 """Aprende de mezclas hechas por DJs: archivos largos que la persona deja en `mezclas_dj/`. Todo pasa en esta PC.
 
-De cada cambio entre dos canciones de la biblioteca se guarda solo lo medido (cuándo pasa cada instrumento, cuánto dura, dónde
-sale y entra), nunca el audio. Los planes que salen de ahí son padres de fusiones nuevas, junto a los votados como buenos.
+De cada cambio se guarda solo lo medido (cuándo pasa cada instrumento, cuánto dura, dónde sale y entra), nunca el audio. Si las dos
+canciones están en la biblioteca se mide todo; si no, solo batería, bajo y melodía (`mezcla_ciega`). Los planes que salen de ahí son
+padres de fusiones nuevas, junto a los votados como buenos.
 Un DJ enseña cómo se hace; qué gusta lo siguen diciendo los votos.
 """
 
@@ -15,11 +16,12 @@ from pathlib import Path
 import numpy as np
 
 from dj_auto import audio as au, diario
-from dj_auto.analisis import mezcla_dj as md
+from dj_auto.analisis import mezcla_ciega, mezcla_dj as md
 from dj_auto.analisis.capas import FS
 from dj_auto.config import carpeta
 
-VERSION = 1
+VERSION = 2
+PARECIDO = 1        # de los rasgos guardados junto a cada canción
 _cache: dict[str, tuple] = {}
 
 
@@ -47,16 +49,26 @@ def cambios(cfg: dict) -> list[dict]:
     return _cache["cambios"][1]
 
 
+def _juntas(cfg: dict, c: dict) -> int:
+    """Compases en que suenan las dos. Sin conocer las canciones, el plan puede ser largo y que una empiece cuando la otra ya terminó."""
+    if c.get("ciego") and "bpm_a" in c:
+        lejos = min(abs(c["bpm_b"] / c["bpm_a"] * x - 1) for x in (0.5, 1, 2))
+        if lejos > cfg["maestros"]["tempo_junto"]:       # a tempos distintos no se puede fundir: eso se midió mal
+            return 0
+    return min(c.get("juntas", c["plan"]["compases"]), c["plan"]["compases"])
+
+
 def fundidos(cfg: dict) -> list[dict]:
     """Los cambios donde las dos canciones conviven. Los cortes se cuentan, pero no enseñan: aquí se busca fundir."""
-    return [c for c in cambios(cfg) if c.get("plan") and cfg["maestros"]["puente_minimo"] <= c["plan"]["compases"] <= cfg["maestros"]["puente_maximo"]]
+    mc = cfg["maestros"]
+    return [c for c in cambios(cfg) if c.get("plan") and _juntas(cfg, c) >= mc["puente_minimo"] and c["plan"]["compases"] <= mc["puente_maximo"]]
 
 
 def guias(cfg: dict, sobre: bool = False, ga: str = "", gb: str = "") -> list[dict]:
     """Planes de DJs para armar fusiones. `sobre`: los que dejan cantar a A hasta el final. Si hay bastantes entre esos dos géneros, solo esos."""
     from dj_auto.motor.estilos import clave
 
-    r = [(c["plan"], clave(*c["generos"])) for c in fundidos(cfg) if (c["plan"]["calla"] >= c["plan"]["compases"]) == sobre]
+    r = [(c["plan"], clave(*c["generos"])) for c in fundidos(cfg) if (c["plan"].get("calla", 0) >= c["plan"]["compases"]) == sobre]
     propios = [p for p, k in r if k == clave(ga or "", gb or "")]
     return propios if r and len(propios) >= cfg["maestros"]["del_genero"] else [p for p, _ in r]
 
@@ -65,12 +77,15 @@ def juntan(cfg: dict) -> Counter:
     """Cuántas veces los DJs pasaron de un género a otro, en cualquier sentido."""
     from dj_auto.motor.estilos import clave
 
-    return Counter(clave(*c["generos"]) for c in cambios(cfg))
+    return Counter(clave(*c["generos"]) for c in cambios(cfg) if all(c["generos"]))
 
 
 def gusto_largo(cfg: dict, beats: int) -> float | None:
-    """De 0 a 1: qué tan usual es ese largo entre los DJs. Con pocos cambios medidos no opina."""
-    x = np.array([c["plan"]["compases"] for c in fundidos(cfg)], float)
+    """De 0 a 1: qué tan usual es ese largo entre los DJs. Con pocos cambios medidos no opina.
+
+    Los cambios entre canciones que no se conocen no cuentan: ahí el largo sale corto, porque el principio y el final de un relevo lento no se notan.
+    """
+    x = np.array([c["plan"]["compases"] for c in fundidos(cfg) if not c.get("ciego")], float)
     if not len(x) or len(x) < cfg["maestros"]["cambios_minimos"]:
         return None
     usual = lambda n: float(np.exp(-0.5 * ((np.log2(x) - np.log2(max(1.0, n))) / 0.5) ** 2).mean())
@@ -85,9 +100,9 @@ def resumen(cfg: dict) -> dict:
     media = lambda v: round(float(np.median(v)), 1) if len(v) else None
     return {"mezclas": len(x), "horas": round(sum(y["duracion_s"] for y in x) / 3600, 1), "canciones": sum(len(y["canciones"]) for y in x),
             "sin_nombre_s": round(sum(y["sin_nombre_s"] for y in x)), "cambios": len(c), "fundidos": len(unidos),
-            "compases": media([y["plan"]["compases"] for y in unidos]), "sin_voz_s": media([y["sin_voz_s"] for y in con]), "suena_s": media([y["suena_s"] for y in c if y.get("suena_s")]),
-            "cortes": sum(y["plan"]["compases"] < cfg["maestros"]["puente_minimo"] for y in con), "basta": len(unidos) >= cfg["maestros"]["cambios_minimos"],
-            "generos": [{"a": a, "b": b, "veces": n} for (a, b), n in Counter(tuple(sorted(y["generos"])) for y in c if y["generos"][0] != y["generos"][1]).most_common(6)]}
+            "compases": media([_juntas(cfg, y) for y in unidos]), "sin_voz_s": media([y["sin_voz_s"] for y in con if "sin_voz_s" in y]), "ciegos": sum(bool(y.get("ciego")) for y in c), "suena_s": media([y["suena_s"] for y in c if y.get("suena_s")]),
+            "cortes": sum(_juntas(cfg, y) < cfg["maestros"]["puente_minimo"] for y in con), "basta": sum(not y.get("ciego") for y in unidos) >= cfg["maestros"]["cambios_minimos"],
+            "generos": [{"a": a, "b": b, "veces": n} for (a, b), n in Counter(tuple(sorted(y["generos"])) for y in c if all(y["generos"]) and y["generos"][0] != y["generos"][1]).most_common(6)]}
 
 
 def tramos_en_palabras(tramos: list, cuantos: int = 8) -> str:
@@ -105,13 +120,14 @@ def contar(cfg: dict) -> str:
     s = [f"Mezclas de DJs: {r['mezclas']} ({coma(r['horas'])} horas), con {r['canciones']} canciones tuyas reconocidas y {r['cambios']} cambios medidos."]
     if r["fundidos"]:
         s.append(f"En {r['fundidos']} las dos canciones conviven, unos {coma(r['compases'])} compases. De ahí salen ideas para las fusiones" + ("." if r["basta"] else
-                 f"; el largo todavía no lo copio: hacen falta {cfg['maestros']['cambios_minimos']}."))
+                 f"; el largo todavía no lo copio: hacen falta {cfg['maestros']['cambios_minimos']} entre canciones que tengas."))
     if r["cortes"]:
-        s.append(f"En {r['cortes']} el DJ corta de golpe. Esos los cuento, pero no los imito.")
+        s.append(f"En {r['cortes']} el DJ corta de golpe, o una termina y la otra empieza. Esos los cuento, pero no los imito.")
     if r["suena_s"]:
         s.append(f"Cada canción suena unos {r['suena_s']:.0f} s.")
     if r["sin_nombre_s"] > 60:
-        s.append(f"No reconocí {r['sin_nombre_s'] / 60:.0f} minutos: son canciones que no tienes, o muy cambiadas.")
+        s.append(f"No reconocí {r['sin_nombre_s'] / 60:.0f} minutos: son canciones que no tienes, o muy cambiadas." + (
+            f" De ahí salen {r['ciegos']} cambios: aprendo cuándo pasa cada instrumento, pero no la voz." if r["ciegos"] else ""))
     return "\n".join(s)
 
 
@@ -137,29 +153,36 @@ def _trozo(wav: Path, desde: float, hasta: float) -> np.ndarray:
         return f.read(max(0, b - a), dtype="float32", always_2d=True)
 
 
-def _pulso(cfg: dict, wav: Path, dura: float, detector, avisar) -> tuple[np.ndarray, np.ndarray]:
-    """Beats y rasgos de toda la mezcla, por trozos que se pisan un poco: cada uno puede tener su propio tempo."""
+def _escuchar(cfg: dict, wav: Path, dura: float, detector, separador, avisar) -> dict[str, np.ndarray]:
+    """Toda la mezcla beat por beat: cuándo cae, si es el primero del compás, sus rasgos, sus notas y la potencia de cada instrumento.
+
+    Va por trozos que se pisan un poco: cada uno puede tener su propio tempo, y así nunca hay más de un trozo en memoria.
+    """
     import soxr
 
-    largo, borde = cfg["maestros"]["trozo_s"], 20.0
-    tiempos, datos = [], []
+    largo, borde = cfg["maestros"]["trozo_s"], 15.0
+    partes: list[dict] = []
     for n, desde in enumerate(np.arange(0, dura, largo)):
         avisar("escucha", float(desde), dura)
         ini, hasta = max(0.0, float(desde) - borde), min(dura, float(desde) + largo)
         x = _trozo(wav, ini, hasta + borde)
         if len(x) < 8 * FS or np.abs(x).max() < 1e-3:
             continue
-        t = np.asarray(detector.analizar(x, FS).tiempos)
+        beats = detector.analizar(x, FS)
+        t = np.asarray(beats.tiempos)
         if len(t) < 16:
             continue
-        r, t = md.rasgos(soxr.resample(x.mean(1), FS, FS // 2), FS // 2, t), t + ini
-        q = (t >= desde) & (t < hasta)
-        if tiempos and q.any() and t[q][0] - tiempos[-1][-1] < 0.5 * np.median(np.diff(t)):    # el mismo golpe visto desde los dos lados
+        capas, bordes = separador.separar(x), np.append(t, t[-1] + np.median(np.diff(t[-9:])))
+        y = {"tiempos": t + ini, "unos": np.asarray(beats.unos, bool), "rasgos": md.rasgos(soxr.resample(x.mean(1), FS, FS // 2), FS // 2, t),
+             "notas": mezcla_ciega.notas(capas, bordes), "bandas": np.stack([md.bandas(c, bordes) for c in capas], 1)}
+        q = (y["tiempos"] >= desde) & (y["tiempos"] < hasta)
+        if partes and q.any() and y["tiempos"][q][0] - partes[-1]["tiempos"][-1] < 0.5 * np.median(np.diff(t)):    # el mismo golpe visto desde los dos lados
             q[np.flatnonzero(q)[0]] = False
-        tiempos.append(t[q]), datos.append(r[q])
-    if not tiempos:
+        if q.any():
+            partes.append({k: v[q] for k, v in y.items()})
+    if not partes:
         raise au.ErrorAudio("no se encontró un ritmo que seguir")
-    return np.concatenate(tiempos), np.concatenate(datos)
+    return {k: np.concatenate([p[k] for p in partes]) for k in partes[0]}
 
 
 def _parecido(cancion) -> np.ndarray:
@@ -170,14 +193,14 @@ def _parecido(cancion) -> np.ndarray:
     p = cancion.carpeta / "parecido.npz"
     try:
         x = np.load(p)
-        if x["version"] == VERSION and np.array_equal(x["tiempos"], t):
+        if x["version"] == PARECIDO and np.array_equal(x["tiempos"], t):
             return x["rasgos"]
     except (OSError, ValueError, KeyError):
         pass
     r = md.rasgos(soxr.resample(cancion.capas.sum(0).mean(1), FS, FS // 2), FS // 2, t)
     cancion.soltar()
     temporal = p.with_name("parecido.tmp.npz")
-    np.savez(temporal, version=VERSION, tiempos=t, rasgos=r)
+    np.savez(temporal, version=PARECIDO, tiempos=t, rasgos=r)
     temporal.replace(p)
     return r
 
@@ -237,6 +260,25 @@ def medir(cfg: dict, wav: Path, tm: np.ndarray, x: dict, y: dict, a, b, separado
             "sale": _parte(ha, en - x["corre"][-1]), "entra": _parte(hb, fin - y["corre"][0])}
 
 
+def medir_sin_nombre(cfg: dict, x: dict[str, np.ndarray], partes: list[dict], canciones: list, medidos: list[tuple[int, int]]) -> list[dict]:
+    """Los cambios donde falta conocer alguna de las dos canciones. `partes`: lo reconocido. `medidos`: tramos de beats ya medidos con sus canciones."""
+    tm, r, cerca = x["tiempos"], [], cfg["maestros"]["mira_beats"] // 2
+    todos = mezcla_ciega.cortes(x["bandas"], x["notas"], cfg)
+    for a, c, b in zip([0, *todos], todos, [*todos[1:], len(tm)]):
+        dentro = any(p["desde"] + cerca <= c < p["hasta"] - cerca for p in partes)       # en medio de una canción conocida no hay cambio
+        if dentro or any(i <= c <= j for i, j in medidos) or (m := mezcla_ciega.medir(x["bandas"], x["unos"], c, (a, b))) is None:
+            continue
+        # De quién es cada lado, si se reconoció
+        antes = next((canciones[p["cancion"]] for p in partes if p["desde"] < c - cerca and p["hasta"] >= c - cerca), None)
+        luego = next((canciones[p["cancion"]] for p in partes if p["desde"] <= c + cerca and p["hasta"] > c + cerca), None)
+        lado = lambda i, j: round(60 / float(np.median(np.diff(tm[max(0, i): j]))), 1)
+        ini, fin = m["inicio"], min(len(tm) - 1, m["inicio"] + 4 * m["plan"]["compases"])
+        r.append({"a": antes.nombre if antes else "", "b": luego.nombre if luego else "", "ids": [z.id if z else None for z in (antes, luego)],
+                  "generos": [z.genero if z else "" for z in (antes, luego)], "ciego": True, "juntas": m["juntas"], "minuto": round(float(tm[ini]) / 60, 2),
+                  "dura_s": round(float(tm[fin] - tm[ini]), 1), "plan": m["plan"], "bpm_a": lado(c - 64, c - 16), "bpm_b": lado(c + 16, c + 64)})
+    return r
+
+
 def leer_mezcla(cfg: dict, ruta: Path, canciones: list, detector, separador, avisar=lambda *_: None, id: str | None = None) -> dict:
     """Todo lo que se sabe de una mezcla. `avisar(etapa, hecho, total)` se llama seguido: si lanza una excepción, se deja de leer."""
     import soundfile as sf
@@ -249,10 +291,11 @@ def leer_mezcla(cfg: dict, ruta: Path, canciones: list, detector, separador, avi
         avisar("abre", 0, 1)
         _a_wav(ruta, wav)
         dura = sf.info(wav).duration
-        tm, datos = _pulso(cfg, wav, dura, detector, avisar)
+        todo = _escuchar(cfg, wav, dura, detector, separador, avisar)
+        tm = todo["tiempos"]
         avisar("reconoce", 0, 1)
-        partes = reconocer(cfg, datos, canciones)
-        medidos = []
+        partes = reconocer(cfg, todo["rasgos"], canciones)
+        medidos, donde, mira = [], [], cfg["maestros"]["mira_beats"]
         for n, (x, y) in enumerate(zip(partes, partes[1:]), 1):
             avisar("mide", n, len(partes) - 1)
             if y["desde"] - x["hasta"] > cfg["maestros"]["hueco_beats"]:     # en medio sonó algo que no está en la biblioteca
@@ -263,7 +306,9 @@ def leer_mezcla(cfg: dict, ruta: Path, canciones: list, detector, separador, avi
             finally:
                 a.soltar(), b.soltar()
             if r:
+                donde.append((x["hasta"] - mira, y["desde"] + mira))
                 medidos.append({"a": a.nombre, "b": b.nombre, "ids": [a.id, b.id], "generos": [a.genero, b.genero], "suena_s": round(float(tm[x["hasta"] - 1] - tm[x["desde"]]), 1)} | r)
+        medidos = sorted(medidos + medir_sin_nombre(cfg, todo, partes, canciones, donde), key=lambda c: c["minuto"])
     finally:
         shutil.rmtree(lugar, ignore_errors=True)
     fin = lambda x: float(tm[min(x["hasta"], len(tm) - 1)])
