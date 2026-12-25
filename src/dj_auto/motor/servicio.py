@@ -200,7 +200,7 @@ class Servicio:
         self.emitir("aviso", codigo="paro", cortes=salida.cortes, canciones=len(vivo.pasos) + 1)
 
     def _suceso(self, tipo: str, **datos) -> None:
-        for k in ("pedido", "cancion", "a", "b"):
+        for k in ("pedido", "cancion", "a", "b", "recomendada"):
             if isinstance(datos.get(k), str):
                 datos[k] = titulo(datos[k])
         self.emitir(tipo, **datos)
@@ -235,6 +235,16 @@ class Servicio:
     def al_quitar(self, n: int) -> None:
         if self.vivo:
             self.vivo.quitar(n)
+
+    def al_igual(self, n: int) -> None:
+        """La persona ya sabe que no combina y la quiere de todos modos."""
+        if self.fase == "sonando":
+            self.vivo.igual(n)
+
+    def al_antes(self, n: int, id: str) -> None:
+        """Primero la recomendada; el pedido `n` va después."""
+        if self.fase == "sonando":
+            self.vivo.antes(n, id, self._nombre(id))
 
     def al_siguiente(self) -> None:
         if self.fase in SUENA:

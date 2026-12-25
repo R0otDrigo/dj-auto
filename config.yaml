@@ -207,6 +207,8 @@ app:
   sin_respuesta_s: 12         # sin noticias del motor en este tiempo, la ventana avisa y ofrece reiniciarlo
   volver_votar_s: 12          # tras votar, tiempo para agregar un comentario
   hilos_agregar: 4            # núcleos para preparar música nueva sin estorbar a la que suena
+  vuelta_generos: 5           # al preparar música sin elegir género, cuántas de cada uno por vuelta
+  tanda: 10                   # cada cuántas canciones nuevas se buscan sus coros
   ram_agregar_gb: 5           # espera a tener esta memoria libre antes de preparar cada canción
   ram_minima_gb: 2.5          # por debajo de esto, deja de preparar para no trabar la PC
   cancelar_s: 30              # al cancelar un trabajo largo, tiempo para que borre lo que dejó a medias

@@ -17,7 +17,7 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 
 ```powershell
 .venv\Scripts\dj-auto.exe app                     # la ventana del programa
-.venv\Scripts\dj-auto.exe analizar --max 10      # analiza lo nuevo de musica/
+.venv\Scripts\dj-auto.exe analizar --max 10      # analiza lo nuevo de musica/; --genero Salsa: solo ese
 .venv\Scripts\dj-auto.exe analizar --perfil basico --repetir   # sin GPU y con 4 núcleos
 .venv\Scripts\dj-auto.exe revisar                # página para escuchar, votar y corregir
 .venv\Scripts\dj-auto.exe mezclar Rakata "Don Omar - Dile"   # 5 transiciones con reporte
@@ -56,6 +56,7 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 - `motor/base_ritmo.py`: edits con base. `portatil.py`: exportar e importar. `ajustes.py`: lo que el usuario elige en la ventana.
 - `app/ventana/`: ventana en PySide6; nunca calcula audio, solo habla con el servicio. `app/tareas.py`: trabajos largos de la ventana (edit, otra PC, mejoras), cada uno en su proceso. `motor/salida.py`: el sonido, también aparte. `herramientas/empacar.py`: arma el instalador.
 - `pruebas/test_transiciones.py`: cada queja del usuario al escuchar, convertida en prueba.
+- `app/agregar.py`: prepara la música nueva por tandas (`Cola` decide cuál sigue).
 - `app/evaluar.py`: página de escucha. `servidor.py`: servidor local común.
 - Cierra las páginas abiertas antes de `uv sync`: bloquean `dj-auto.exe`.
 - `analisis/estructura.py` y `herramientas/songformer/`: coros con SongFormer en su propio entorno (`modelos/songformer/`).

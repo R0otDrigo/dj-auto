@@ -19,6 +19,7 @@ from dj_auto.motor import aprender
 from dj_auto.motor.estirar import deformar
 from dj_auto.tecnicas import base as t
 from dj_auto.tecnicas import piezas
+from dj_auto.tecnicas.base import MUDO_S, sin_cantante, voz_seguida
 from dj_auto.tecnicas.inventada import agudos_capas, barrido, cambio_real, energia_capas, falta_frase, redoble
 
 ANTES, CRUCE = int(0.008 * t.FS), int(0.005 * t.FS)   # las vueltas se cruzan justo antes del golpe
@@ -31,7 +32,6 @@ FILTROS, REMATES, ECOS = ("ninguno", "sube"), ("ninguno", "subida", "redoble"), 
 CAMPOS = ("base", "percusion", "bajo", "sale", "baja", "entra", "sube", "calla", "voz", "vuelta_a", "vuelta_b")
 PESOS = {"energia": 0.5, "salto": 0.6, "choque": 4.0, "acordes": 1.5, "juntas": 2.0, "desnuda": 0.8, "suelta": 3.0,
          "prepara": 0.6, "relevo": 1.0, "frase": 0.5, "prisa": 1.0, "seca": 0.6, "mudo": 2.5, "cierre": 0.4, "pulso": 4.0}
-MUDO_S = 6.0                # segundos sin nadie cantando que no molestan; con más, el plan pierde puntos
 
 
 # --- Pista aparte: compases de una canción, uno tras otro ---
@@ -359,27 +359,6 @@ def _requisitos(a, b, m, largo: int, reglas: dict) -> dict:
     }
 
 
-def sin_cantante(a: dict, b: dict, largo: int, base: float) -> np.ndarray:
-    """Segundos que pasarían sin que nadie cante, por cada salida de A y entrada de B. `base`: parte del puente donde A aún puede cantar."""
-    if not len(a["frases"]) or not len(b["frases"]):
-        return np.full((len(a["frag"]), len(b["frag"])), MUDO_S)     # en lo instrumental no falta nadie
-    en_beats = lambda h, x: np.interp(x, h["tiempos"], np.arange(len(h["tiempos"])))
-    fines, inicios = en_beats(a, a["frases"][:, 1]), np.r_[en_beats(b, b["frases"][:, 0]), np.inf]
-    ka, kb = a["frag"].astype(float), b["frag"].astype(float)
-    n = np.searchsorted(fines, ka + base * largo, side="right") - 1
-    calla = np.where(n >= 0, np.maximum(0, fines[np.maximum(n, 0)] - ka), 0.0)
-    # Si B no tiene música antes de su entrada, su voz espera a quedar al frente
-    desde = np.where(kb >= largo, kb - largo, kb - 2)[None] + np.where(kb >= largo, 1.0, 0.0)[None] * np.maximum(calla, largo / 4)[:, None]
-    canta = np.minimum(inicios[np.searchsorted(inicios, desde - 0.25)] - (kb[None] - largo), largo + 64)
-    return np.maximum(0, canta - calla[:, None]) * 60 / a["bpm"]
-
-
-def _voz(a: dict, b: dict, largo: int, base: float) -> np.ndarray:
-    """Factor de la voz: B entra al inicio de una frase y el rato sin cantante es corto."""
-    entrada = np.where(t.salida_limpia(b), 1.0, 0.5)[None]
-    return 0.2 + 0.8 * entrada * np.exp(-np.maximum(0, sin_cantante(a, b, largo, base) - MUDO_S) / 12)
-
-
 def _ritmo(m) -> np.ndarray:
     """El tempo camina durante el puente: la diferencia molesta mucho menos que en las demás técnicas."""
     return m.ritmo + 0.4 * (np.exp(-((m.tempo / 0.12) ** 2)) - np.exp(-((m.tempo / 0.05) ** 2)))
@@ -595,7 +574,7 @@ class Fusion(t.Tecnica):
 
     def factores(self, a, b, m, largo):
         return {"ritmo": _ritmo(m), "armonia": 0.25 + 0.75 * m.armonia, "frase": m.frase, "energia": m.energia,   # si las notas chocan, no se cruzan
-                "voz": _voz(a, b, largo, 0.7)}
+                "voz": voz_seguida(a, b, largo, 0.7)}
 
     def viable(self, a, b, i, j, largo, cfg):
         return _viable(a, b, i, j, largo, cfg)
@@ -650,7 +629,7 @@ class Relevo(t.Tecnica):
             "la frase de A no cabe en el puente": (t.salida_posible(a) | (falta_frase(a) <= 8))[:, None]}
 
     def factores(self, a, b, m, largo):
-        return {"ritmo": np.full(m.ritmo.shape, 0.4), "armonia": m.armonia, "frase": m.frase, "energia": m.energia, "voz": _voz(a, b, largo, 0.6)}
+        return {"ritmo": np.full(m.ritmo.shape, 0.4), "armonia": m.armonia, "frase": m.frase, "energia": m.energia, "voz": voz_seguida(a, b, largo, 0.6)}
 
     def render(self, a, b, i, j, largo, m, cfg):
         return _render(self, a, b, i, j, largo, m, cfg, aparte=True)

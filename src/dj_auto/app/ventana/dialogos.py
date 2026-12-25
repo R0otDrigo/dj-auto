@@ -88,18 +88,28 @@ class Agregar(Dialogo):
 
     def __init__(self, padre, orden: list[str] | None = None):
         super().__init__(padre, "Agregar música", 600)
-        self.proceso = Proceso(orden or modulo("dj_auto.app.agregar"), "agregar", self)
+        self.orden = orden or modulo("dj_auto.app.agregar")
+        self.proceso = Proceso(self.orden, "agregar", self)
         self.proceso.suceso.connect(self.al_suceso)
         self.proceso.murio.connect(lambda _: self._descansar("La preparación se detuvo de golpe. Lo que ya estaba listo se conserva. Puedes intentarlo otra vez.")
                                    if self.trabajando else None)
         self.trabajando = self.repetir = False
         self.que = "Preparando música"
-        self.v.addWidget(_parrafo("Elige una carpeta o canciones de esta PC. Las preparo una por una y quedan listas para mezclar. "
+        self.v.addWidget(_parrafo("Elige una carpeta o canciones de esta PC. Las preparo una por una y puedes tocar las que ya estén, sin esperar al resto. "
                                   "Tus archivos no se mueven, no se copian y no cambian.", False))
         self.genero = QLineEdit()
         self.genero.setPlaceholderText("Vacío: uso el nombre de la carpeta")
         f = QFormLayout()
         f.addRow("Género", self.genero)
+        self.c_primero, self.c_cuantas = QComboBox(), QComboBox()
+        self.c_primero.setToolTip("Puedes cambiarlo mientras trabajo")
+        self._generos([])
+        for dice, n in (("Todas", 0), ("10 canciones", 10), ("25 canciones", 25), ("50 canciones", 50)):
+            self.c_cuantas.addItem(dice, n)
+        self.c_primero.activated.connect(lambda _: self.proceso.enviar("primero", genero=self.c_primero.currentData()))
+        self.c_cuantas.activated.connect(lambda _: self.proceso.enviar("cuantas", n=self.c_cuantas.currentData()))
+        f.addRow("Preparar primero", self.c_primero)
+        f.addRow("Cuántas ahora", self.c_cuantas)
         self.v.addLayout(f)
         self.b_carpeta, self.b_canciones, self.b_revisar = QPushButton("Elegir carpeta"), QPushButton("Elegir canciones"), QPushButton("Buscar nuevas")
         es.marcar(self.b_carpeta, principal=True)
@@ -127,6 +137,15 @@ class Agregar(Dialogo):
         self.pie(self.b_parar)
         self._descansar("")
         self._fuentes()
+
+    def _generos(self, hay: list[dict]) -> None:
+        antes = self.c_primero.currentData() or ""
+        self.c_primero.clear()
+        self.c_primero.addItem("Un poco de cada género", "")
+        for x in hay:
+            if x["faltan"] and x["genero"]:
+                self.c_primero.addItem(f"{x['genero']} (faltan {x['faltan']})", x["genero"])
+        self.c_primero.setCurrentIndex(max(0, self.c_primero.findData(antes)))
 
     def _fuentes(self) -> None:
         while (i := self.lista.takeAt(0)) is not None:
@@ -188,6 +207,7 @@ class Agregar(Dialogo):
         for w in (self.barra, self.b_parar):
             w.show()
         self.avance.emit("Revisando música")
+        self.proceso.orden = [*self.orden, "--primero", self.c_primero.currentData(), "--cuantas", str(self.c_cuantas.currentData())]
         self.proceso.abrir()
 
     def detener(self) -> None:
@@ -207,6 +227,8 @@ class Agregar(Dialogo):
         if x["evento"] == "revisando":
             self.barra.setRange(0, x["total"])
             self.barra.setValue(x["n"])
+        elif x["evento"] == "hay":
+            self._generos(x["generos"])
         elif x["evento"] == "espera":
             self.detalle.setText("Espero a que la PC tenga más memoria libre. La música no se afecta.")
         elif x["evento"] == "progreso":
@@ -226,6 +248,8 @@ class Agregar(Dialogo):
                 t = "No se pudo terminar. El detalle quedó en registros/agregar.log."
             elif x.get("nuevas"):
                 t = f"Listo: {x['nuevas']} {'canción nueva' if x['nuevas'] == 1 else 'canciones nuevas'} para mezclar."
+                if x.get("faltan"):
+                    t += f" Falta{'n' if x['faltan'] > 1 else ''} {x['faltan']}: toca Buscar nuevas para seguir."
             else:
                 t = "No encontré canciones nuevas." if not errores else "Ninguna de las nuevas se pudo preparar."
             self._descansar(t)

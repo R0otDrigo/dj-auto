@@ -67,8 +67,8 @@ def test_desfase_de_golpes():
         assert desfase_golpes(x, t - d) - desfase_golpes(x, t) == pytest.approx(d, abs=0.002)
 
 
-def falsa(nombre, bpm, silencios, semilla):
-    """Canción de 4 capas con frases cantadas de 6 beats y 2 de silencio."""
+def falsa(nombre, bpm, silencios, semilla, uno=0):
+    """Canción de 4 capas con frases cantadas de 6 beats y 2 de silencio. `uno`: en qué beat cae el primer tiempo del compás."""
     beat = 60 / bpm
     x, tiempos = cancion_sintetica([beat] * 263, inicio=0.4)
     n, azar = len(x), np.random.default_rng(semilla)
@@ -85,7 +85,7 @@ def falsa(nombre, bpm, silencios, semilla):
         bajo[a:b] = 0.2 * np.sin(2 * np.pi * 55 * s) * np.minimum(1, np.minimum(s, s[::-1]) * 100)
     dos = lambda y: np.stack([y, y], 1).astype(np.float32)
     capas = np.stack([x * 0.5, dos(bajo), dos(azar.normal(size=n) * 0.002), dos(voz)])
-    unos = np.arange(len(tiempos)) % 4 == 0
+    unos = np.arange(len(tiempos)) % 4 == uno
     c = Cancion(nombre, nombre, "x", True, calcular(capas, tiempos, unos, CFG), None)
     c.__dict__["capas"] = capas
     return c

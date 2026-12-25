@@ -16,7 +16,7 @@ from dj_auto.app.ventana.dialogos import Agregar, Ajustes, Aprendido
 from dj_auto.app.ventana.escenario import Escenario
 from dj_auto.app.ventana.lateral import Avisos, Cola
 from dj_auto.app.ventana.proceso import Proceso, modulo
-from dj_auto.app.ventana.textos import frase
+from dj_auto.app.ventana.textos import breve, frase, opciones
 from dj_auto.app.ventana.trabajos import Edit, Mejoras, OtraPC
 
 MINIMO = QSize(1024, 680)
@@ -42,6 +42,8 @@ class Ventana(QMainWindow):
         self.setWindowIcon(es.icono())
         self.setMinimumSize(MINIMO)
         self.resize(1280, 800)
+        self.lado = QTimer(self, singleShot=True, interval=0)      # después de que la ventana termine de acomodarse
+        self.lado.timeout.connect(self._repartir_lado)
         self._armar(orden_agregar, orden_tareas)
         self._atajos()
         self.agrandar(self.puestos["texto"])
@@ -138,6 +140,8 @@ class Ventana(QMainWindow):
         self.voto.pasar.connect(lambda: self.fase == "entrenando" and self.motor.enviar("siguiente"))
         self.mandos.entrenar.connect(self.entrenar)
         self.mandos.repetir.connect(lambda: self.motor.enviar("repetir"))
+        self.avisos.cambio.connect(self.lado.start)
+        self.avisos.elegir.connect(lambda orden, datos: self.motor.enviar(orden, **datos))
         self.cola.quitar.connect(lambda n: self.motor.enviar("quitar", n=n))
         self.biblioteca.pedir_cancion.connect(lambda c: self.pedir(c["id"], c["id"]))
         self.biblioteca.pedir_genero.connect(lambda g: self.pedir(g))
@@ -178,6 +182,11 @@ class Ventana(QMainWindow):
     def _acomodar(self) -> None:
         self.avisos.acomodar(2 if self.height() >= 680 + 110 * self.escala else 1)
         self._cabecera()
+        self.lado.start()
+
+    def _repartir_lado(self) -> None:
+        """Una pregunta sobre un pedido se ve entera. Si no alcanza el espacio, la lista de pedidos espera a que se responda."""
+        self.cola.setVisible(self.avisos.repartir(self.columna.height(), self.cola.minimumHeight()))
 
     def _cabecera(self) -> None:
         """Con poco ancho, lo que está en marcha importa más que el nombre del programa, que ya está en el borde de la ventana."""
@@ -355,7 +364,8 @@ class Ventana(QMainWindow):
         elif evento == "aparatos" and self.ajustes:
             self.ajustes.poner_aparatos(x["lista"], x["elegido"])
         elif texto := frase(x):
-            self.avisos.poner(evento, texto)
+            hay = opciones(x)
+            self.avisos.poner(evento, texto, hay, breve(x) if hay else "")
 
     def _avanzar(self) -> None:
         """Un cálculo pesado puede dejar al motor callado unos segundos. La música sigue: los relojes de la pantalla también."""
@@ -376,6 +386,7 @@ class Ventana(QMainWindow):
         if antes != self.fase or not suena:
             self._mostrar()
         self.cola.poner(x.get("pedidos", []), x.get("ruta", []), self.fase == "sonando")
+        self.avisos.pedidos({p["n"] for p in x.get("pedidos", [])})
         marcas = {}
         if self.fase in ("sonando", "entrenando") and suena:
             nombres = {p["nombre"] for p in x["pedidos"]}

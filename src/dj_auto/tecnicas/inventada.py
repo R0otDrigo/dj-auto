@@ -40,10 +40,11 @@ def energia_capas(h: dict, desde: int, beats: int, extra_db: float = 0.0) -> np.
 class Buscador:
     """Busca la mejor receta. Población de recetas = volúmenes de batería y melodía de A y B por compás + compás del bajo."""
 
-    def __init__(self, pa, pb, antes: float, despues: float, ritmo: float, armonia: float, azar, buenas=(), malas=(), canta_a=0.0, canta_b=None, agudos=None):
+    def __init__(self, pa, pb, antes: float, despues: float, ritmo: float, armonia: float, azar, buenas=(), malas=(), canta_a=0.0, canta_b=None, agudos=None, armonia_voz=None):
         self.pa, self.pb, self.azar = pa, pb, azar
         self.puente = len(pa) - COLA
         self.ritmo, self.armonia = ritmo, armonia
+        self.armonia_voz = armonia if armonia_voz is None else armonia_voz   # la voz de A sobre las notas de B
         n = self.puente + COLA
         # Parte de cada compás en que suena la voz de cada una, ya decidida por el relevo
         self.canta_a = np.broadcast_to(np.asarray(canta_a, float), n)
@@ -81,7 +82,8 @@ class Buscador:
         salto = np.maximum(0, np.abs(np.diff(previo, axis=1)) - 2.0).mean(1)
         golpe = np.maximum(a[0], b[0]) / max(self.pa[:, 0].max(), self.pb[:, 0].max(), 1e-9)
         sin_ritmo = np.maximum(0, 0.3 - golpe).mean(1) / 0.3
-        choque = (np.minimum(a[2], b[2]) / total).mean(1) * (1.2 - self.armonia)
+        choque = ((np.minimum(a[2], b[2]) / total).mean(1) * (1.2 - self.armonia)
+                  + (np.minimum(a[3], b[1] + b[2]) / total).mean(1) * max(0.0, 0.85 - self.armonia_voz))
         doble = (NIVELES[v[:, 0]] * NIVELES[v[:, 2]]).mean(1) * (1.1 - self.ritmo)
         # Lo que el usuario pide: capas de una canción debajo de la otra
         parte = a.sum(0) / total
@@ -213,6 +215,24 @@ def falta_frase(h: dict) -> np.ndarray:
     return np.where(dentro, f[None, :, 1] - x[:, None], 0).max(1) * h["bpm"] / 60
 
 
+def esperar_poco(a, b, voz_a: np.ndarray, voz_b: np.ndarray, calla: int, fines: list[int], frases_b: np.ndarray, desde: int, ent: int, beat: float, cfg: dict):
+    """No hubo dónde cambiar de cantante. Si al callar A nadie canta por un rato largo, A sigue con sus frases siguientes.
+
+    `fines`: dónde termina cada frase de A en el puente. Devuelve dónde calla A y el volumen de cada voz.
+    """
+    total, mejor = len(voz_b), None
+    for fin in [calla, *(q for q in fines if q > calla)]:
+        sale = t.cambio(total, fin, False, int((0.04 if fin > calla else 0.008) * t.FS))
+        entra = t.voz_en_huecos(a, b, voz_a * sale, voz_b, desde, ent, beat, cfg)
+        canta = [p for p in frases_b if p >= fin - beat and p + beat / 4 < total and entra[int(p + beat / 4), 0] > 0.5]
+        espera = max(t.MUDO_S, (canta[0] - fin) / t.FS) if canta else np.inf
+        if mejor is None or espera < mejor[0]:
+            mejor = espera, fin, sale, entra
+        if espera <= t.MUDO_S:
+            break
+    return mejor[1:]
+
+
 def encuentro(tempo: np.ndarray, solo_b: float) -> np.ndarray:
     """Cuánto cambia el tempo de A para encontrarse con B. `tempo` = bpm de A / bpm de B - 1.
 
@@ -276,12 +296,10 @@ class Inventada(t.Tecnica):
         }
 
     def factores(self, a, b, m, largo):
-        entrada = np.where(t.salida_limpia(b), 1.0, 0.4)[None]
-        puente = 1 - 0.5 * t.voz_media(a, 0, largo)  # mejor si A deja de cantar sola
         # Si las dos se acercan, la diferencia que se nota es la mitad
         ritmo = m.ritmo + 0.4 * (np.exp(-((m.tempo / 2 / 0.05) ** 2)) - np.exp(-((m.tempo / 0.05) ** 2)))
         return {"ritmo": ritmo, "armonia": m.armonia, "frase": m.frase, "energia": m.energia,
-                "voz": 0.5 * entrada + 0.5 * puente[:, None]}
+                "voz": t.voz_seguida(a, b, largo, 1.0)}
 
     def viable(self, a, b, i, j, largo, cfg):
         k, kb, tope = int(a.huella["frag"][i]), int(b.huella["frag"][j]), cfg["reglas"]["tempo_max"]
@@ -342,20 +360,21 @@ class Inventada(t.Tecnica):
 
         # Las voces primero, porque la receta se arma alrededor de ellas
         termina = 0.0 if t.salida_posible(a.huella)[i] else float(falta_frase(a.huella)[i])
-        if not termina:
-            aqui = a.huella["tiempos"][k]
-            for p, q in a.huella["frases"]:   # la frase que A empezó justo antes no llega a sonar
-                if p + 0.06 < aqui < q - 0.06:
-                    ya[t.VOZ] *= t.cambio(total, int(en_salida(p)), False, int(0.03 * t.FS))
         # Si las notas chocan, la voz de B espera a la mitad
         desde = max(e.desde, ini if armonia >= 0.45 else int(marcas[puente // 2]))
-        sale, entra, e.canta = t.relevo(a, b, ya[t.VOZ], e.cruda[t.VOZ], desde, ent, paso, cfg)
+        sale, entra, e.canta = t.relevo(a, b, cruda[t.VOZ], e.cruda[t.VOZ], desde, ent, paso, cfg)
         if e.canta:
             calla_a = int(np.flatnonzero(sale[:, 0] < 1)[0]) if sale.min() < 1 else ent
         else:   # sin un buen lugar para el relevo, A solo termina la frase que ya empezó
-            calla_a = int(ini + termina * paso + 0.05 * t.FS) if termina else ini
-            sale = t.cambio(total, calla_a, False, int(0.04 * t.FS) if termina else int(0.008 * t.FS))
-            entra = t.voz_en_huecos(a, b, ya[t.VOZ] * sale, e.cruda[t.VOZ], desde, ent, paso, cfg)
+            primero = int(ini + termina * paso + 0.05 * t.FS) if termina else ini
+            fines = [int(en_salida(q) + 0.05 * t.FS) for _, q in a.huella["frases"] if q > a.huella["tiempos"][k]]
+            frases_b = np.interp(b.huella["frases"][:, 0] * t.FS, e.origen, e.destino, left=-np.inf, right=np.inf) if len(b.huella["frases"]) else np.zeros(0)
+            calla_a, sale, entra = esperar_poco(a, b, cruda[t.VOZ], e.cruda[t.VOZ], primero, [q for q in fines if q <= ent - paso / 2], frases_b, desde, ent, paso, cfg)
+            if calla_a == primero and not termina:
+                aqui = a.huella["tiempos"][k]
+                for p, q in a.huella["frases"]:   # A calla aquí: la frase que empezó justo antes no llega a sonar
+                    if p + 0.06 < aqui < q - 0.06:
+                        ya[t.VOZ] *= t.cambio(total, int(en_salida(p)), False, int(0.03 * t.FS))
         ya[t.VOZ] *= sale
         yb[t.VOZ] *= entra
         por_compas = lambda g: np.array([float(g[p:q].mean()) for p, q in zip(marcas[:-1], marcas[1:])])
@@ -363,7 +382,8 @@ class Inventada(t.Tecnica):
         cuatro = marcas[-1] - marcas[-5] if len(marcas) > 4 else int(16 * paso)
         brillo = (agudos_capas(cruda, marcas), agudos_capas(e.cruda, marcas),
                   min(db(agudos_capas(cruda, np.array([max(0, ini - cuatro), ini])).sum()), db(agudos_capas(e.cruda, np.array([ent, ent + cuatro])).sum())))
-        busca = Buscador(pa, pb, antes, despues, float(m.ritmo[i, j]), armonia, azar, buenas, malas, por_compas(sale), por_compas(entra), brillo)
+        busca = Buscador(pa, pb, antes, despues, float(m.ritmo[i, j]), armonia, azar, buenas, malas, por_compas(sale), por_compas(entra), brillo,
+                         float(m.armonia_voz[i, j]) if m.semitonos[i, j] == 0 else 0.0)
         v, bajo, nota = busca.buscar()
         filtro = sortea(FILTROS, "filtro", (0.65, 0.35))
         remate = sortea(REMATES, "remate", (0.2, 0.2, 0.1, 0.2, 0.2, 0.1))
@@ -441,8 +461,8 @@ class Inventada(t.Tecnica):
                               "experimento: esta receta no usa lo aprendido" if experimento else "") if x]
         if factor != 1:
             extras.append(f"A {'acelera' if factor > 1 else 'baja'} {abs(factor - 1) * 100:.0f} % poco a poco para encontrarse con B")
-        if termina:
-            extras.append(f"A termina de cantar su frase {termina:.0f} beats dentro del puente")
+        if calla_a > ini:
+            extras.append(f"A deja de cantar {(calla_a - ini) / paso:.0f} beats dentro del puente")
         return t.Mezcla(
             a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), a_golpes=cruda[0], b_golpes=e.cruda[0], inicio=ini, entrada=ent, fin=int(marcas[-1]), beat=paso,
             colocada=e, estirado=estirado, juntas=(max(ini, e.desde), int(marcas[-1])), uniones=sorted({ini, cambio_bajo, ent, ultimo} | (set(map(int, marcas)) if vuelta == "vuelta" else set())),

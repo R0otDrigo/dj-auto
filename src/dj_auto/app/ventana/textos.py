@@ -78,13 +78,34 @@ def tecnica(nombre: str) -> str:
 
 
 def _no_mezcla(d):
+    if d.get("igual"):
+        return f"Ni así se puede: {corto(d['pedido'])} no tiene por dónde entrar después de {corto(d['cancion'])}. Lo intentaré con la próxima canción."
     if d.get("intentos", 1) > 1:
-        return f"{d['pedido']} tampoco se puede mezclar bien con {d['cancion']}. Lo intentaré con la próxima. Si no quieres esperar, quita el pedido."
-    return f"{d['pedido']} no se puede mezclar bien con {d['cancion']}. Sigue en la lista y lo intentaré con la próxima canción."
+        return f"{corto(d['pedido'])} tampoco se puede mezclar bien con {corto(d['cancion'])}. Si no eliges nada, lo intentaré con la próxima canción."
+    return f"{corto(d['pedido'])} no se puede mezclar bien con {corto(d['cancion'])}. Si no eliges nada, lo intentaré con la próxima canción."
+
+
+def _no_combina(d):
+    gusto = "no te gustó ninguno" if not d["buenas"] else f"solo te {'gustó' if d['buenas'] == 1 else 'gustaron'} {d['buenas']}"
+    return f"{corto(d['pedido'])} puede sonar mal: de {d['total']} cambios entre {d['sale']} y {d['entra']} {gusto}. Si no eliges nada, busco la mejor forma de ponerla."
+
+
+def breve(d: dict) -> str:
+    """La misma pregunta para cuando hay poco espacio."""
+    return f"{corto(d['pedido'])} {'puede sonar mal' if d.get('codigo') == 'no_combina' else 'no combina'} ahora."
+
+
+def opciones(d: dict) -> list[tuple[str, str, dict]]:
+    """Qué puede hacer la persona con un pedido que no combina: (botón, orden para el motor, datos)."""
+    if d.get("codigo") not in ("no_mezcla", "no_combina") or not d.get("n"):
+        return []
+    r = [(f"Primero {corto(d['recomendada'])}", "antes", {"n": d["n"], "id": d["recomendada_id"]})] if d.get("recomendada") else []
+    return r + [("Ponerla igual", "igual", {"n": d["n"]})] * (not d.get("igual")) + [("Seguir sin el pedido", "quitar", {"n": d["n"]})]
 
 
 FRASES = {
     ("advertencia", "no_mezcla"): _no_mezcla,
+    ("advertencia", "no_combina"): _no_combina,
     ("advertencia", "no_existe"): lambda d: f"No encuentro \"{d['pedido']}\". Búscala en la lista de canciones.",
     ("advertencia", "varias"): lambda d: f"Hay {d['cuantas']} canciones con \"{d['pedido']}\". Elige una en la lista.",
     ("advertencia", "sin_preparar"): lambda d: f"{d['pedido']} todavía se está preparando. Podrás pedirla cuando termine.",

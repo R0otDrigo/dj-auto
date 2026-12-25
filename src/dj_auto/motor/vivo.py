@@ -14,11 +14,13 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from itertools import count
+from pathlib import Path
 
 import numpy as np
 
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
-from dj_auto.motor import aprender, guardadas
+from dj_auto.ficha import genero
+from dj_auto.motor import aprender, estilos, guardadas
 from dj_auto.motor.dj import DJ, Paso, Pedido, en_fase
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.salida import AJUSTES as DE_SALIDA
@@ -49,6 +51,9 @@ class PedidoVivo(Pedido):
     nombre: str = ""
     n: int = field(default_factory=count(1).__next__)
     intentos: int = 0       # canciones con las que no se dejó mezclar
+    igual: bool = False     # la persona la quiere aunque no combine
+    fallo: str = ""         # última canción con la que se buscó sin suerte
+    avisado: bool = False   # ya se advirtió que esos géneros casi nunca gustan juntos
 
     def __post_init__(self):
         self.nombre = self.nombre or self.texto
@@ -338,6 +343,15 @@ class Vivo(Calificable):
         """Olvida un pedido que todavía no suena."""
         self.entrada.put(("quitar", n))
 
+    def igual(self, n: int) -> None:
+        """Ese pedido entra aunque no combine."""
+        self.entrada.put(("igual", n))
+
+    def antes(self, n: int, texto: str, nombre: str = "") -> None:
+        """Pone otra canción delante de ese pedido, para llegar mejor a él."""
+        self.dj.bib.pedir(texto)     # si no existe, que falle aquí y no en el cálculo
+        self.entrada.put(("antes", n, PedidoVivo(round(self.linea.entregado / FS, 1), texto, nombre)))
+
     def ritmo(self, nombre: str) -> None:
         if nombre not in self.dj.cfg["dj"]["ritmos"]:
             raise ValueError(f"Ritmo desconocido: {nombre}")
@@ -385,7 +399,7 @@ class Vivo(Calificable):
         if not proxima and p:
             proxima = self._proxima(p, self.linea.falta_plan() + self._atraso() + p.paso.candidata.medidas["inicio"] / FS)
         listo = p.atendido if p else None
-        pedidos = [{"n": x.n, "nombre": x.nombre, "intentos": x.intentos,
+        pedidos = [{"n": x.n, "nombre": x.nombre, "intentos": x.intentos, "igual": x.igual,
                     "estado": "listo" if x is listo else "buscando" if x is self.atendiendo else "espera"} for x in self._pedidos()]
         fuera = {cancion.id if cancion else "", (proxima or {}).get("id")}
         n, voto = self._sonadas(), None
@@ -559,7 +573,19 @@ class Vivo(Calificable):
                 self.evento("advertencia", codigo="ya_viene", pedido=p.nombre)   # ya no hay tiempo de cambiarlo
                 continue
             self.pendientes.remove(p)
+            self.fallidos = [x for x in self.fallidos if x is not p]
+            if not self.fallidos:
+                self.dj.hacia = []     # ya nadie espera: no hace falta acercarse a nada
             self.no_antes = 0
+
+    def _al_igual(self, n: int) -> None:
+        for p in [x for x in self.pendientes if x.n == n]:
+            p.igual = True
+            self.fallidos = [x for x in self.fallidos if x is not p]
+
+    def _al_antes(self, n: int, nuevo: PedidoVivo) -> None:
+        if not any(x.texto == nuevo.texto for x in self.pendientes):
+            self.pendientes.insert(next((k for k, x in enumerate(self.pendientes) if x.n == n), len(self.pendientes)), nuevo)
 
     def _al_ritmo(self, nombre: str) -> None:
         self.dj.cfg["dj"]["ritmo"] = nombre
@@ -648,8 +674,11 @@ class Vivo(Calificable):
             return
         # Dos pedidos seguidos: el primero suena lo mínimo antes de dar paso al segundo
         en_cola = self.entro_por_pedido and pedido.segundo <= self.pasos[-1]["en_sesion"][1]
+        desde = max(libre, normal[0]) if en_cola else libre
+        self._advertir(pedido, fichas, desde, tope)
+        como = {"igual": True, "probado": pedido.fallo == e.a.id} if getattr(pedido, "igual", False) else {}
         self.atendiendo = pedido
-        paso = self._buscar(False, lambda: self.dj.paso_pedido(e, fichas, max(libre, normal[0]) if en_cola else libre, tope))
+        paso = self._buscar(False, lambda: self.dj.paso_pedido(e, fichas, desde, tope, **como))
         self.atendiendo = None
         if paso and self._programar(paso, pedido, self.dj.bib.generos()[nuevo]):
             return
@@ -657,7 +686,28 @@ class Vivo(Calificable):
             self.fallidos.append(pedido)
             self.tardes, pedido.intentos = 0, getattr(pedido, "intentos", 0) + 1
             self.avisar(f"  ADVERTENCIA: '{nombre}' no se puede mezclar bien con {e.a.nombre}. Queda anotado y se intenta con la siguiente")
-            self.evento("advertencia", codigo="no_mezcla", pedido=nombre, n=getattr(pedido, "n", 0), cancion=e.a.nombre, intentos=pedido.intentos)
+            pedido.fallo = e.a.id
+            self.evento("advertencia", codigo="no_mezcla", pedido=nombre, n=getattr(pedido, "n", 0), cancion=e.a.nombre, intentos=pedido.intentos, igual=bool(como),
+                        **self._recomendada(fichas, desde, tope))
+
+    def _advertir(self, pedido: Pedido, fichas: list[dict], desde: float, tope: float) -> None:
+        """Los votos dicen que esos géneros casi nunca gustan juntos: se avisa antes, y se sigue buscando porque lo pidieron."""
+        sale, entra = getattr(self.e.a, "genero", ""), genero(fichas[0]) if "ruta" in fichas[0] else ""
+        votos = None if getattr(pedido, "avisado", True) or pedido.igual else estilos.choca(self.dj.cfg, sale, entra)
+        if votos:
+            pedido.avisado = True
+            self.avisar(f"  ADVERTENCIA: {sale} con {entra} gustó {votos[0]} de {votos[1]} veces. Puede sonar mal")
+            self.evento("advertencia", codigo="no_combina", pedido=pedido.nombre, n=pedido.n, cancion=self.e.a.nombre, sale=sale, entra=entra, buenas=votos[0], total=votos[1],
+                        **self._recomendada(fichas, desde, tope))
+
+    def _recomendada(self, fichas: list[dict], desde: float, tope: float) -> dict:
+        """Otra canción que ayudaría a llegar a lo pedido, si la hay."""
+        try:
+            f = self.dj.recomendar(self.e, fichas, desde, tope)
+        except Exception as x:   # es una ayuda: no debe estorbar al pedido
+            self.avisar(f"  No se pudo recomendar otra ({type(x).__name__}: {x})")
+            f = None
+        return {"recomendada": Path(f.get("ruta", f["id"])).stem, "recomendada_id": f["id"]} if f else {}
 
     def _para_saltar(self, libre: float, tope: float) -> None:
         e, plan = self.e, self.linea.plan
@@ -736,6 +786,9 @@ def atender(vivo: Vivo, lineas) -> None:
             vivo.guardar()
         elif texto.lower() == "siguiente":
             vivo.siguiente()
+        elif texto.lower() == "igual":     # el último que no combinó
+            for p in vivo.fallidos[-1:]:
+                vivo.igual(p.n)
         elif texto:
             vivo.pedir(texto)
     vivo.salir()

@@ -251,6 +251,44 @@ def test_estado_pedidos_y_advertencias(servicio):
     assert esperar(lambda: servicio.ultimo()["cancion"]["id"] == "c", 20)
 
 
+def test_opciones_para_un_pedido_que_no_combina(servicio):
+    empezar(servicio)
+    dj, llamadas = servicio.vivo.dj, []
+    normal = dj.paso_pedido
+
+    def paso_pedido(e, fichas, desde, tope, **como):
+        llamadas.append((fichas[0]["id"], como))
+        return normal(e, [{"id": "d", "g": "x"}], desde, tope) if como.get("igual") else normal(e, fichas, desde, tope)
+
+    dj.paso_pedido = paso_pedido
+    dj.recomendar = lambda e, fichas, desde, tope: {"id": "c", "ruta": "y/01 - Grupo C - Tema c.mp3"}
+    servicio.orden("pedir", texto="Z")
+    assert esperar(lambda: servicio.busca(evento="advertencia", codigo="no_mezcla"), 10)
+    a = servicio.busca(evento="advertencia", codigo="no_mezcla")[0]
+    assert (a["recomendada"], a["recomendada_id"], a["igual"]) == ("Grupo C - Tema c", "c", False)
+    # La recomendada va delante y el pedido no se pierde
+    servicio.orden("antes", n=a["n"], id="c")
+    assert esperar(lambda: [x["nombre"] for x in servicio.ultimo()["pedidos"]][:2] == ["Grupo C - Tema c", "z"], 5)
+    assert esperar(lambda: servicio.ultimo()["cancion"]["id"] == "c", 20)
+    # Con la canción nueva tampoco combina: la quieren igual
+    assert esperar(lambda: len(servicio.busca(evento="advertencia", codigo="no_mezcla")) == 2, 20)
+    servicio.orden("igual", n=a["n"])
+    assert esperar(lambda: llamadas[-1] == ("d", {"igual": True, "probado": True}), 10)
+    assert esperar(lambda: servicio.ultimo()["cancion"]["id"] == "d", 20) and not servicio.ultimo()["pedidos"]
+
+
+def test_se_avisa_antes_si_los_generos_casi_nunca_gustan_juntos(servicio, monkeypatch):
+    empezar(servicio)
+    monkeypatch.setattr("dj_auto.motor.vivo.estilos.choca", lambda cfg, a, b: (0, 7) if {a, b} == {"x", "Y"} else None)
+    fichas = servicio.vivo.dj.bib.fichas
+    next(f for f in fichas if f["id"] == "c").update(ruta="Y/c.mp3")
+    servicio.orden("pedir", texto="Y")
+    assert esperar(lambda: servicio.busca(evento="advertencia", codigo="no_combina"), 10)
+    a = servicio.busca(evento="advertencia", codigo="no_combina")
+    assert len(a) == 1 and (a[0]["sale"], a[0]["entra"], a[0]["buenas"], a[0]["total"]) == ("x", "Y", 0, 7)
+    assert esperar(lambda: servicio.ultimo()["cancion"]["id"] == "c", 20)     # lo pidieron: se pone igual
+
+
 def test_votar_una_transicion_con_comentario(servicio, tmp_path):
     empezar(servicio)
     servicio.orden("votar", numero=1, buena=True)

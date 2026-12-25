@@ -9,7 +9,8 @@ from test_motor import CFG, FS, detector, falsa, pareja  # noqa: F401
 from dj_auto.huella import ganchos
 from dj_auto.huella.calcular import ataques
 from dj_auto.motor import estirar, medir, mezclar
-from dj_auto.tecnicas.inventada import cambio_real, COLA, Buscador, falta_frase
+from dj_auto.tecnicas import base
+from dj_auto.tecnicas.inventada import cambio_real, COLA, Buscador, esperar_poco, falta_frase
 
 
 def buscador(semilla, **k):
@@ -62,6 +63,47 @@ def test_a_termina_su_frase_sobre_el_puente(pareja):  # noqa: F811
     otra = h | {"frases": np.array([[x[i] - 2.0, x[i] + 1.5]])}
     assert falta_frase(otra)[i] == pytest.approx(1.5 * h["bpm"] / 60, abs=0.05)
     assert falta_frase(otra)[i + 6] == 0 and (k is None or beats.max() < 8)
+
+
+def test_a_sigue_cantando_si_nadie_mas_canta():
+    """Queja del usuario: un rato largo sin voz al mezclar. B no canta hasta después de entrar y A callaba al empezar el puente."""
+    from types import SimpleNamespace
+
+    beat, total = FS / 2, 30 * FS
+    canta = lambda *tramos: sum((np.sin(np.arange(total) * 0.05)[:, None].repeat(2, 1) * ((np.arange(total) >= p * FS) & (np.arange(total) < q * FS))[:, None] for p, q in tramos)).astype(np.float32) * 0.3
+    h = {"voz_umbral": -40.0, "lufs": -14.0}
+    a, b = SimpleNamespace(huella=h), SimpleNamespace(huella=h)
+    va, vb = canta((0, 5.9), (6.2, 9), (9.5, 12.5), (13, 15)), canta((16.5, 25))
+    prueba = lambda fines, frases_b=(16.5 * FS,): esperar_poco(a, b, va, vb, 6 * FS, [int(x * FS) for x in fines], np.array(frases_b), 6 * FS, 16 * FS, beat, CFG)
+    fin, sale, entra = prueba((9, 12.5, 15))
+    assert fin == int(12.5 * FS)                                  # la primera frase que deja menos de `MUDO_S` de espera, no todas
+    assert sale[12 * FS, 0] == 1 and sale[13 * FS, 0] == 0 and entra[17 * FS, 0] == 1
+    assert prueba((9,))[0] == 9 * FS                              # si no alcanza, lo más que se pueda
+    assert prueba(())[0] == 6 * FS and prueba((9, 15), ())[0] == 6 * FS     # sin más frases, o si B es instrumental, calla donde iba a callar
+    assert base.MUDO_S == 6
+
+
+def test_una_frase_que_arranca_justo_antes_no_deja_muda_a_toda_la_cancion():
+    """TQG con Hawái: A empezó una frase 2 beats antes del puente. Por callar esa, callaban también las cinco siguientes: 16 s sin nadie."""
+    a, b = falsa("a", 96, (), 1, uno=3), falsa("b", 100, (0, 2, 4, 6), 2, uno=3)
+    x, frases = a.huella["tiempos"][a.huella["frag"]], a.huella["frases"]
+    arranca = ((frases[None, :, 0] + 0.06 < x[:, None]) & (x[:, None] < frases[None, :, 1] - 0.06)).any(1) & base.salida_posible(a.huella)
+    candidatas, _, m = mezclar.generar(a, b, CFG)
+    probadas = [c for c in candidatas if c.tecnica.nombre == "inventada" and arranca[c.i]][:3]
+    assert probadas
+    for c in probadas:
+        r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
+        de_b = int(np.argmax(np.abs(r.b[base.VOZ]).max(1) > 0.005))         # la primera palabra de B; sus pausas de después son suyas
+        de_a = int(np.flatnonzero(np.abs(r.a[base.VOZ, :de_b]).max(1) > 0.005)[-1])
+        assert de_a > r.inicio + 2 * r.beat and (de_b - de_a) / FS <= base.MUDO_S, r.notas
+
+
+def test_la_melodia_de_b_no_tapa_a_quien_sigue_cantando():
+    n = 8 + COLA
+    pa, pb = np.tile([1.0, 0.5, 0.8, 1.0], (n, 1)), np.tile([0.9, 0.5, 0.9, 0.6], (n, 1))
+    canta = np.r_[np.ones(5), np.zeros(n - 5)]
+    suena = lambda va: np.mean([Buscador(pa, pb, 2.5, 2.8, 0.7, 0.3, np.random.default_rng(s), canta_a=canta, armonia_voz=va).buscar()[0][3, :5].mean() for s in range(12)])
+    assert suena(0.1) < suena(0.85) - 0.2     # si las notas chocan con la voz de A, la melodía de B espera más
 
 
 def test_las_dos_acercan_su_tempo(detector):  # noqa: F811

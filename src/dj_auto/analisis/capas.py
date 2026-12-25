@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -49,14 +50,32 @@ def existen(carpeta: Path) -> bool:
 
 
 def guardar(carpeta: Path, capas: np.ndarray) -> None:
-    """Escribe con nombre temporal para que un corte no deje capas a medias."""
+    """Escribe con nombre temporal para que un corte no deje capas a medias. Comprimir es lento: las cuatro a la vez."""
     carpeta.mkdir(parents=True, exist_ok=True)
-    # Una capa sola puede pasar de 1 aunque la mezcla no lo haga: se guarda a la mitad
-    for nombre, x in zip(CAPAS, capas):
+
+    def una(nombre: str, x: np.ndarray) -> None:
+        # Una capa sola puede pasar de 1 aunque la mezcla no lo haga: se guarda a la mitad
         temporal = carpeta / f"{nombre}.tmp.flac"
         sf.write(temporal, np.clip(x * 0.5, -1, 1), FS, subtype="PCM_24")
         temporal.replace(carpeta / f"{nombre}.flac")
 
+    with ThreadPoolExecutor(len(CAPAS)) as hilos:
+        list(hilos.map(una, CAPAS, capas))
+
 
 def leer(carpeta: Path) -> np.ndarray:
-    return np.stack([sf.read(carpeta / f"{c}.flac", dtype="float32")[0] for c in CAPAS]) * 2
+    """Las cuatro a la vez y directo a su lugar: sin copias intermedias, que en una canción son cientos de MB."""
+    info = [sf.info(carpeta / f"{c}.flac") for c in CAPAS]
+    if len({(x.frames, x.channels) for x in info}) != 1:
+        raise OSError(f"las capas de {carpeta.parent.name} no miden lo mismo")
+    r = np.empty((len(CAPAS), info[0].frames, info[0].channels), np.float32)
+
+    def una(k: int) -> None:
+        with sf.SoundFile(carpeta / f"{CAPAS[k]}.flac") as f:
+            if len(f.read(out=r[k])) != info[k].frames:
+                raise OSError(f"{CAPAS[k]}.flac está incompleto en {carpeta.parent.name}")
+        r[k] *= 2
+
+    with ThreadPoolExecutor(len(CAPAS)) as hilos:
+        list(hilos.map(una, range(len(CAPAS))))
+    return r

@@ -12,14 +12,19 @@ from dj_auto.ficha import artista_titulo
 
 TINTA_DE = {"advertencia": es.NARANJA, "error": es.CORAL, "aviso": es.ALTO}
 DURAN_S = {"aviso": 9, "advertencia": 60, "error": 3600}
+ORDEN = "error", "pregunta", "advertencia", "aviso"      # de arriba hacia abajo
 
 
 class Tarjeta(QFrame):
     cerrada = Signal(object)
+    elegida = Signal(object, str, dict)     # esta tarjeta, la orden para el motor y sus datos
 
-    def __init__(self, tipo: str, texto: str):
+    def __init__(self, tipo: str, texto: str, opciones: list[tuple[str, str, dict]] = (), breve: str = ""):
         super().__init__()
-        self.tipo, self.texto, self.nace = tipo, texto, time.monotonic()
+        self.tipo, self.texto, self.breve, self.nace = tipo, texto, breve or texto, time.monotonic()
+        self.puesto = ORDEN.index("pregunta" if opciones else tipo)
+        self.pedido, self.vista = opciones[0][2]["n"] if opciones else 0, False    # `vista`: el pedido ya apareció en la lista
+        self.botones: list[QPushButton] = []
         letra = es.PAPEL if tipo == "aviso" else es.NEGRO
         self.setStyleSheet(f"Tarjeta {{ background: {TINTA_DE[tipo]}; border-radius: 6px; }} QLabel {{ color: {letra}; }}"
                            f"QPushButton {{ background: transparent; border: 2px solid transparent; color: {letra}; padding: 0 6px; }}"
@@ -27,14 +32,26 @@ class Tarjeta(QFrame):
         fuera, dentro = QHBoxLayout(self), QVBoxLayout()
         fuera.setContentsMargins(14, 10, 8, 11)
         dentro.setSpacing(1)
-        if tipo != "aviso":
+        if tipo != "aviso" and not opciones:
             cabeza = QLabel("Atención" if tipo == "advertencia" else "Hay un problema")
             cabeza.setStyleSheet("font-weight: 700;")
             dentro.addWidget(cabeza)
-        cuerpo = QLabel(texto)
+        self.cuerpo = cuerpo = QLabel(texto)
         cuerpo.setWordWrap(True)
         cuerpo.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         dentro.addWidget(cuerpo)
+        for k, (dice, orden, datos) in enumerate(opciones):
+            b = QPushButton()
+            b.setAccessibleName(dice)
+            b.setToolTip(dice)
+            b.setProperty("dice", dice)
+            b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)     # el ancho lo manda la columna, no el título
+            b.setStyleSheet(f"QPushButton {{ background: {es.NEGRO if k == 0 else 'transparent'}; color: {es.PAPEL if k == 0 else letra}; border: 2px solid {es.NEGRO};"
+                            f" border-radius: 5px; padding: 3px 8px; font-weight: 600; }} QPushButton:hover, QPushButton:focus {{ border-color: {es.PAPEL}; }}")
+            b.clicked.connect(lambda _, o=orden, d=datos: self.elegida.emit(self, o, d))
+            dentro.addSpacing(8 if k == 0 else 4)
+            dentro.addWidget(b)
+            self.botones.append(b)
         quita = QPushButton("×")
         quita.setAccessibleName("Cerrar aviso")
         quita.setToolTip("Cerrar")
@@ -43,9 +60,37 @@ class Tarjeta(QFrame):
         fuera.addWidget(quita, 0, Qt.AlignmentFlag.AlignTop)
         self.setAccessibleName(texto)
 
+    def resizeEvent(self, ev) -> None:
+        super().resizeEvent(ev)
+        self._acortar()
+
+    def _acortar(self) -> None:
+        for b in self.botones:     # un título largo se acorta: entero queda al pasar el mouse
+            b.setText(b.fontMetrics().elidedText(b.property("dice"), Qt.TextElideMode.ElideRight, max(40, b.width() - 24)))
+
+    def medir(self, ancho: int, alto: int) -> int:
+        """Alto que ocupa. Una pregunta se dice más corta si no cabe: los botones tienen que verse enteros."""
+        self.setMinimumHeight(0)
+        self._acortar()
+        for texto in dict.fromkeys((self.texto, self.breve)):
+            self.cuerpo.setText(texto)
+            self.cuerpo.setToolTip(self.texto if texto != self.texto else "")
+            self.layout().invalidate()
+            quiere = self.layout().totalHeightForWidth(ancho)
+            if quiere <= alto:
+                break
+        self.setMinimumHeight(min(quiere, alto))
+        return quiere
+
 
 class Avisos(QWidget):
-    """Primero lo importante y luego lo más nuevo. Una advertencia se queda un minuto; un aviso simple, unos segundos."""
+    """Primero lo importante y luego lo más nuevo. Una advertencia se queda un minuto; un aviso simple, unos segundos.
+
+    La que ofrece opciones para un pedido se queda mientras ese pedido espere.
+    """
+
+    elegir = Signal(str, dict)
+    cambio = Signal()       # entró o salió una tarjeta: la columna se reparte otra vez
 
     def __init__(self):
         super().__init__()
@@ -58,17 +103,42 @@ class Avisos(QWidget):
         self.reloj.timeout.connect(self._limpiar)
         self.hide()
 
-    def poner(self, tipo: str, texto: str) -> None:
-        for t in [t for t in self.tarjetas if t.texto == texto]:
-            self.quitar(t)
-        t = Tarjeta(tipo, texto)
+    def poner(self, tipo: str, texto: str, opciones: list[tuple[str, str, dict]] = (), breve: str = "") -> None:
+        t = Tarjeta(tipo, texto, opciones, breve)
+        for x in [x for x in self.tarjetas if x.texto == texto or t.pedido and x.pedido == t.pedido]:
+            self.quitar(x)
         t.cerrada.connect(self.quitar)
-        lugar = 0 if tipo != "aviso" else sum(x.tipo != "aviso" for x in self.tarjetas)
+        t.elegida.connect(self._elegir)
+        lugar = sum(x.puesto < t.puesto for x in self.tarjetas)
         self.tarjetas.insert(lugar, t)
         self.v.insertWidget(lugar, t)
         self.show()
         self.acomodar(self.caben)
         self.reloj.start()
+        self.cambio.emit()
+
+    def repartir(self, alto: int, lista: int) -> bool:
+        """Con una pregunta abierta, ella va primero. Devuelve si debajo todavía cabe la lista de pedidos, que pide `lista`."""
+        if not any(t.pedido for t in self.tarjetas):
+            return True
+        for t in [t for t in self.tarjetas if t.tipo == "aviso"]:
+            self.quitar(t)
+        usado = 0
+        for t in self.tarjetas:
+            usado += t.medir(self.width(), alto - usado) + 8
+        return usado + lista + 4 <= alto
+
+    def _elegir(self, t: Tarjeta, orden: str, datos: dict) -> None:
+        self.quitar(t)
+        self.elegir.emit(orden, datos)
+
+    def pedidos(self, quedan: set[int]) -> None:
+        """Lo que se preguntó por un pedido que ya entró o se quitó deja de tener sentido."""
+        for t in [t for t in self.tarjetas if t.pedido]:
+            if t.pedido in quedan:
+                t.vista = True
+            elif t.vista:
+                self.quitar(t)
 
     def acomodar(self, caben: int) -> None:
         """En una ventana baja solo cabe uno: así los pedidos siguen a la vista."""
@@ -82,13 +152,14 @@ class Avisos(QWidget):
             self.v.removeWidget(t)
             t.hide()
             t.deleteLater()
+            self.cambio.emit()
         self.setVisible(bool(self.tarjetas))
         if not self.tarjetas:
             self.reloj.stop()
 
     def _limpiar(self) -> None:
         for t in list(self.tarjetas):
-            if time.monotonic() - t.nace > DURAN_S[t.tipo]:
+            if not t.pedido and time.monotonic() - t.nace > DURAN_S[t.tipo]:
                 self.quitar(t)
 
 
@@ -155,6 +226,8 @@ class Cola(QWidget):
         que = {"listo": "Lista para entrar", "buscando": "Buscando cómo mezclarla"}.get(p["estado"], "Esperando su turno")
         if p["estado"] == "espera" and p["intentos"]:
             que = "No combinó con la que suena. Va con la próxima"
+        if p.get("igual") and p["estado"] != "listo":
+            que = "La pondré aunque no combine"
         v.addWidget(_corta(p["nombre"], fuerte=True))
         v.addWidget(_corta(que, True))
         b = es.marcar(QPushButton("Quitar"), plano=True)

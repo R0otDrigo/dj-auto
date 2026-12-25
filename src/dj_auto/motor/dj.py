@@ -473,10 +473,15 @@ class DJ:
         desde = max(libre, min(e.entro + menos, tope - 45) if p else e.entro + menos)
         return libre, (desde, min(tope, desde + mas - menos)), tope
 
-    def paso_pedido(self, e: Estado, fichas: list[dict], desde: float, tope: float) -> Paso | None:
-        """Entra pronto. Si no hay mezcla válida, se busca un poco más lejos antes de rendirse."""
+    def paso_pedido(self, e: Estado, fichas: list[dict], desde: float, tope: float, igual: bool = False, probado: bool = False) -> Paso | None:
+        """Entra pronto. Si no hay mezcla válida, se busca un poco más lejos antes de rendirse.
+
+        `igual`: la persona ya sabe que no combina y la quiere de todos modos. `probado`: con la que suena ya se buscó y no hubo.
+        """
         atender = self.cfg["dj"]["atender_s"]
         lejos = 2.5 * atender
+        if probado:
+            return self._igual(e, fichas, desde, tope)
         paso = self.repetir(e.a, fichas, desde, min(tope, desde + atender), e.g)
         if paso:
             self.hacia = []
@@ -489,8 +494,32 @@ class DJ:
             if paso:
                 self.hacia = []
                 return paso
+        if igual:
+            return self._igual(e, fichas, desde, tope)
         # La siguiente canción se elige para que sirva de puente hacia lo pedido
         self.hacia = fichas
+        return None
+
+    def _igual(self, e: Estado, fichas: list[dict], desde: float, tope: float) -> Paso | None:
+        """Lo pedido entra aunque los ritmos no calcen: un ritmo le pasa el turno al otro."""
+        cerca = min(tope, desde + 2.5 * self.cfg["dj"]["atender_s"])
+        paso = self.rescatar(e, [fichas], desde, cerca) or (self.rescatar(e, [fichas], cerca, tope) if cerca < tope else None)
+        self.hacia = [] if paso else fichas
+        return paso
+
+    def recomendar(self, e: Estado, pedidas: list[dict], desde: float, tope: float) -> dict | None:
+        """Una canción que sí se lleva con la que suena y deja más cerca de lo pedido. Solo compara: todavía no arma la mezcla."""
+        fuera, antes = {f["id"] for f in pedidas} | {e.a.id}, self.hacia
+        self.hacia = pedidas
+        try:
+            for f in self.opciones(e.a, [f for f in self.bib.fichas if f["id"] not in fuera])[:4]:
+                if self.interrumpir([]):
+                    return None
+                b = self.probar(f, float(e.a.huella["bpm"]))
+                if b is not None and generar(e.a, b, _con(self.cfg, e.a, desde, tope), True, False)[0]:
+                    return f
+        finally:
+            self.hacia = antes
         return None
 
     def rescatar(self, e: Estado, opciones: list[list[dict]], desde: float, tope: float) -> Paso | None:

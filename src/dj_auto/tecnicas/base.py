@@ -13,6 +13,7 @@ from dj_auto.huella.voz import en_frase
 from dj_auto.motor.estirar import FS, deformar
 
 BATERIA, BAJO, MELODIA, VOZ = range(4)
+MUDO_S = 6.0                # segundos sin nadie cantando que no molestan; con más, la unión pierde puntos
 
 
 @dataclass
@@ -110,6 +111,27 @@ def voz_media(h: dict, desde: int, hasta: int) -> np.ndarray:
     n = len(h["voz_beat"])
     x, y = np.clip(h["frag"] + desde, 0, n), np.clip(h["frag"] + hasta, 0, n)
     return (s[y] - s[x]) / np.maximum(1, y - x)
+
+
+def sin_cantante(a: dict, b: dict, largo: int, base: float) -> np.ndarray:
+    """Segundos que pasarían sin que nadie cante, por cada salida de A y entrada de B. `base`: parte del puente donde A aún puede cantar."""
+    if not len(a["frases"]) or not len(b["frases"]):
+        return np.full((len(a["frag"]), len(b["frag"])), MUDO_S)     # en lo instrumental no falta nadie
+    en_beats = lambda h, x: np.interp(x, h["tiempos"], np.arange(len(h["tiempos"])))
+    fines, inicios = en_beats(a, a["frases"][:, 1]), np.r_[en_beats(b, b["frases"][:, 0]), np.inf]
+    ka, kb = a["frag"].astype(float), b["frag"].astype(float)
+    n = np.searchsorted(fines, ka + base * largo, side="right") - 1
+    calla = np.where(n >= 0, np.maximum(0, fines[np.maximum(n, 0)] - ka), 0.0)
+    # Si B no tiene música antes de su entrada, su voz espera a quedar al frente
+    desde = np.where(kb >= largo, kb - largo, kb - 2)[None] + np.where(kb >= largo, 1.0, 0.0)[None] * np.maximum(calla, largo / 4)[:, None]
+    canta = np.minimum(inicios[np.searchsorted(inicios, desde - 0.25)] - (kb[None] - largo), largo + 64)
+    return np.maximum(0, canta - calla[:, None]) * 60 / a["bpm"]
+
+
+def voz_seguida(a: dict, b: dict, largo: int, base: float) -> np.ndarray:
+    """Factor de la voz: B entra al inicio de una frase y el rato sin cantante es corto."""
+    entrada = np.where(salida_limpia(b), 1.0, 0.5)[None]
+    return 0.2 + 0.8 * entrada * np.exp(-np.maximum(0, sin_cantante(a, b, largo, base) - MUDO_S) / 12)
 
 
 def cabe(h: dict, antes: int, despues: int) -> np.ndarray:

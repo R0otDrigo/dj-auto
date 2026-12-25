@@ -138,3 +138,8 @@
 {"fecha": "2026-12-24T18:30:20", "sesion": "entrenar-20261224-182552", "archivo": "3-relevo-de-bases.wav", "nota": "buena", "comentario": "", "errores": []}
 {"fecha": "2026-12-24T18:30:50", "sesion": "entrenar-20261224-182552", "archivo": "4-fusión-con-la-voz-de-A.wav", "nota": "mala", "comentario": "", "errores": []}
 {"fecha": "2026-12-24T18:31:06", "sesion": "entrenar-20261224-182552", "archivo": "5-fusión-por-pistas.wav", "nota": "mala", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T19:07:03", "sesion": "entrenar-20261224-190018", "archivo": "1-fusión-por-pistas.wav", "nota": "buena", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T19:07:35", "sesion": "entrenar-20261224-190018", "archivo": "2-relevo-de-bases.wav", "nota": "buena", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T19:08:00", "sesion": "entrenar-20261224-190018", "archivo": "3-fusión-con-la-voz-de-A.wav", "nota": "mala", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T19:08:44", "sesion": "entrenar-20261224-190018", "archivo": "4-inventada.wav", "nota": "buena", "comentario": "", "errores": []}
+{"fecha": "2026-12-24T19:09:14", "sesion": "entrenar-20261224-190018", "archivo": "5-fusión-por-pistas.wav", "nota": "buena", "comentario": "", "errores": []}

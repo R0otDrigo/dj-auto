@@ -222,3 +222,23 @@ def test_de_una_cancion_sin_pulso_claro_se_sale_sin_juntar_los_ritmos(detector, 
     e = dj_mod.Estado(canciones[1], 1.0, dj.bib.fichas)
     otro = dj.paso_normal(e, *dj.ventana(e)[1:])
     assert "rescate" not in otro.candidata.medidas and dj.sin_pulso == {"a"} and otro.b.id != "a"
+
+
+def test_un_pedido_que_no_combina_se_puede_poner_igual_y_se_recomienda_otra(detector, monkeypatch):  # noqa: F811
+    cfg = copy.deepcopy(CFG)
+    cfg["dj"] |= {"minimo_s": 30, "maximo_s": 70, "resto_b_s": 60, "opciones": 1, "ritmo": None}
+    canciones = [falsa("a", 96, (3,), 1), falsa("b", 100, (0, 2, 4, 6), 2), falsa("c", 98, (1, 5), 3), falsa("d", 97, (2, 4), 4)]
+    dj = DJ.__new__(DJ)
+    dj.cfg, dj.detector, dj.avisar, dj.bib = cfg, detector, lambda *_: None, BibliotecaFalsa(canciones)
+    dj.azar, dj.historial, dj.tocadas, dj.rechazos = np.random.default_rng(1), [], [], 0
+    real = dj_mod.medir.medir
+    monkeypatch.setattr(dj_mod.medir, "medir", lambda m, a, b, *r: real(m, a, b, *r) | ({"separacion_ms": 90.0} if b.id == "c" else {}))
+    e = dj.empezar("a")
+    libre, normal, tope = dj.ventana(e)
+    pedida = [f for f in dj.bib.fichas if f["id"] == "c"]
+    assert dj.paso_pedido(e, pedida, normal[0], tope) is None and dj.hacia == pedida     # por defecto se respeta el ritmo
+    paso = dj.paso_pedido(e, pedida, normal[0], tope, igual=True, probado=True)
+    assert paso.b.id == "c" and paso.candidata.tecnica.nombre == "relevo de bases" and paso.candidata.medidas["rescate"] and dj.hacia == []
+    f = dj.recomendar(e, pedida, normal[0], tope)
+    assert f["id"] in ("b", "d") and dj.hacia == []
+    assert dj.recomendar(e, dj.bib.fichas, normal[0], tope) is None      # si pidieron de todo, no queda otra que recomendar

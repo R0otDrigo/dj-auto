@@ -14,6 +14,7 @@ def main() -> None:
     sub = p.add_subparsers(dest="orden", required=True)
     a = sub.add_parser("analizar", help="analiza las canciones nuevas de musica/")
     a.add_argument("--max", type=int, help="solo las primeras N canciones")
+    a.add_argument("--genero", help="solo las de este género")
     a.add_argument("--perfil", choices=["auto", "potente", "medio", "basico"])
     a.add_argument("--repetir", action="store_true", help="vuelve a analizar todo")
     r = sub.add_parser("revisar", help="abre la página para escuchar y corregir")
@@ -81,9 +82,11 @@ def main() -> None:
 
     if args.orden == "analizar":
         from dj_auto.ajustes import leer
-        from dj_auto.proceso import analizar, reunir
+        from dj_auto.ficha import plano
+        from dj_auto.proceso import analizar, genero_de, reunir
 
-        errores = analizar(cfg, args.max, args.perfil, args.repetir, archivos=reunir(cfg, leer()["fuentes"]))["errores"]
+        archivos = [x for x in reunir(cfg, leer()["fuentes"]) if not args.genero or plano(genero_de(x)) == plano(args.genero)]
+        errores = analizar(cfg, args.max, args.perfil, args.repetir, archivos=archivos)["errores"]
         from dj_auto.analisis import estructura, palabras
         from dj_auto.config import carpeta
         from dj_auto.ficha import Biblioteca

@@ -11,7 +11,7 @@ from pathlib import Path
 from dj_auto import audio as au
 from dj_auto.analisis import clics, correccion
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
-from dj_auto.ficha import Biblioteca
+from dj_auto.ficha import Biblioteca, genero as genero_guardado
 
 
 def ruta_clics(cfg: dict, ficha: dict) -> Path:
@@ -68,11 +68,17 @@ def reunir(cfg: dict, fuentes: list[dict] = ()) -> list[tuple[Path, str, str | N
     return list(r.values())
 
 
+def genero_de(x: tuple) -> str:
+    """El género de una canción de `reunir` que todavía no se analiza."""
+    return str(x[2] or genero_guardado({"ruta": x[1]}))
+
+
 def analizar(cfg: dict, maximo: int | None = None, perfil_pedido: str | None = None, repetir: bool = False, avisar=print,
              archivos: list[tuple[Path, str, str | None]] | None = None, completa: bool = False, paso=lambda *_: None) -> dict:
     """`completa`: también separa los instrumentos y mide la canción, para que quede lista para la fiesta.
 
     `paso(numero, total, ruta, etapa)` se llama antes de cada etapa: ritmo, capas y lista.
+    `archivos` puede decidir sobre la marcha cuál sigue: solo se recorre una vez.
     """
     from dj_auto.analisis.beats import DetectorBeats
     from dj_auto.modelos import asegurar_beats
@@ -88,7 +94,7 @@ def analizar(cfg: dict, maximo: int | None = None, perfil_pedido: str | None = N
     version = version_analisis(cfg, perfil.modelo_beats)
     biblioteca, detector, separador = Biblioteca(carpeta(cfg, "biblioteca")), None, None
     fs, resumen = cfg["audio"]["frecuencia"], {"analizadas": 0, "listas": 0, "errores": []}
-    archivos = archivos[:maximo]
+    archivos = archivos[:maximo] if maximo else archivos
 
     for n, (archivo, ruta, genero) in enumerate(archivos, 1):
         try:

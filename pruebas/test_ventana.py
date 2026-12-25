@@ -125,6 +125,39 @@ def test_empezar_pedir_y_advertencia(armar):
     assert esperar(lambda: any("No encuentro" in t for t in p.avisos()))
 
 
+def test_un_pedido_que_no_combina_ofrece_opciones(armar):
+    p = armar()
+    p.empezar()
+    botones = lambda: next((t.botones for t in p.v.avisos.tarjetas if t.pedido), [])
+    dicen = lambda: [b.accessibleName() for b in botones()]
+    p.v.pedir("id22", "id22")      # Bachata: el motor falso la rechaza
+    assert esperar(lambda: dicen() == ["Primero Canción número 12", "Ponerla igual", "Seguir sin el pedido"])
+    QApplication.processEvents()
+    assert all(b.isVisible() and b.text() for b in botones())
+    for ancho, alto, letra in ((1280, 800, 1.0), (1024, 680, 1.0), (1024, 680, 1.3)):     # entera en cualquier tamaño
+        p.v.resize(ancho, alto)
+        p.v.agrandar(letra)
+        esperar(lambda: False, 0.3)
+        t = p.v.avisos.tarjetas[0]
+        assert t.cuerpo.height() >= t.cuerpo.heightForWidth(t.cuerpo.width()), (ancho, letra)
+        assert all(b.height() >= b.sizeHint().height() for b in t.botones), (ancho, letra)
+        assert t.mapTo(p.v, QPoint(0, t.height())).y() <= p.v.height(), (ancho, letra)
+    p.tocar(botones()[1])
+    assert esperar(p.v.cola.isVisible)
+    assert esperar(lambda: p.ordenes("igual") == [{"orden": "igual", "n": 1}]) and not botones()
+    assert esperar(lambda: p.v.cola.antes and p.v.cola.antes[0] and dict(p.v.cola.antes[0][0]).get("igual"))
+    p.v.pedir("id4", "id4")        # otra Bachata: primero la recomendada, y el pedido sigue en la lista
+    assert esperar(lambda: botones() and botones()[0].isVisible())
+    p.tocar(botones()[0])
+    assert esperar(lambda: p.ordenes("antes") == [{"orden": "antes", "n": 2, "id": "id12"}])
+    assert esperar(lambda: [dict(x)["n"] for x in p.v.cola.antes[0]] == [3, 1, 2])
+    p.v.pedir("id10", "id10")      # y si se quita el pedido, la pregunta desaparece
+    assert esperar(botones) and esperar(lambda: any(t.vista for t in p.v.avisos.tarjetas))
+    n = next(t.pedido for t in p.v.avisos.tarjetas if t.pedido)
+    p.v.cola.quitar.emit(n)
+    assert esperar(lambda: not botones())
+
+
 def test_calificar_con_boton_atajo_y_comentario(armar):
     p = armar()
     p.empezar()
@@ -338,7 +371,7 @@ def test_cada_aviso_del_motor_tiene_su_frase():
     """Todo código que el motor puede enviar se entiende en la pantalla."""
     import re
 
-    d = {"pedido": "Cumbia", "cancion": "Rakata", "cuantas": 3, "intentos": 1}
+    d = {"pedido": "Cumbia", "cancion": "Rakata", "cuantas": 3, "intentos": 1, "sale": "Salsa", "entra": "Cumbia", "buenas": 0, "total": 4}
     codigo = "".join((config.RAIZ / "src" / "dj_auto" / "motor" / f"{n}.py").read_text("utf-8") for n in ("vivo", "servicio"))
     vistos = set(re.findall(r'(?:evento|emitir)\("(aviso|advertencia|error)", codigo="(\w+)"', codigo))
     assert len(vistos) > 12
@@ -359,6 +392,27 @@ def test_progreso_al_agregar_musica(armar):
     a.al_suceso({"evento": "fin", "motivo": "listo", "nuevas": 39, "ya": 0, "errores": [{"cancion": "rota", "texto": "está en silencio"}]})
     assert "39 canciones nuevas" in a.linea.text() and "rota: está en silencio" in a.detalle.text() and not p.v.trabajo.isVisible()
     assert esperar(lambda: p.ordenes("recargar"), 6)       # el motor recibe las nuevas sin parar la música
+
+
+def test_preparar_por_genero_y_por_tandas(armar):
+    p = armar()
+    a, enviado = p.v.agregar, []
+    p.v.abrir_agregar()
+    a.c_cuantas.setCurrentIndex(1)
+    a.empezar()
+    assert a.proceso.orden[-4:] == ["--primero", "", "--cuantas", "10"]
+    assert esperar(lambda: not a.trabajando)       # el proceso de mentira termina enseguida
+    a.trabajando, a.proceso.enviar = True, lambda orden, **d: enviado.append((orden, d))
+    a.al_suceso({"evento": "hay", "generos": [{"genero": "Cumbia", "faltan": 12, "listas": 3}, {"genero": "Rock", "faltan": 0, "listas": 9}, {"genero": "Salsa", "faltan": 40, "listas": 0}]})
+    assert [a.c_primero.itemText(n) for n in range(a.c_primero.count())] == ["Un poco de cada género", "Cumbia (faltan 12)", "Salsa (faltan 40)"]
+    a.c_primero.setCurrentIndex(2)
+    a.c_primero.activated.emit(2)
+    a.c_cuantas.activated.emit(1)
+    assert enviado == [("primero", {"genero": "Salsa"}), ("cuantas", {"n": 10})]
+    a.al_suceso({"evento": "hay", "generos": [{"genero": "Salsa", "faltan": 30, "listas": 10}]})
+    assert a.c_primero.currentData() == "Salsa"     # lo elegido se conserva
+    a.al_suceso({"evento": "fin", "motivo": "listo", "nuevas": 10, "ya": 0, "faltan": 42, "errores": []})
+    assert a.linea.text() == "Listo: 10 canciones nuevas para mezclar. Faltan 42: toca Buscar nuevas para seguir."
 
 
 def test_lo_que_aprendio_y_ajustes(armar):

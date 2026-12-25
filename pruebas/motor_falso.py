@@ -58,7 +58,14 @@ for linea in sys.stdin:
         decir("aviso", codigo="pedido", pedido=nombre, otro_tempo=False)
         if c["genero"] == "Bachata":
             e["pedidos"][-1]["intentos"] = 1
-            decir("advertencia", codigo="no_mezcla", pedido=nombre, cancion="Artista 0 - Canción número 0", n=n_pedido, intentos=1)
+            decir("advertencia", codigo="no_mezcla", pedido=nombre, cancion="Artista 0 - Canción número 0", n=n_pedido, intentos=1,
+                  recomendada="Artista 12 - Canción número 12", recomendada_id="id12")
+    elif orden == "igual":
+        e["pedidos"] = [p | {"igual": True} if p["n"] == x["n"] else p for p in e["pedidos"]]
+    elif orden == "antes":
+        n_pedido += 1
+        c = next(c for c in CANCIONES if c["id"] == x["id"])
+        e["pedidos"] = [{"n": n_pedido, "nombre": f"{c['artista']} - {c['titulo']}", "estado": "buscando", "intentos": 0}, *e["pedidos"]]
     elif orden == "quitar":
         e["pedidos"] = [p for p in e["pedidos"] if p["n"] != x["n"]]
     elif orden == "siguiente":
