@@ -168,4 +168,4 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 3. Instalar en otra PC, mejor una i5 sin tarjeta. El instalador no está firmado: Windows puede advertir.
 4. Mezclas de VirtualDJ de las 20 parejas, para la prueba a ciegas (pasa con 60 de 100).
 5. Más canciones: hacia 500, y de géneros nuevos.
-6. Decidir si se publica como código abierto. Para vender siguen sin resolver los pesos de Demucs y SongFormer.
+6. Decidir cuándo el repositorio pasa a público. Licencia elegida: PolyForm Noncommercial, que no deja venderlo. Para que lo venda el propio autor siguen sin resolver los pesos de Demucs y SongFormer.
