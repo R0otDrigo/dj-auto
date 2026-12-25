@@ -2,6 +2,8 @@
 
 Revisado el 2026-12-22 en las páginas oficiales. Esto es un registro técnico, no una opinión legal.
 
+El código propio va con PolyForm Noncommercial 1.0.0 (`LICENSE.md`): se puede usar y cambiar, no vender. Lo de la tabla conserva su propia licencia.
+
 | Pieza | Código | Pesos | Uso comercial |
 | --- | --- | --- | --- |
 | Beat This! | MIT | MIT, según su README | Permitido por la licencia. El README avisa que parte del material de entrenamiento tiene derechos de autor y que cada usuario debe evaluarlo |
@@ -23,7 +25,7 @@ Revisado el 2026-12-22 en las páginas oficiales. Esto es un registro técnico, 
 | uv | Apache-2.0 o MIT | no aplica | Solo desarrollo |
 | Git | GPL-2.0 | no aplica | Solo desarrollo |
 | Graphify 0.9.133 (`graphifyy`), en `modelos/graphify/` | Apache-2.0 | no aplica | Solo desarrollo |
-| Skills `mle-workflow` y `pytorch-patterns`, copiadas de ECC (affaan-m/ECC, © 2026 Affaan Mustafa) | MIT | no aplica | Solo desarrollo |
+| Skills `mle-workflow` y `pytorch-patterns`, copiadas de ECC (affaan-m/ECC, © 2026 Affaan Mustafa). Aviso en `.claude/skills/LICENSE-ECC.txt` | MIT | no aplica | Solo desarrollo |
 
 Leídas de los paquetes instalados: NumPy, SciPy, scikit-learn, psutil y soundfile (BSD), librosa (ISC),
 PyYAML y einops (MIT), soxr (**LGPL-2.1 o posterior**: se puede vender, pero hay que cumplir sus condiciones al distribuir).

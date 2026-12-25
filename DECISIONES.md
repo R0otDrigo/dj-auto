@@ -101,3 +101,4 @@
 | 2026-12-24 | Solo se miden los cambios donde las dos canciones están en la biblioteca | Para saber qué instrumento es de quién hace falta tener las dos por separado | Adivinar con la mezcla sola |
 | 2026-12-24 | El largo de los puentes de DJs influye desde 20 cambios medidos | Con menos, una sola mezcla mandaría | Desde el primero |
 | 2026-12-24 | Mientras B canta antes del cambio, las melodías bajan hasta 6 dB si su voz no queda 4 dB sobre lo demás. El ritmo no se toca | El usuario pidió que la voz de B se entienda mejor (Vivir Mi Vida → La Vida Es Un Carnaval) | Subir la voz, que puede saturar; bajar toda la canción A |
+| 2026-12-24 | El código se publica con PolyForm Noncommercial 1.0.0 | El usuario quiere mostrarlo sin que lo vendan. Además SongFormer trae pesos no comerciales | GPL, que permite vender; CC BY-NC, que no está hecha para programas; sin licencia, que no deja ni usarlo |
