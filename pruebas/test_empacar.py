@@ -43,6 +43,20 @@ def test_comprobar_detecta_lo_personal(tmp_path):
     assert revisar() == ["fase0_votos.json: trae votos"]
 
 
+def test_lo_ya_entrenado_viaja_sin_nada_personal(tmp_path):
+    destino = tmp_path / empacar.BASE_VOTOS
+    destino.parent.mkdir(parents=True)
+    texto = (RAIZ / empacar.BASE_VOTOS).read_text("utf-8")
+    destino.write_text(texto, "utf-8")
+    assert empacar.comprobar(tmp_path, [], []) == []
+    fila = json.loads(texto.splitlines()[0])
+    for mala in (fila | {"comentario": "x"}, fila | {"cuando": "2026"}, fila | {"mezcla": fila["mezcla"] | {"a": "Canción"}}, fila | {"sesion": "entrenar-1"}):
+        destino.write_text(texto + json.dumps(mala) + "\n", "utf-8")
+        assert len(empacar.comprobar(tmp_path, [], [])) == 1
+    destino.rename(tmp_path / "base_votos.jsonl")      # en otro sitio no se permite
+    assert len(empacar.comprobar(tmp_path, [], [])) == 1
+
+
 def test_marca_partida_entre_dos_lecturas(tmp_path):
     (tmp_path / "grande.bin").write_bytes(b"0" * (2**24 - 5) + b"c:/users/persona" + b"0" * 100)
     assert len(empacar.comprobar(tmp_path, [b"c:/users/persona"], [])) == 1

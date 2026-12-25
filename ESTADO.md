@@ -118,7 +118,9 @@ El usuario va a traer mezclas de 1 a 3 horas, cada una en un MP3. Todavía no ha
 
 ## Medido
 
-Pruebas: 312 de 312 pasan (24 de diciembre de 2026), también en una copia recién bajada y sin votos.
+Pruebas: 313 de 313 pasan (24 de diciembre de 2026). 312 se corrieron también en una copia recién bajada y sin votos; la última, del empaquetador, solo aquí.
+
+El instalador que hay en `salidas/instalador/` es de antes de incluir los 140 votos. Falta rehacerlo con `herramientas/empacar.py --solo-codigo` y ensayarlo; hacen falta 7,5 GB de memoria libre.
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |

@@ -39,6 +39,10 @@ SIN_QT = ("*.exe", "*.lib", "*.pyi", "Qt6Designer*", "QtDesigner*", "Qt6Help*", 
           "translations/assistant_*")
 QML = ("qml", "plugins/qmltooling", "*Quick*", "Qt6Qml*", "QtQml*", "Qt6Labs*", "QtLabs*", "Qt6Lottie*", "pyside6qml*", "*OpenGL*", "opengl32sw.dll")
 MUSICA = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".aif", ".djauto", ".pkl", ".sqlite", ".jsonl"}
+# Lo ya entrenado es lo único con votos que viaja, y solo con estos datos: ni comentarios, ni canciones, ni fechas
+BASE_VOTOS = "src/dj_auto/motor/base_votos.jsonl"
+DATOS_BASE = {"sesion", "archivo", "nota", "mezcla"}
+DATOS_MEZCLA = {"tecnica", "beats", "factores", "separacion_ms", "salto_db", "voces", "receta", "opaco_s", "vacio_s", "dura_s", "bateria_db", "generos"}
 
 
 def decir(texto: str) -> None:
@@ -195,6 +199,11 @@ def _marcas() -> list[bytes]:
     return sorted(marcas)
 
 
+def _base_limpia(p: Path) -> bool:
+    filas = [json.loads(x) for x in p.read_text("utf-8").splitlines() if x.strip()]
+    return all(set(f) <= DATOS_BASE and set(f["mezcla"]) <= DATOS_MEZCLA and f["sesion"].startswith("base-") for f in filas)
+
+
 def comprobar(carpeta: Path, marcas: list[bytes] | None = None, privadas: list[Path] | None = None) -> list[str]:
     """Lo que no debería estar en el paquete: música, bibliotecas, votos, correo o rutas personales. Lista vacía si está limpio."""
     marcas = _marcas() if marcas is None else marcas
@@ -210,7 +219,10 @@ def comprobar(carpeta: Path, marcas: list[bytes] | None = None, privadas: list[P
         if not p.is_file():
             continue
         nombre, total = p.relative_to(carpeta).as_posix(), p.stat().st_size
-        if p.suffix.lower() in MUSICA or p.name.lower() in ("ajustes.json", "escuchas.jsonl", "aprendizaje.jsonl", "votos.jsonl", "mezclas_dj.jsonl", ".env"):
+        if nombre == BASE_VOTOS:
+            if not _base_limpia(p):
+                problemas.append(f"{nombre}: trae más que votos y medidas")
+        elif p.suffix.lower() in MUSICA or p.name.lower() in ("ajustes.json", "escuchas.jsonl", "aprendizaje.jsonl", "votos.jsonl", "mezclas_dj.jsonl", ".env"):
             problemas.append(f"{nombre}: tipo de archivo que no debe ir")
         if p.name == "fase0_votos.json" and json.loads(p.read_text("utf-8"))["canciones"]:
             problemas.append(f"{nombre}: trae votos")
@@ -262,6 +274,8 @@ def main() -> None:
         for x in PROGRAMA.iterdir():
             if x.name not in ("python", "ffmpeg", "modelos"):
                 shutil.rmtree(x) if x.is_dir() else x.unlink()
+        for x in [*python.parent.rglob("*.nbc"), *python.parent.rglob("*.nbi")]:   # quedan si alguien usó esta carpeta, con rutas de esta PC
+            x.unlink()
     else:
         if PROGRAMA.exists():
             shutil.rmtree(PROGRAMA)

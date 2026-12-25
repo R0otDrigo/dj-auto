@@ -58,7 +58,7 @@ Funciona, pero sigue en entrenamiento. Esto es lo medido hasta el 24 de diciembr
 - La parte que intenta adivinar si una mezcla va a gustar acierta el 58 % de las veces, contra 56 % de usar solo el promedio de cada técnica. Todavía ayuda muy poco.
 - La sesión más larga duró 72 minutos, sin parlantes conectados.
 - Los valses todavía no los mezcla bien.
-- Pasan las 312 pruebas automáticas.
+- Pasan las 313 pruebas automáticas.
 
 En [ESTADO.md](ESTADO.md) está el detalle, también de lo que salió mal, y en [DECISIONES.md](DECISIONES.md) la razón de cada decisión.
 
