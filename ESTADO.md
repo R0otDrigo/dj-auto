@@ -140,7 +140,7 @@ Lo que sigue es el método que sí conoce las canciones, medido con sesiones de 
 
 Pruebas: 318 de 318 pasan (25 de diciembre de 2026). 312 se corrieron también en una copia recién bajada y sin votos; las 6 últimas, solo aquí.
 
-El instalador de `salidas/instalador/` (24 de diciembre, 23:53) trae los 140 votos y se ensayó. **No trae** lo de aprender de canciones que no están: para eso hay que rehacerlo con `herramientas/empacar.py --solo-codigo`, con 7,5 GB de memoria libre.
+El instalador de `salidas/instalador/` (25 de diciembre, 00:52) trae los 140 votos y lo de aprender de canciones que no están. No trae lo aprendido de las 9 mezclas: esas medidas se quedan en esta PC.
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |
@@ -152,7 +152,7 @@ El instalador de `salidas/instalador/` (24 de diciembre, 23:53) trae los 140 vot
 - Es un Core Ultra 9 limitado: una i5 real será más lenta.
 - SongFormer sin tarjeta pide 8,8 GB de RAM. En una PC más chica los coros quedan estimados.
 - Motor del programa empaquetado, sin tarjeta y mudo: importa 3 canciones, toca, pausa, atiende un pedido, cambia y guarda el voto. 0 cortes en 1,7 min, 28 s para preparar un cambio, 2,1 GB de RAM y cierre en 3,3 s.
-- Instalador del 24 de diciembre (23:53, 293 MB). Su programa se ensayó como en otra PC: empieza con los 140 votos, entrenar suena a los 23,8 s, 0 cortes, 2 GB de RAM y cierre en 3,3 s. En ese ensayo no se probó votar. **Falta instalarlo de verdad con doble clic**; uno anterior sí se instaló.
+- Instalador del 25 de diciembre (00:52, 293 MB). Su programa se ensayó como en otra PC: empieza con los 140 votos, entrenar suena a los 20,7 s, 0 cortes, 2 GB de RAM y cierre en 3,3 s. En ese ensayo no se probó votar ni leer una mezcla de DJ. **Falta instalarlo de verdad con doble clic**; uno anterior sí se instaló.
 - Entrenar con el motor real y mudo, 110 s: primera unión a los 15 s, 0 cortes, 4 GB de RAM. Armar cada unión tarda de 7 a 27 s, menos de lo que dura escucharla.
 - Biblioteca vacía aparte, con canciones reales: la primera lista a los 26 s, tres a los 60 s y diez a los 256 s. Después las cuatro pistas se empezaron a leer y guardar a la vez: de 3,8 a 1,1 s al guardar y de 1,2 a 0,4 s al leer.
 - Los coros y la letra de 2 canciones tardaron 81 s, contando abrir los modelos. Falta medir una tanda completa de 10.
