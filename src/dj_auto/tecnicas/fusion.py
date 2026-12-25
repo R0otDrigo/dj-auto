@@ -477,9 +477,10 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
         sale, entra, canta = t.relevo(a, b, ya[t.VOZ], crudb[t.VOZ], int(marcas[max(0, puente - 4)]), ent, paso_b, cfg)
     else:
         sale = t.cambio(total, calla_a, False, int(0.04 * t.FS) if termina else int(0.008 * t.FS))
-        entra = t.voz_en_huecos(a, b, ya[t.VOZ] * sale, crudb[t.VOZ], max(int(marcas[min(plan["voz"], puente)]), calla_a - int(0.03 * t.FS)), ent, paso_b, cfg)
-        if repite_b:                         # sus acordes están en vuelta: la voz de antes no va con ellos
-            entra = t.cambio(total, ent, True) if hb["voz_umbral"] >= 0 else np.minimum(entra, t.cambio(total, ent - int(2 * paso_b), True))
+        desde_b = max(int(marcas[min(plan["voz"], puente)]), calla_a - int(0.03 * t.FS))
+        if repite_b:                         # sus acordes están en vuelta: la voz de antes no va con ellos. Solo vale una frase que arranque al final
+            desde_b = max(desde_b, ent - int(2 * paso_b))
+        entra = t.voz_en_huecos(a, b, ya[t.VOZ] * sale, crudb[t.VOZ], desde_b, ent, paso_b, cfg)
     ya[t.VOZ] *= sale
     yb[t.VOZ] *= entra
     canta_en = int(np.argmax(entra[:, 0] > 0.5)) if entra.max() > 0.5 else ent

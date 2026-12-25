@@ -118,7 +118,7 @@ El usuario va a traer mezclas de 1 a 3 horas, cada una en un MP3. Todavía no ha
 
 ## Medido
 
-Pruebas: 311 de 311 pasan (24 de diciembre de 2026).
+Pruebas: 312 de 312 pasan (24 de diciembre de 2026), también en una copia recién bajada y sin votos.
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |

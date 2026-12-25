@@ -216,3 +216,20 @@ def test_seguir_la_bateria_golpe_a_golpe(pareja):
     a.__dict__.pop("_pegados", None)
     d = (fusion.golpes(a, cfg) - base.muestras_beats(a.huella))[8:-8] / FS * 1000
     assert np.abs(d - np.median(d)).max() < 8
+
+
+def test_la_voz_de_b_no_abre_a_mitad_de_una_frase(tmp_path):
+    """Con los acordes de B en vuelta su voz se abría 2 beats antes de entrar, cantara lo que cantara: se oía la cola de una palabra."""
+    cfg = CFG | {"rutas": CFG["rutas"] | {"evaluacion": str(tmp_path)}}      # sin votos: así empieza quien no tiene nada entrenado
+    a, b = falsa("a", 96, (3,), 1), falsa("b", 100, (0, 2, 4, 6), 2)
+    cs, _, m = mezclar.generar(a, b, cfg)
+    # B entra tan cerca de su principio que no tiene compases propios para todo el puente: sus acordes van en vuelta
+    vistas = 0
+    for c in [c for c in cs if c.tecnica.nombre == "fusión por pistas" and 16 <= b.huella["frag"][c.j] < c.largo][:2]:
+        r = c.tecnica.render(a, b, c.i, c.j, c.largo, m, cfg)
+        suena = np.flatnonzero(np.abs(r.b[base.VOZ, : r.entrada]).max(1) > 0.005)
+        vistas += 1
+        if len(suena) and r.entrada - suena[0] > 0.2 * r.beat:
+            antes = r.colocada.cruda[base.VOZ, max(0, suena[0] - int(0.15 * FS)): max(1, suena[0] - int(0.05 * FS))]
+            assert np.abs(antes).max() < 0.005, (c.i, c.j, c.largo)
+    assert vistas
