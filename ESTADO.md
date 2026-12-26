@@ -275,7 +275,7 @@ Llegaron 26 votos de entrenar, todos con la regla de la frase cortada: 15 buenos
 - Examen con 116 votos no vistos: acierta 54 %, y el promedio por técnica 53 %. El freno se eligió con esos mismos votos, así que el número real puede ser menor. **Todavía casi no predice el gusto.**
 - El costo no crece: se rehace en unos 0,04 s aunque haya 5.000 votos.
 - Aprende a elegir y a combinar piezas. No programa piezas nuevas.
-- Quien baja el programa empieza con las 140 mezclas votadas hasta el 24 de diciembre (`motor/base_votos.jsonl`). Sus votos se suman y se quedan en su PC. Los votos nuevos de esta PC no se suben.
+- Quien baja el programa empieza con las 209 mezclas votadas hasta el 26 de diciembre (`motor/base_votos.jsonl`; antes eran 140). Lo pidió el usuario el 26. Quedaron fuera 5 votos de parejas marcadas "no van juntas". Sus votos se suman y se quedan en su PC. Lo aprendido de las mezclas de DJs no viaja.
 - Se buscó si algo medible dice que dos canciones van a gustar juntas (147 votos, 59 parejas, 25 de diciembre). Tempo, tono, energía, brillo, volumen, patrón y género dieron entre 0,46 y 0,53, y cómo les fue antes a esas mismas dos canciones, 0,51 (azar: 0,50). Por eso lo dice la persona con un botón, y el programa **no adivina** parejas parecidas a las marcadas.
 - 20 parejas reservadas en `evaluacion/parejas_prueba.json`: sus votos se guardan y no enseñan.
 
