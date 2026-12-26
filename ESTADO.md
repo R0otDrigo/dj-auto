@@ -245,6 +245,29 @@ Las mismas uniones de entrenar, armadas de verdad (semillas 11 y 12):
 - La primera versión de la medida tomaba por frase cortada el eco de la última palabra de A cuando caía sobre su frase siguiente. Lo encontró la prueba de las técnicas.
 - Cada voto guarda desde ahora las dos medidas. **El límite de 1 s no salió de votos**: falta oírlo y medirlo.
 
+## Votos de la tarde del 26: la regla ya en uso
+
+Llegaron 26 votos de entrenar, todos con la regla de la frase cortada: 15 buenos (uno muy bueno) y 11 malos. Antes de la regla fueron 18 de 38. La diferencia no está probada (p 0,45). Sin contar el relevo de bases, 15 de 20 contra 17 de 34 (p 0,09).
+
+- En 24 de las 26 no se cortó ninguna frase. En la otra, A perdió 0,82 s y B entró con 0,63 s ya cantados, y se votó buena. Ningún comentario dice que se corte la voz. Como casi todas dan 0, todavía no se puede saber con votos si 1 s es el límite justo.
+- El relevo de bases salió 0 de 6 (3 de 14 en total). El problema no es solo la técnica. Con más de 14,5 % de diferencia de tempo gustaron 3 de 20 uniones, de cualquier técnica, y hasta 4 % gustaron 88 de 151. En los 224 votos, el salto de tempo es la medida que más separa (0,40, p 0,009).
+- La fiesta ya evita esos saltos: busca canciones puente y castiga el salto de tempo. Entrenar ya elige menos el relevo (6 % de las veces), porque se le acabaron los votos de curiosidad y su gusto bajó a 0,33.
+- El tempo del relevo sigue sin cambiar de a poco. Para eso habría que estirar a B, y la queja del 25 (la voz de B sonaba deformada estando estirada) tiene una prueba que lo impide.
+- Los 9 comentarios, con otras palabras: 3 dicen que con dos tempos se pierde el ritmo o que el cambio de tempo es brusco; 3 piden que B empiece en el inicio de su frase, una antes de su momento fuerte; 1 pide una parte de B con más movimiento; 1 dice que se cortó el hit de A; 1 dice que estuvo bien aunque la entrada podía ser mejor.
+- Dónde entra B, en 125 votos viejos con reporte: cuando B queda al frente justo en su hit, gustaron 32 de 46 (70 %); de 4 a 8 compases antes, 8 de 22 (36 %). Por eso no se cambió. Durante el puente B ya suena con lo que viene antes de su hit.
+
+| Medida | 26 votos nuevos | Todos los que la tienen |
+| --- | --- | --- |
+| Ancla | 0,75 (p 0,03); sin el relevo, 0,71 | 0,66 en 46 (p 0,05) |
+| Oficio | 0,59 | 0,58 en 162 (p 0,09); 0,50 en los 64 últimos |
+| Batería con que llega B | 0,74 (p 0,05) | 0,50 en 224 |
+| Salto de tempo | | 0,40 en 224 (p 0,009): más salto, peor |
+| Respeto del hit | 0,50 | 0,48 en 64 |
+
+- El ancla sigue separando y ya tiene 46 votos, así que se queda con su peso.
+- La batería parecía separar en los últimos 64 votos, pero en los 224 da 0,50. No se usa.
+- Con estos votos no se cambió nada del motor.
+
 ## Aprendizaje
 
 - 150 votos, 75 buenos. Por técnica, hasta el 24 de diciembre: Fusión por pistas 6 de 10, fusión con la voz de A 1 de 3, relevo de bases 2 de 3, inventada 14 de 22, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
@@ -295,9 +318,10 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 ## Falta
 
 - En otra PC el oficio empieza apagado: el instalador no lleva las medidas de los mixes, porque el usuario pidió no repartir lo que se entrene después de los 140 votos. Se enciende al leer allá 40 cambios de DJ (Lo que aprendió → Aprender de mezclas de DJs). El 25 de diciembre confirmó que las medidas de los mixes tampoco viajan: solo en su PC.
-- Volver a medir el oficio con votos nuevos: hoy no está probado que ayude.
-- Escuchar uniones elegidas con el ancla y volver a medirla con unos 50 votos nuevos. Ver si el hit y el oficio que pierde se notan al oído.
-- Oír si con la regla de la frase cortada ya no se corta la voz, y medirla con los votos nuevos, que la guardan.
+- El oficio: 0,58 en 162 votos y 0,50 en los 64 últimos. Volver a medirlo con unos 50 votos más antes de tocar su peso.
+- El ancla ya separa en 46 votos (0,66). Falta ver si el hit y el oficio que pierde se notan al oído.
+- La frase cortada: en 26 votos con la regla casi todas dieron 0 y nadie se quejó de la voz cortada. El límite de 1 s sigue sin salir de votos.
+- Los saltos de tempo grandes gustan poco con cualquier técnica (3 de 20). Falta una forma de unir tempos lejanos que no estire la voz de B.
 - La pregunta de los tres botones con el motor real: en la prueba real salió el aviso previo y el pedido se pudo mezclar, así que la pregunta solo se vio con el motor falso.
 - La pantalla de entrenar con parlantes reales.
 - Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Muy buena, Buena, Mala, No van juntas, Guardar y el ritmo de la fiesta (tranquilo, normal, rápido).
