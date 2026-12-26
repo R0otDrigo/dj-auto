@@ -62,7 +62,7 @@ Funciona, pero sigue en entrenamiento. Esto es lo medido hasta el 25 de diciembr
 - También compara cada mezcla con 134 cambios hechos por DJs. Eso separa las buenas de las malas algo mejor, pero falta comprobarlo con votos nuevos.
 - La sesión más larga duró 72 minutos, sin parlantes conectados.
 - Los valses todavía no los mezcla bien.
-- Pasan las 347 pruebas automáticas.
+- Pasan las 353 pruebas automáticas.
 
 En [ESTADO.md](ESTADO.md) está el detalle, también de lo que salió mal, y en [DECISIONES.md](DECISIONES.md) la razón de cada decisión.
 

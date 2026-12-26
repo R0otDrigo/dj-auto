@@ -17,7 +17,7 @@ from dj_auto.analisis import capas as modulo_capas
 from dj_auto.analisis import correccion
 from dj_auto.config import carpeta
 from dj_auto.ficha import MARCA
-from dj_auto.huella import ganchos, palabras
+from dj_auto.huella import anclas, ganchos, palabras
 from dj_auto.huella.calcular import VERSION, calcular
 
 
@@ -90,4 +90,5 @@ def preparar(cfg: dict, ficha: dict, perfil, separador=None, ajuste: list[dict] 
     letra = base / "palabras.json"
     if letra.exists():
         cancion.huella |= palabras.colocar(cancion.huella, json.loads(letra.read_text("utf-8")), cfg["palabras"]["prob_minima"])
+    anclas.fuerza(cancion.huella)    # ya con las secciones del modelo de estructura; cuesta unos 12 ms
     return cancion, separador

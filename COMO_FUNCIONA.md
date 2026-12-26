@@ -31,8 +31,19 @@ Cada canción se parte en fragmentos de 8 beats. Si A tiene 150 y B 150, hay 22 
 - **Voz:** cuánto se pisarían los dos cantantes.
 - **Hit:** que A salga con su momento completo y B entre en el suyo.
 - **Oficio:** cuánto se parece la unión a los cambios de los DJs (punto 5).
+- **Ancla:** que B entre donde varias señales de su canción coinciden en que algo empieza (abajo).
 
 La nota de cada unión es el promedio de todo eso con los pesos de `config.yaml`.
+
+El ancla viene de DJustify (2026, licencia MIT). En su prueba con 103 personas, casi toda su ventaja salía de elegir bien el punto de cambio. Se ponen cinco capas en una sola línea de tiempo:
+
+1. **Fin de frase:** la voz calla al menos un cuarto de beat y la nota siguiente llega más de 1,5 beats después de la última. Como aquí no hay notas sueltas, la última sílaba de cada tramo cantado se toma de medio beat. El punto se lleva al beat siguiente.
+2. **Borde de sección**, según el modelo de estructura.
+3. **Acordes:** vuelve a empezar la vuelta que más se repite (de 4 u 8 medios compases), o cambia el acorde después de 6 s quieto.
+4. **Graves:** entra la batería o el bajo después de 1,2 s callado y suena al menos 1 s. "Suena" es estar a menos de 12 dB de su nivel típico (percentil 75).
+5. **Borde de la voz:** empieza o termina un tramo cantado.
+
+Lo que cae a menos de 0,6 beat es un mismo punto. Su valor es `mín(capas, 3) / 3`, y la mitad si está a un beat. Cada canción tiene unos 30 puntos con dos capas o más, y calcularlos tarda 12 ms. Solo cuenta donde entra B: en los votos, la salida de A no mostró ninguna diferencia (punto 7).
 
 ## 3. Armar la mezcla
 
@@ -90,5 +101,8 @@ Un número de 0,50 es adivinar y 1,00 es acertar siempre. Mide si una mezcla vot
 | Los dos juntos | 93 | 0,69 |
 | Oficio de los DJs, antes de armarla | 140 | 0,60 |
 | Lo mismo, solo en votos que nunca se miraron al diseñarlo | 47 | 0,52 |
+| Ancla, en la salida de A y la entrada de B | 125 | 0,58 |
+| Ancla, solo donde entra B | 125 | 0,61 |
+| Ancla, solo donde sale A | 125 | 0,50 |
 
 El oficio de los DJs no usa los votos, así que puede compararse con ellos. La última fila dice que la ayuda es modesta y que faltan votos para estar seguros. Ninguna de estas medidas reemplaza escuchar.

@@ -120,7 +120,8 @@ motor:
   error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento
   volumen_lufs: -14
   pico_maximo: 0.97
-  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, ambiente: 0.3, gusto: 0.4, oficio: 0.4, curiosidad: 0.15, maestros: 0.1, limpieza: 0.03, variedad: 0.1}
+  # ancla: B entra donde coinciden borde de sección, acordes, entrada de graves y borde de su voz (huella/anclas.py)
+  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, ancla: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, ambiente: 0.3, gusto: 0.4, oficio: 0.4, curiosidad: 0.15, maestros: 0.1, limpieza: 0.03, variedad: 0.1}
   freno_aprendizaje: 40.0     # más alto: el modelo del gusto cambia más despacio con cada voto. Error con votos no vistos: 0,765 con 4; 0,707 con 15; 0,695 con 40
   prudencia_votos: 6          # votos imaginarios al promedio: evita que dos votos manden
   experimentar: 0.2           # parte de las inventadas que ignora lo aprendido y prueba algo distinto

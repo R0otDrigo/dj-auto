@@ -54,7 +54,7 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 - `analisis/clics.py`: WAV de control. `ficha.py`: SQLite. `proceso.py`: une los pasos.
 - `revision.py` y `revision.html`: página local de revisión.
 - Las correcciones se guardan aparte del análisis automático y no se pierden al volver a analizar.
-- `analisis/capas.py`: Demucs. `huella/`: rasgos por fragmento, voz y secciones. `huella/cancion.py` guarda todo en caché. `huella/ganchos.py`: momento hit.
+- `analisis/capas.py`: Demucs. `huella/`: rasgos por fragmento, voz y secciones. `huella/cancion.py` guarda todo en caché. `huella/ganchos.py`: momento hit. `huella/anclas.py`: dónde coinciden fin de frase, sección, acordes, graves y voz (idea de DJustify).
 - `motor/`: `matriz.py` compara, `mezclar.py` elige, `estirar.py` ajusta tempo, `medir.py` aplica reglas duras, `sesion.py` escribe, `dj.py` arma sesiones continuas, `gusto.py` aprende de los votos.
 - `motor/vivo.py`: un hilo toca y otro calcula; nunca deja silencio. `motor/servicio.py`: el motor como proceso aparte para la ventana (JSON por línea). `motor/aprender.py`: modelo del gusto y recetas que heredan de las votadas buenas.
 - `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo. `piezas.py` no es técnica: subidas, frenos, ecos y la base en vuelta.

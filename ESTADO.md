@@ -180,6 +180,36 @@ Los mismos 6 cambios reales con y sin lo nuevo (Reggaetón 2, Bachata, Electrón
 - Que el oficio suba era de esperar, porque ahora se elige buscándolo. **No prueba que suene mejor: falta el oído.**
 - Medir las capas sueltas da lo mismo que separar el audio final (diferencia media 0,02). Preparar un cambio tardó de 21 a 41 s; antes, de 27 a 67 s en los mismos casos, con otras pruebas corriendo a la vez.
 
+## Dónde entra B: el ancla de DJustify (26 de diciembre)
+
+El usuario pidió buscar un repositorio abierto que mezclara mejor. Ninguno lo hace con esta música. El más serio, DJustify (MIT, solo pop), dice que casi toda su ventaja sale del punto de cambio.
+Se copió su forma de elegirlo, sin su modelo de lenguaje: donde coinciden fin de frase, borde de sección, acordes, entrada de graves y borde de la voz. Detalle en `COMO_FUNCIONA.md`.
+
+En los 125 votos que guardan dónde cortó cada mezcla (0,50 es azar):
+
+| Dónde se mide | Acierto | p |
+| --- | --- | --- |
+| Salida de A y entrada de B, como se planeó | 0,58 | 0,11 |
+| Solo la entrada de B | 0,61 | 0,03 |
+| Solo la salida de A | 0,50 | 0,90 |
+
+- Se usa solo en la entrada de B, con peso 0,2. Sus números vienen de DJustify sin ajustarlos a los votos. Lo que sí salió de los votos es dejar fuera la salida de A, que ya cuidan la frase cantada y el hit.
+- Suma a lo que había: frase y hit juntos aciertan 0,54 en 90 votos; con el ancla, 0,58. El ancla y el hit no se parecen (relación 0,0).
+- Los 18 votos de entrenar del 25 no guardan dónde cortó, así que no entran. Desde ahora cada voto guarda su ancla, y el modelo del gusto puede subirla o bajarla.
+
+Los mismos 10 cambios reales con y sin el ancla, con el mismo código y la misma semilla:
+
+| | Sin ancla | Con ancla |
+| --- | --- | --- |
+| B entra donde coinciden 2 señales o más | 4 de 10 | 8 de 10 |
+| Respeto del momento hit | 0,80 | 0,70 |
+| Oficio estimado | 0,78 | 0,65 |
+| Separación de los golpes | 12,5 ms | 12,5 ms |
+
+- Cambió el punto de entrada o la canción en 5 de 10 (otra canción en 2). En Rakata cambió solo la técnica, por el sorteo.
+- En Hawái pasó de Dile a Karol G y el oficio subió. En 17 Años, Propuesta y Suavemente el oficio bajó.
+- **Tiene un costo: en el papel bajan el hit y el oficio.** En los votos el hit casi no separa buenas de malas, y el ancla sí. Decide el oído.
+
 ## Aprendizaje
 
 - 150 votos, 75 buenos. Por técnica, hasta el 24 de diciembre: Fusión por pistas 6 de 10, fusión con la voz de A 1 de 3, relevo de bases 2 de 3, inventada 14 de 22, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
@@ -231,6 +261,7 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 
 - En otra PC el oficio empieza apagado: el instalador no lleva las medidas de los mixes, porque el usuario pidió no repartir lo que se entrene después de los 140 votos. Se enciende al leer allá 40 cambios de DJ (Lo que aprendió → Aprender de mezclas de DJs). El 25 de diciembre confirmó que las medidas de los mixes tampoco viajan: solo en su PC.
 - Volver a medir el oficio con votos nuevos: hoy no está probado que ayude.
+- Escuchar uniones elegidas con el ancla y volver a medirla con unos 50 votos nuevos. Ver si el hit y el oficio que pierde se notan al oído.
 - La pregunta de los tres botones con el motor real: en la prueba real salió el aviso previo y el pedido se pudo mezclar, así que la pregunta solo se vio con el motor falso.
 - La pantalla de entrenar con parlantes reales.
 - Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Muy buena, Buena, Mala, No van juntas, Guardar y el ritmo de la fiesta (tranquilo, normal, rápido).

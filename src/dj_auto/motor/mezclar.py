@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from dj_auto import tecnicas
-from dj_auto.huella import ganchos
+from dj_auto.huella import anclas, ganchos
 from dj_auto.motor import aprender, gusto, maestros, medir, oficio
 from dj_auto.motor.matriz import ambiente, comparar, zonas
 from dj_auto.tecnicas.base import aclarar_voz
@@ -70,6 +70,8 @@ def generar(a, b, cfg: dict, cuidar_coro: bool = True, ceder: bool = True) -> tu
             f = {k: np.broadcast_to(x, vale.shape) for k, x in t.factores(ha, hb, m, largo).items()}
             # A sale con su momento hit completo y B queda al frente en el suyo, o justo antes
             f["hit"] = 0.5 * ganchos.al_salir(ha, sale)[:, None] + 0.5 * ganchos.al_entrar(hb, entra, mc.get("entrada", "hit"))[None]
+            # B entra donde coinciden varias señales de su canción: borde de sección, acordes, graves, borde de su voz
+            f["ancla"] = np.broadcast_to(anclas.valor(hb, hb["frag"] + entra)[None], vale.shape)
             f["ambiente"] = ambiente(ha, hb, sale, entra)
             f["gusto"] = np.float64(gustos.get(t.nombre, gustos.get("", 0.5)))
             f["curiosidad"] = np.float64(gusto.curiosidad(cfg, t.nombre))
@@ -197,7 +199,7 @@ def tiempo(c, k: int) -> str:
 def explicar(c: Candidata, puesto: int, de: int) -> str:
     nombres = {"ritmo": "ritmos parecidos", "armonia": "notas compatibles", "frase": "cae en un cambio de frase",
                "energia": "energía adecuada", "voz": "las voces no se estorban", "hit": "respeta el momento hit de las dos", "ambiente": "sigue el ambiente que se está bailando", "gusto": "técnica que sueles votar buena", "limpieza": "medidas lejos de los límites",
-               "variedad": "técnica no usada hace poco", "oficio": "suena como el cambio de un DJ", "maestros": "dura lo que suelen durar los cambios de los DJs", "curiosidad": "técnica nueva que falta probar"}
+               "variedad": "técnica no usada hace poco", "oficio": "suena como el cambio de un DJ", "ancla": "B entra donde coinciden varias señales de su canción", "maestros": "dura lo que suelen durar los cambios de los DJs", "curiosidad": "técnica nueva que falta probar"}
     # Lo ya probado tiene curiosidad 0: eso no es una debilidad de la mezcla
     orden = sorted(((k, v) for k, v in c.factores.items() if k != "curiosidad" or v > 0.5), key=lambda x: -x[1])
     return (f"A favor: {', '.join(nombres[k] for k, _ in orden[:3])}. Más débil: {orden[-1][0]} ({orden[-1][1]:.2f}). "

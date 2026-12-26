@@ -25,6 +25,7 @@ El código propio va con PolyForm Noncommercial 1.0.0 (`LICENSE.md`): se puede u
 | uv | Apache-2.0 o MIT | no aplica | Solo desarrollo |
 | Git | GPL-2.0 | no aplica | Solo desarrollo |
 | Graphify 0.9.133 (`graphifyy`), en `modelos/graphify/` | Apache-2.0 | no aplica | Solo desarrollo |
+| DJustify (`ddman1101/DJustify`, © 2026 Wei-Han Hsu y los autores de DJustify) | MIT | no aplica | Permitido. Solo se tomaron su idea y sus números (cinco capas, 0,6 beat, 1,2 s, 1 s, 6 s) para `huella/anclas.py`; no se copió código |
 | Skills `mle-workflow` y `pytorch-patterns`, copiadas de ECC (affaan-m/ECC, © 2026 Affaan Mustafa). Aviso en `.claude/skills/LICENSE-ECC.txt` | MIT | no aplica | Solo desarrollo |
 
 Leídas de los paquetes instalados: NumPy, SciPy, scikit-learn, psutil y soundfile (BSD), librosa (ISC),

@@ -18,7 +18,7 @@ import numpy as np
 from dj_auto import diario
 from dj_auto.config import carpeta
 
-FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente")
+FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente", "ancla")
 # Las que ya no se usan siguen aquí: sus votos todavía enseñan qué no gusta
 TECNICAS = ("eco y salida", "loop que se acorta", "cambio de bajo", "corte en el uno", "voz sobre ritmo", "inventada", "puente con eco", "misma palabra",
             "fusión por pistas", "fusión con la voz de A", "relevo de bases")
