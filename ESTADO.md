@@ -229,7 +229,7 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 
 ## Falta
 
-- En otra PC el oficio empieza apagado: el instalador no lleva las medidas de los mixes, porque el usuario pidió no repartir lo que se entrene después de los 140 votos. Se enciende al leer allá 40 cambios de DJ (Lo que aprendió → Aprender de mezclas de DJs). Falta que él decida si viajan.
+- En otra PC el oficio empieza apagado: el instalador no lleva las medidas de los mixes, porque el usuario pidió no repartir lo que se entrene después de los 140 votos. Se enciende al leer allá 40 cambios de DJ (Lo que aprendió → Aprender de mezclas de DJs). El 25 de diciembre confirmó que las medidas de los mixes tampoco viajan: solo en su PC.
 - Volver a medir el oficio con votos nuevos: hoy no está probado que ayude.
 - La pregunta de los tres botones con el motor real: en la prueba real salió el aviso previo y el pedido se pudo mezclar, así que la pregunta solo se vio con el motor falso.
 - La pantalla de entrenar con parlantes reales.
