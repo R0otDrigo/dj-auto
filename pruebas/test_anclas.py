@@ -77,8 +77,8 @@ def test_b_entra_donde_coinciden_las_senales(cfg):  # noqa: F811
 
 
 def test_el_voto_recuerda_el_ancla_y_los_viejos_quedan_neutros():
-    m = {"tecnica": "inventada", "beats": 32, "separacion_ms": 5.0, "salto_db": 0.0, "voces": 0.0, "receta": {}}
-    con, sin = m | {"factores": {"ancla": 1.0}}, m | {"factores": {}}
-    x = aprender._rasgos([con, sin])
-    k = aprender.FACTORES.index("ancla")
-    assert x[0, k] == 1.0 and x[1, k] == 0.0
+    m = {"tecnica": "inventada", "beats": 32, "factores": {"ancla": 1.0}, "medidas": {"separacion_ms": 5, "salto_db": 0, "voces_juntas_beats": 0}}
+    con, viejo = aprender.ejemplo(m), aprender.ejemplo(m | {"factores": {}})
+    assert con["ancla"] == 1.0 and "ancla" not in viejo
+    x = aprender._rasgos([con, viejo])
+    assert x[0, -1] == 1.0 and x[1, -1] == 0.0 and (x[0, :-1] == x[1, :-1]).all()     # un voto de antes no dice nada del ancla

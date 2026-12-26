@@ -18,7 +18,7 @@ import numpy as np
 from dj_auto import diario
 from dj_auto.config import carpeta
 
-FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente", "ancla")
+FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente")
 # Las que ya no se usan siguen aquí: sus votos todavía enseñan qué no gusta
 TECNICAS = ("eco y salida", "loop que se acorta", "cambio de bajo", "corte en el uno", "voz sobre ritmo", "inventada", "puente con eco", "misma palabra",
             "fusión por pistas", "fusión con la voz de A", "relevo de bases")
@@ -38,7 +38,7 @@ def ejemplo(m: dict) -> dict:
     return {"tecnica": m["tecnica"], "beats": m["beats"], "factores": {k: float(m["factores"].get(k, 0.5)) for k in FACTORES},
             "separacion_ms": float(med["separacion_ms"]), "salto_db": float(med["salto_db"]),
             "voces": float(med["voces_juntas_beats"]), **{k: float(med[k]) for k in CUERPO if med.get(k) is not None},
-            **({"oficio": float(m["factores"]["oficio"])} if m["factores"].get("oficio") is not None else {}), "receta": med.get("receta") or {},
+            **{k: float(m["factores"][k]) for k in ("oficio", "ancla") if m["factores"].get(k) is not None}, "receta": med.get("receta") or {},
             **({"generos": m["generos"]} if "generos" in m else {})}
 
 
@@ -160,7 +160,8 @@ def _rasgos(xs: list[dict]) -> np.ndarray:
         filas.append([2 * x["factores"].get(k, 0.5) - 1 for k in FACTORES] + [float(x["tecnica"] == t) for t in TECNICAS]
                      + [x["beats"] / 16 - 1, x["separacion_ms"] / 10 - 1, abs(x["salto_db"]) / 2 - 1, x["voces"] - 0.5, doble,
                         min(2.0, x.get("opaco_s", 0.0) / 2), min(2.0, x.get("vacio_s", 0.0)), float(x.get("dura_s", 12) < 2),
-                        float(np.clip(x.get("bateria_db", 0.0) / 6, -1, 1.5)), min(2.0, x.get("salto_tempo", 0.02) / 0.08), 2 * x.get("oficio", 0.5) - 1])
+                        float(np.clip(x.get("bateria_db", 0.0) / 6, -1, 1.5)), min(2.0, x.get("salto_tempo", 0.02) / 0.08), 2 * x.get("oficio", 0.5) - 1,
+                        2 * x.get("ancla", 0.5) - 1])
     return np.nan_to_num(np.array(filas, float))
 
 
