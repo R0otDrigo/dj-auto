@@ -145,11 +145,46 @@ Sesión `vivo-20261225-012301`, votada con la ventana mientras sonaba. Fusiones:
 - Se probó si las notas que no se llevan separan las malas: no (19 de 37 en los dos grupos). Tampoco ninguna medida del audio ya armado superó al azar. Por eso no se usan.
 - **Falta escucharlo.** Todo esto se decidió con 11 votos nuevos y 139 anteriores: es una pista, no una prueba.
 
+## El oficio: comparar cada mezcla con la de un DJ (25 de diciembre)
+
+El usuario dijo que las mezclas todavía suenan feas y pidió aprender mejor de sus 9 mixes. Antes solo se copiaba en qué compás cambia cada instrumento.
+Ahora de cada uno de los 134 cambios se guardan 24 medidas de cómo suena, y lo que arma el programa se compara con ellas. La explicación completa está en `COMO_FUNCIONA.md`.
+
+| Qué hacen los DJs | Medido en sus mixes | Qué cambió aquí |
+| --- | --- | --- |
+| Igualan el tempo | La mitad de los cambios mueve 0,6 % o menos; al azar, 7,2 % | El oficio cuenta el salto de tempo entre lo que compara |
+| Eligen la canción por tempo | En un mix no visto, la elegida le gana al 73 % de las otras solo por eso. Notas, timbre y fuerza no suman nada | El oficio pesa al elegir canción y punto de corte |
+| El bajo de A calla un momento antes | 63 % de los cambios. Votos: 68 % de las buenas y 39 % de las malas | La fusión sortea callarlo medio compás, uno o nada |
+
+Cuánto acierta el oficio, sin haber visto los votos (0,50 es azar):
+
+| Medida | Votos | Acierto | Buenas en el tercio mejor, medio y peor |
+| --- | --- | --- | --- |
+| Con la mezcla armada | 93 | 0,65 | 65, 55 y 32 % |
+| Estimado antes de armarla | 140 | 0,60 | 61, 50 y 46 % |
+| Estimado, solo en los votos que no se miraron al diseñarlo | 47 | 0,52 | 60, 53 y 53 % |
+
+**La última fila manda: no está probado que ayude con votos nuevos.** Hay que repetirla cuando haya 50 votos más.
+
+Los mismos 6 cambios reales con y sin lo nuevo (Reggaetón 2, Bachata, Electrónica, Salsa y Cumbia, cada uno dentro de su género):
+
+| | Antes | Ahora |
+| --- | --- | --- |
+| Oficio, medido sobre el audio ya terminado | 0,57 | 0,86 |
+| Salto de tempo promedio | 3,2 % | 3,0 % |
+| Separación de los golpes | 12,8 ms | 10,8 ms |
+| Respeto del momento hit | 0,76 | 0,73 |
+| Fusiones | 6 de 6 | 6 de 6 |
+
+- En 4 de los 6 eligió otra canción u otro punto de corte. En Rakata dejó Gasolina, donde la batería y la fuerza saltaban de golpe (0,22), por Dile (0,98).
+- Que el oficio suba era de esperar, porque ahora se elige buscándolo. **No prueba que suene mejor: falta el oído.**
+- Medir las capas sueltas da lo mismo que separar el audio final (diferencia media 0,02). Preparar un cambio tardó de 21 a 41 s; antes, de 27 a 67 s en los mismos casos, con otras pruebas corriendo a la vez.
+
 ## Aprendizaje
 
-- 140 votos, 73 buenos. Fusión por pistas 6 de 10, fusión con la voz de A 1 de 3, relevo de bases 2 de 3, inventada 14 de 22, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
+- 150 votos, 75 buenos. Por técnica, hasta el 24 de diciembre: Fusión por pistas 6 de 10, fusión con la voz de A 1 de 3, relevo de bases 2 de 3, inventada 14 de 22, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
 - Mismo género 63 de 115 (55 %), géneros distintos 10 de 25 (40 %).
-- Examen con votos no vistos: 58 % contra 56 % del promedio por técnica. **No es una ventaja comprobada y casi no influye** (1 %).
+- Examen con 127 votos no vistos: acierta 57 %, y el promedio por técnica 46 %. El freno se eligió con esos mismos votos, así que el número real puede ser menor. **Sigue siendo una ventaja chica.**
 - El costo no crece: se rehace en unos 0,04 s aunque haya 5.000 votos.
 - Aprende a elegir y a combinar piezas. No programa piezas nuevas.
 - Quien baja el programa empieza con las 140 mezclas votadas hasta el 24 de diciembre (`motor/base_votos.jsonl`). Sus votos se suman y se quedan en su PC. Los votos nuevos de esta PC no se suben.
@@ -158,7 +193,7 @@ Sesión `vivo-20261225-012301`, votada con la ventana mientras sonaba. Fusiones:
 
 ## Medido
 
-Pruebas: 338 de 338 pasan (25 de diciembre de 2026). 312 se corrieron también en una copia recién bajada y sin votos; las demás, solo aquí.
+Pruebas: 347 de 347 pasan (25 de diciembre de 2026).
 
 El instalador de `salidas/instalador/` (25 de diciembre, 00:52) trae los 140 votos y lo de aprender de canciones que no están. No trae lo aprendido de las 9 mezclas: esas medidas se quedan en esta PC. **Tampoco trae el botón "No van juntas" ni las mejoras de la fiesta: hay que rehacerlo.**
 
@@ -194,6 +229,8 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 
 ## Falta
 
+- En otra PC el oficio empieza apagado: el instalador no lleva las medidas de los mixes, porque el usuario pidió no repartir lo que se entrene después de los 140 votos. Se enciende al leer allá 40 cambios de DJ (Lo que aprendió → Aprender de mezclas de DJs). Falta que él decida si viajan.
+- Volver a medir el oficio con votos nuevos: hoy no está probado que ayude.
 - La pregunta de los tres botones con el motor real: en la prueba real salió el aviso previo y el pedido se pudo mezclar, así que la pregunta solo se vio con el motor falso.
 - La pantalla de entrenar con parlantes reales.
 - Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Muy buena, Buena, Mala, No van juntas, Guardar y el ritmo de la fiesta (tranquilo, normal, rápido).

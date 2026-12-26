@@ -37,6 +37,8 @@ Programa local para Windows que mezcla música como un DJ. El plan completo, las
 Instalar dependencias: definir `$env:UV_PYTHON_INSTALL_DIR = "$PWD\.python"` y ejecutar `uv sync`.
 Python vive en `.python/` porque en AppData la app de Claude lo deja en una carpeta virtualizada.
 
+Cómo funciona por dentro, con fórmulas: `COMO_FUNCIONA.md`. Si cambia un método, actualizarlo.
+
 Mapa del código: `modelos\graphify\.venv\Scripts\graphify.exe extract src --code-only --out .` y luego `graphify.exe explain "Buscador"`.
 
 Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memoria libre): `.venv\Scripts\python.exe herramientas\vigilar.py <ruta completa del programa> ...`
@@ -70,4 +72,5 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 - `motor/parejas.py`: canciones que la persona dijo que no van juntas, en `evaluacion/parejas.jsonl`. Su voto malo no culpa a la técnica.
 - `motor/estilos.py`: qué géneros combinan según los votos. `motor/guardadas.py`: mezclas que se repiten iguales, en `evaluacion/guardadas/`.
 - `analisis/mezcla_dj.py`: reconoce qué canciones suenan en una mezcla ajena y mide cada cambio. `analisis/mezcla_ciega.py`: encuentra y mide cambios entre canciones que no están; no sabe nada de la voz. `motor/maestros.py`: la lee por trozos, guarda solo medidas (`evaluacion/mezclas_dj.jsonl`) y las usa como padres de fusiones. No cuentan como votos.
+- `motor/oficio.py`: cuánto se parece una mezcla a los cambios de los DJs. `previa` lo estima para todas las uniones antes de armar audio; `calificar` lo mide en lo armado. Sin 40 cambios leídos no opina.
 - `mezclar.ensayar`: arma, mide y corrige una mezcla. Usarlo siempre en vez de llamar a `render` y `medir` por separado.

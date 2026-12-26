@@ -26,6 +26,8 @@ Usa nueve técnicas, entre ellas la fusión por pistas, el cambio de bajo y la v
 5. Antes de que suene, mide el resultado: golpes desalineados, voces encimadas, ratos vacíos u opacos y saltos de volumen. Si algo pasa los límites de `config.yaml`, prueba otra mezcla.
 6. Mientras un proceso toca la música, otro calcula el cambio que sigue.
 
+En [COMO_FUNCIONA.md](COMO_FUNCIONA.md) está la explicación completa, con las fórmulas.
+
 Está hecho con Python 3.12, PyTorch, PySide6, FFmpeg y Signalsmith Stretch.
 
 ## Instalar en Windows
@@ -53,13 +55,14 @@ Si prefieres empezar de cero, pon `votos_de_base: false` en `config.yaml` antes 
 
 ## Cómo va
 
-Funciona, pero sigue en entrenamiento. Esto es lo medido hasta el 24 de diciembre de 2026:
+Funciona, pero sigue en entrenamiento. Esto es lo medido hasta el 25 de diciembre de 2026:
 
-- De las últimas 20 mezclas que califiqué, 13 me gustaron. La meta es llegar a 8 de cada 10 en 50 votos seguidos.
-- La parte que intenta adivinar si una mezcla va a gustar acierta el 58 % de las veces, contra 56 % de usar solo el promedio de cada técnica. Todavía ayuda muy poco.
+- En las últimas cuatro tandas de entrenamiento me gustaron 13 de 20 mezclas. En la primera sesión en vivo, solo 3 de 11; desde entonces cambié cómo elige, y falta volver a votar. La meta es llegar a 8 de cada 10 en 50 votos seguidos.
+- La parte que intenta adivinar si una mezcla va a gustar acierta el 57 % de las veces. Una moneda acierta el 50 %, así que todavía ayuda muy poco.
+- También compara cada mezcla con 134 cambios hechos por DJs. Eso separa las buenas de las malas algo mejor, pero falta comprobarlo con votos nuevos.
 - La sesión más larga duró 72 minutos, sin parlantes conectados.
 - Los valses todavía no los mezcla bien.
-- Pasan las 338 pruebas automáticas.
+- Pasan las 347 pruebas automáticas.
 
 En [ESTADO.md](ESTADO.md) está el detalle, también de lo que salió mal, y en [DECISIONES.md](DECISIONES.md) la razón de cada decisión.
 
