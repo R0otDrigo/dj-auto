@@ -184,7 +184,7 @@ Los mismos 6 cambios reales con y sin lo nuevo (Reggaetón 2, Bachata, Electrón
 
 - 150 votos, 75 buenos. Por técnica, hasta el 24 de diciembre: Fusión por pistas 6 de 10, fusión con la voz de A 1 de 3, relevo de bases 2 de 3, inventada 14 de 22, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
 - Mismo género 63 de 115 (55 %), géneros distintos 10 de 25 (40 %).
-- Examen con 127 votos no vistos: acierta 57 %, y el promedio por técnica 46 %. El freno se eligió con esos mismos votos, así que el número real puede ser menor. **Sigue siendo una ventaja chica.**
+- Examen con 116 votos no vistos: acierta 54 %, y el promedio por técnica 53 %. El freno se eligió con esos mismos votos, así que el número real puede ser menor. **Todavía casi no predice el gusto.**
 - El costo no crece: se rehace en unos 0,04 s aunque haya 5.000 votos.
 - Aprende a elegir y a combinar piezas. No programa piezas nuevas.
 - Quien baja el programa empieza con las 140 mezclas votadas hasta el 24 de diciembre (`motor/base_votos.jsonl`). Sus votos se suman y se quedan en su PC. Los votos nuevos de esta PC no se suben.
@@ -195,7 +195,7 @@ Los mismos 6 cambios reales con y sin lo nuevo (Reggaetón 2, Bachata, Electrón
 
 Pruebas: 347 de 347 pasan (25 de diciembre de 2026).
 
-El instalador de `salidas/instalador/` (25 de diciembre, 00:52) trae los 140 votos y lo de aprender de canciones que no están. No trae lo aprendido de las 9 mezclas: esas medidas se quedan en esta PC. **Tampoco trae el botón "No van juntas" ni las mejoras de la fiesta: hay que rehacerlo.**
+El instalador de `salidas/instalador/` (25 de diciembre, 22:30) trae todo lo de hoy y los 140 votos de base. No trae los votos nuevos ni las medidas de las 9 mezclas: se quedan en esta PC. En esta PC no hace falta: se abre con el acceso directo "DJ AUTO" del Escritorio, que usa la tarjeta, las 36 canciones y todos los votos.
 
 | Medida | `potente` | `basico` aproximado (4 núcleos, sin GPU) | Meta `basico` |
 | --- | --- | --- | --- |
@@ -207,7 +207,7 @@ El instalador de `salidas/instalador/` (25 de diciembre, 00:52) trae los 140 vot
 - Es un Core Ultra 9 limitado: una i5 real será más lenta.
 - SongFormer sin tarjeta pide 8,8 GB de RAM. En una PC más chica los coros quedan estimados.
 - Motor del programa empaquetado, sin tarjeta y mudo: importa 3 canciones, toca, pausa, atiende un pedido, cambia y guarda el voto. 0 cortes en 1,7 min, 28 s para preparar un cambio, 2,1 GB de RAM y cierre en 3,3 s.
-- Instalador del 25 de diciembre (00:52, 293 MB). Su programa se ensayó como en otra PC: empieza con los 140 votos, entrenar suena a los 20,7 s, 0 cortes, 2 GB de RAM y cierre en 3,3 s. En ese ensayo no se probó votar ni leer una mezcla de DJ. **Falta instalarlo de verdad con doble clic**; uno anterior sí se instaló.
+- Instalador del 25 de diciembre (22:30, 293 MB). Su programa se ensayó como en otra PC, sin tarjeta y mudo: motor listo en 3,3 s, entrenar suena a los 17,6 s, primer cambio de la fiesta listo a los 20 s, 0 cortes, 2,4 GB de RAM y cierre en 3,2 s. En ese ensayo no se probó votar ni leer una mezcla de DJ. **Falta instalarlo de verdad con doble clic**; uno anterior sí se instaló.
 - Entrenar con el motor real y mudo, 110 s: primera unión a los 15 s, 0 cortes, 4 GB de RAM. Armar cada unión tarda de 7 a 27 s, menos de lo que dura escucharla.
 - Biblioteca vacía aparte, con canciones reales: la primera lista a los 26 s, tres a los 60 s y diez a los 256 s. Después las cuatro pistas se empezaron a leer y guardar a la vez: de 3,8 a 1,1 s al guardar y de 1,2 a 0,4 s al leer.
 - Los coros y la letra de 2 canciones tardaron 81 s, contando abrir los modelos. Falta medir una tanda completa de 10.

@@ -58,7 +58,7 @@ Si prefieres empezar de cero, pon `votos_de_base: false` en `config.yaml` antes 
 Funciona, pero sigue en entrenamiento. Esto es lo medido hasta el 25 de diciembre de 2026:
 
 - En las últimas cuatro tandas de entrenamiento me gustaron 13 de 20 mezclas. En la primera sesión en vivo, solo 3 de 11; desde entonces cambié cómo elige, y falta volver a votar. La meta es llegar a 8 de cada 10 en 50 votos seguidos.
-- La parte que intenta adivinar si una mezcla va a gustar acierta el 57 % de las veces. Una moneda acierta el 50 %, así que todavía ayuda muy poco.
+- La parte que intenta adivinar si una mezcla va a gustar acierta el 54 % de las veces. Una moneda acierta el 50 %, así que todavía casi no ayuda.
 - También compara cada mezcla con 134 cambios hechos por DJs. Eso separa las buenas de las malas algo mejor, pero falta comprobarlo con votos nuevos.
 - La sesión más larga duró 72 minutos, sin parlantes conectados.
 - Los valses todavía no los mezcla bien.
