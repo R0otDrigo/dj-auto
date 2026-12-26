@@ -238,7 +238,7 @@ def encuentro(tempo: np.ndarray, solo_b: float) -> np.ndarray:
 
     Con poca diferencia solo se mueve B. Con más, cada canción pone la mitad: así ninguna suena forzada.
     """
-    return np.where(np.abs(tempo) <= solo_b, 1.0, (1 + tempo) ** -0.5)
+    return np.where(np.abs(tempo) <= solo_b + 1e-6, 1.0, (1 + tempo) ** -0.5)     # justo en el límite, el redondeo no decide
 
 
 def cambio_real(origen: np.ndarray, destino: np.ndarray) -> float:

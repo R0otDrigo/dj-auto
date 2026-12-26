@@ -251,3 +251,33 @@ def test_despues_del_relevo_b_suena_a_su_propio_tempo():
         parecido = [float(np.corrcoef(suena[p: p + n: 20], propia[q + d: q + d + n: 20])[0, 1]) for d in range(-tope, tope + 1, 40)]
         corrido = abs(int(np.argmax(parecido)) * 40 - tope) / FS
         assert max(parecido) > 0.9 and corrido < 0.012, (s, max(parecido), corrido)
+
+
+def test_el_bajo_de_a_suelta_antes_de_que_entre_el_de_b(monkeypatch):
+    """Lo hacen los DJs en 6 de cada 10 cambios, y también las mezclas votadas buenas. El resto de los instrumentos sigue sonando.
+
+    Si debajo del bajo no queda nada, no suelta: sería un hueco.
+    """
+    a, b = falsa("a", 96, (3,), 1), falsa("b", 100, (0, 2, 4, 6), 2)
+    b.huella["tono"] = a.huella["tono"]
+    c, m = candidata(a, b, "fusión por pistas", 48)
+    sortear = aprender.sortear
+
+    def con(aire):
+        monkeypatch.setattr(aprender, "sortear", lambda op, clave, *x: aire if clave == "aire" else sortear(op, clave, *x))
+        return c.tecnica.render(a, b, c.i, c.j, c.largo, m, CFG)
+
+    solo = con("compas")          # en estas dos no hay acordes: entre golpe y golpe solo está el bajo
+    assert solo.receta["aire"] == "no" and not any("suelta" in n for n in solo.notas)
+    for z in (a, b):              # con acordes debajo, sí
+        s = np.arange(z.capas.shape[1]) / FS
+        z.capas[base.MELODIA] += (0.08 * sum(np.sin(2 * np.pi * f * s) for f in (220, 277.2, 329.6)))[:, None].astype(np.float32)
+    r = {k: con(k) for k in ("no", "compas")}
+    x, plan = r["compas"], r["compas"].receta["plan"]
+    assert x.receta["aire"] == "compas" and plan == r["no"].receta["plan"]
+    fuerza = lambda y, k, p, q: float(np.sqrt((y[k, p:q] ** 2).mean()))
+    entra = min(x.uniones, key=lambda u: abs(u - (x.inicio + plan["bajo"] / plan["compases"] * (x.entrada - x.inicio))))
+    p, q = int(entra - 3.5 * x.beat), int(entra - 0.5 * x.beat)
+    bajo = lambda z: fuerza(z.a, base.BAJO, p, q) + fuerza(z.b, base.BAJO, p, q)
+    assert bajo(x) < 0.05 * bajo(r["no"]) and fuerza(x.b, base.BAJO, int(entra + 0.5 * x.beat), int(entra + 3 * x.beat)) > 0.01
+    assert fuerza(x.a + x.b, base.BATERIA, p, q) > 0.5 * fuerza(r["no"].a + r["no"].b, base.BATERIA, p, q)

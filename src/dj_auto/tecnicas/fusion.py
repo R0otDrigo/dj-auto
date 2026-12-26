@@ -29,6 +29,7 @@ LLEGADA = 32                # beats en que B termina de llegar a su tempo si el 
 PLANES = 600
 VOZ_VA = 0.6                # desde aquí la voz de A puede ir sobre las notas de B
 FILTROS, REMATES, ECOS = ("ninguno", "sube"), ("ninguno", "subida", "redoble"), ("no", "si")
+AIRES = ("no", "medio", "compas")      # cuánto calla el bajo de A antes de que entre el de B: 0, 2 o 4 beats
 CAMPOS = ("base", "percusion", "bajo", "sale", "baja", "entra", "sube", "calla", "voz", "vuelta_a", "vuelta_b")
 PESOS = {"energia": 0.5, "salto": 0.6, "choque": 4.0, "acordes": 1.5, "juntas": 2.0, "desnuda": 0.8, "suelta": 3.0,
          "prepara": 0.6, "relevo": 1.0, "frase": 0.5, "prisa": 1.0, "seca": 0.6, "mudo": 2.5, "cierre": 0.4, "pulso": 4.0}
@@ -500,7 +501,7 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
         asoma = tiene_a * t.curva(total, [(lugar(plan["base"] - perc), 0.0), (base, 0.6)])
     ya[t.BATERIA] = ya[t.BATERIA] * tiene_a + _agudos(ya[t.BATERIA], cede)
     yb[t.BATERIA] = yb[t.BATERIA] * tiene_b + _agudos(yb[t.BATERIA], asoma)
-    ya[t.BAJO] *= t.cambio(total, bajo, False, int(0.02 * t.FS))
+    aire = sortea(AIRES, "aire", (0.35, 0.25, 0.4))
     yb[t.BAJO] *= t.cambio(total, bajo, True, int(0.02 * t.FS))
     fin_mel, ini_mel = lugar(plan["sale"]), lugar(plan["entra"])
     empieza_a_irse = lugar(plan["sale"] - plan["baja"])
@@ -508,6 +509,11 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     sube = t.curva(total, [(ini_mel, 0.0), (max(lugar(plan["entra"] + plan["sube"]), ini_mel + 1), 1.0)])
     limpia = t.cambio(total, bajo, True, int(paso_b))
     yb[t.MELODIA] = t.ceder_graves(yb[t.MELODIA], limpia, 1 - limpia, ini_mel, bajo, 160) * sube
+    # Como los DJs: el bajo de A suelta un momento antes y el de B se siente al caer. Nunca antes de que empiece el puente, ni si debajo no queda nada
+    suelta = max(ini, bajo - int({"no": 0, "medio": 2, "compas": 4}[aire] * paso_b))
+    if suelta < bajo and not _se_sostiene(ya, yb, suelta, bajo, int(8 * paso_b), cfg["reglas"]):
+        aire, suelta = "no", bajo
+    ya[t.BAJO] *= t.cambio(total, suelta, False, int(0.02 * t.FS))
     ultimo = int(marcas[puente - 1])
     if remate == "redoble":
         redoble((ya if plan["base"] > puente - 1 else yb)[t.BATERIA], ultimo, (ent - ultimo) / 4)
@@ -538,15 +544,28 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     cambio_bpm = (1 / razon - 1) * 100
     extras = [f"tempos muy distintos ({abs(cambio_bpm):.0f} %): los dos ritmos no suenan juntos, solo se cruzan las melodías"] if aparte else [f"el tempo {'sube' if cambio_bpm > 0 else 'baja'} {abs(cambio_bpm):.0f} % poco a poco durante el puente"] if abs(cambio_bpm) >= 1 else []
     extras += [x for x in ("la melodía de A se va con un filtro" if filtro == "sube" else "", {"redoble": "redoble antes de B", "subida": "una subida anuncia a B"}.get(remate, ""),
-                           "eco en la última palabra de A" if con_eco == "si" else "", f"B corrida {corre / t.FS * 1000:+.0f} ms para calzar los golpes" if corre else "",
+                           "eco en la última palabra de A" if con_eco == "si" else "",
+                           "" if aire == "no" else f"el bajo de A suelta {'medio compás' if aire == 'medio' else 'un compás'} antes de que entre el de B", f"B corrida {corre / t.FS * 1000:+.0f} ms para calzar los golpes" if corre else "",
                            "las dos siguen su batería golpe a golpe" if mc.get("pegado") else "") if x]
     saltos = {int(round(rejilla[4 * c])) for c in range(1, puente) for x in (golpes_a, acordes_a) if x[c] != x[c - 1] + 4}
     saltos |= {int(marcas[c]) for c in range(1, puente) for x in (golpes_b, acordes_b) if x[c] != x[c - 1] + 4}
     return t.Mezcla(
         a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=crudb[:3].sum(0), a_golpes=cruda[0], b_golpes=crudb[0], inicio=ini, entrada=ent, fin=ent, beat=paso_b,
-        colocada=colocada, estirado=estirado, juntas=None if aparte else (int(marcas[d1]), int(marcas[min(puente, max(d2, d1 + 2))])), ritmo_en=base if aparte else None, uniones=sorted({ini, base, bajo, ent, fin_a, calla_a} | saltos),
+        colocada=colocada, estirado=estirado, juntas=None if aparte else (int(marcas[d1]), int(marcas[min(puente, max(d2, d1 + 2))])), ritmo_en=base if aparte else None, uniones=sorted({ini, base, bajo, suelta, ent, fin_a, calla_a} | saltos),
         notas=[f"Plan de {puente} compases: " + contar(plan, sobre), *extras, *([f"La voz de B canta {canta:.0f} beats antes de quedar al frente"] if canta >= 1 else []), *t.nota_cuerpo(db)],
-        receta={"plan": plan, "sobre": sobre, "filtro": filtro, "remate": remate, "eco": con_eco, "nota": round(nota, 3)})
+        receta={"plan": plan, "sobre": sobre, "filtro": filtro, "remate": remate, "eco": con_eco, "aire": aire, "nota": round(nota, 3)})
+
+
+def _se_sostiene(ya: np.ndarray, yb: np.ndarray, desde: int, hasta: int, antes: int, reglas: dict) -> bool:
+    """Si sin el bajo de A, entre `desde` y `hasta`, lo demás sigue llenando. Más estricto que la regla del hueco: 6 dB y la mitad del tiempo."""
+    from dj_auto.analisis.volumen import ponderar
+
+    p, n = max(0, desde - antes), t.FS // 20
+    todo = ya[:, p:hasta].sum(0) + yb[:, p:hasta].sum(0)
+    db = lambda x: 10 * np.log10((ponderar(x, t.FS) ** 2)[: len(x) // n * n].sum(1).reshape(-1, n).mean(1) + 1e-12)
+    normal, resto = np.median(db(todo)), db(todo - ya[t.BAJO, p:hasta])[(desde - p) // n:]
+    huecos = v.tramos(resto < normal - (reglas["hueco_db"] - 6))
+    return not len(huecos) or float((huecos[:, 1] - huecos[:, 0]).max()) * n / t.FS <= reglas["hueco_s"] / 2
 
 
 def _agudos(x: np.ndarray, g: np.ndarray) -> np.ndarray:

@@ -10,7 +10,7 @@ from dj_auto.huella import ganchos
 from dj_auto.huella.calcular import ataques
 from dj_auto.motor import estirar, medir, mezclar
 from dj_auto.tecnicas import base
-from dj_auto.tecnicas.inventada import cambio_real, COLA, Buscador, esperar_poco, falta_frase
+from dj_auto.tecnicas.inventada import cambio_real, COLA, Buscador, encuentro, esperar_poco, falta_frase
 
 
 def buscador(semilla, **k):
@@ -276,3 +276,10 @@ def test_cambio_de_velocidad_real():
     assert cambio_real(x, x) == 0
     y = np.r_[0, np.cumsum(np.r_[np.full(16, 100.0), np.full(16, 90.0)])]
     assert cambio_real(x, y) == pytest.approx(1 / 0.9 - 1)
+
+
+def test_justo_en_el_limite_el_redondeo_no_decide():
+    """96 contra 100 es 4 % exacto. Según en qué beat se midiera, a veces A quedaba igual y a veces cambiaba de tempo antes del puente."""
+    limite = CFG["motor"]["solo_b"]
+    assert (encuentro(np.array([-limite - 1e-14, -limite + 1e-14, limite + 1e-14]), limite) == 1).all()
+    assert encuentro(np.array([-limite - 0.002]), limite)[0] > 1
