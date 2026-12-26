@@ -158,10 +158,7 @@ Sesión `vivo-20261225-012301`, votada con la ventana mientras sonaba. Fusiones:
 
 ## Medido
 
-Pruebas: 333 de 333 pasaban con el botón "No van juntas" (25 de diciembre de 2026). 312 se corrieron también en una copia recién bajada y sin votos; las demás, solo aquí.
-**Con las mejoras de la fiesta son 338 y falta terminar la corrida.** De la versión final pasaron las 203 livianas y 7 de `test_dj.py`. Faltan las pesadas completas (135):
-`test_motor`, `test_inventada`, `test_dj`, `test_vivo`, `test_fusion`, `test_entrenar`, `test_transiciones`, `test_base_ritmo` y `test_aprender`. En la versión anterior a los dos últimos ajustes (espera de los pedidos y aviso de tempo) solo fallaron dos de `test_dj.py`: una era un número mal puesto en la prueba nueva y la otra se arregló en el programa, sin tocar la prueba.
-Si pasan todas: poner 338 aquí y en `README.md`, y unir la rama `vivo-mejor` a `main`.
+Pruebas: 338 de 338 pasan (25 de diciembre de 2026). 312 se corrieron también en una copia recién bajada y sin votos; las demás, solo aquí.
 
 El instalador de `salidas/instalador/` (25 de diciembre, 00:52) trae los 140 votos y lo de aprender de canciones que no están. No trae lo aprendido de las 9 mezclas: esas medidas se quedan en esta PC. **Tampoco trae el botón "No van juntas" ni las mejoras de la fiesta: hay que rehacerlo.**
 
