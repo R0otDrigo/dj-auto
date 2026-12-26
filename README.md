@@ -24,6 +24,16 @@ Cada $f_k$ es una medida entre 0 y 1: ritmo, armonía, frase, energía, voz, si 
 
 Las uniones con mejor nota se arman con alguna de sus nueve técnicas, como la fusión por pistas o el cambio de bajo, y se escuchan antes de sonar. Si los golpes quedan desalineados, dos voces se pisan, queda un hueco, salta el volumen o se corta una frase cantada, la descarta y prueba otra. Mientras un proceso toca la música, otro prepara el cambio que sigue.
 
+Así se ve una unión real que armó el programa, entre dos reggaetones de 94 y 96 BPM:
+
+![Las ondas de A, de B y de la mezcla durante el puente](docs/union_ondas.png)
+
+La zona gris es el puente, de unos 20 s. A termina su frase en el compás 2 y la melodía de B entra en el 3. La batería de B toma el relevo en el 5, su bajo en el 7, y en el 9 B queda al frente.
+
+![Los golpes de batería de A y de B donde B toma el relevo](docs/union_golpes.png)
+
+Aquí están los golpes de las dos baterías justo donde cambian. Cada línea es un beat medido en su canción, y 9 de cada 10 caen a 7 ms o menos del otro. Con más de 20 ms, la unión se descarta.
+
 El resto de las fórmulas está en [COMO_FUNCIONA.md](COMO_FUNCIONA.md). Está hecho con Python 3.12, PyTorch, PySide6, FFmpeg y Signalsmith Stretch.
 
 ## Instalar en Windows
