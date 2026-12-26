@@ -150,11 +150,16 @@ def hacer_rejilla(ta: np.ndarray, tb: np.ndarray, k: int, kb: int, puente: int, 
 
 # --- Inventar el plan ---
 
-def cierres_de(h: dict, k: int, beats: int) -> np.ndarray:
-    """Beats desde `k` donde A puede callar sin cortar una frase. El 0 es callar ya, si no está cantando."""
+def cierres_de(h: dict, k: int, beats: int, oidas: bool = False) -> np.ndarray:
+    """Beats desde `k` donde A puede callar sin cortar una frase. El 0 es callar ya, si no está cantando.
+
+    `oidas`: con las frases como se oyen, sin callar en una pausa corta dentro de la línea. Lo usa el relevo de bases,
+    donde A se calla y B tarda en cantar; en las otras fusiones B puede cantar enseguida y esa pausa sirve.
+    """
     if len(h["frases"]) == 0:
         return np.zeros(1)
-    x = np.interp(h["frases"], h["tiempos"], np.arange(len(h["tiempos"]))) - k
+    frases = v.como_se_oyen(h["frases"], 60 / h["bpm"]) if oidas else h["frases"]
+    x = np.interp(frases, h["tiempos"], np.arange(len(h["tiempos"]))) - k
     en_medio = ((x[:, 0] < -2.5) & (x[:, 1] > 0.12)).any()      # lo mismo que acepta `salida_posible`
     fines = x[(x[:, 1] >= 1) & (x[:, 1] <= beats), 1]
     if en_medio and not len(fines):
@@ -407,7 +412,7 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
         voces = {"cierres": np.array([4.0 * puente]), "canta_a": canta_a[None], "mudo": np.zeros((1, puente + 1)), "aire": np.zeros(1),
                  "canta_b": np.array([[(np.arange(puente) >= x) * canta_b * (1 - canta_a) for x in range(puente + 1)]])}
     else:
-        cierres = cierres_de(ha, k, 4 * puente - 1)
+        cierres = cierres_de(ha, k, 4 * puente - 1, oidas=aparte)
         voces = turnos(ha, hb, k, kb, puente, cierres[:1] if repite_a else cierres, repite_b)
     suma = lambda x: 10 * np.log10(float(x.sum(1).mean()) + 1e-9)
     antes, despues = suma(fuerte_a), suma(fuerte_b)
@@ -550,7 +555,7 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     saltos = {int(round(rejilla[4 * c])) for c in range(1, puente) for x in (golpes_a, acordes_a) if x[c] != x[c - 1] + 4}
     saltos |= {int(marcas[c]) for c in range(1, puente) for x in (golpes_b, acordes_b) if x[c] != x[c - 1] + 4}
     return t.Mezcla(
-        a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=crudb[:3].sum(0), a_golpes=cruda[0], b_golpes=crudb[0], inicio=ini, entrada=ent, fin=ent, beat=paso_b,
+        a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=crudb[:3].sum(0), a_voz=cruda[3], b_voz=crudb[3], a_golpes=cruda[0], b_golpes=crudb[0], inicio=ini, entrada=ent, fin=ent, beat=paso_b,
         colocada=colocada, estirado=estirado, juntas=None if aparte else (int(marcas[d1]), int(marcas[min(puente, max(d2, d1 + 2))])), ritmo_en=base if aparte else None, uniones=sorted({ini, base, bajo, suelta, ent, fin_a, calla_a} | saltos),
         notas=[f"Plan de {puente} compases: " + contar(plan, sobre), *extras, *([f"La voz de B canta {canta:.0f} beats antes de quedar al frente"] if canta >= 1 else []), *t.nota_cuerpo(db)],
         receta={"plan": plan, "sobre": sobre, "filtro": filtro, "remate": remate, "eco": con_eco, "aire": aire, "nota": round(nota, 3)})

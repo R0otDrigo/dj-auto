@@ -35,6 +35,8 @@ class Mezcla:
     receta: dict = field(default_factory=dict)  # lo que inventó el motor, para aprender después de los votos
     ritmo_en: int | None = None                 # muestra donde un ritmo releva al otro, si no es la entrada
     a_golpes: np.ndarray | None = None          # batería de cada canción sin apagar, para medir el ritmo
+    a_voz: np.ndarray | None = None             # voz de cada canción sin apagar: para saber si se cortó una frase
+    b_voz: np.ndarray | None = None
     b_golpes: np.ndarray | None = None
     estirado: float = 0.0                       # cambio de tempo más grande de las dos en el puente, medido en 8 beats
     colocada: "Entrada | None" = None           # dónde quedó cada beat de B

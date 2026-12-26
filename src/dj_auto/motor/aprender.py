@@ -22,7 +22,7 @@ FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente")
 # Las que ya no se usan siguen aquí: sus votos todavía enseñan qué no gusta
 TECNICAS = ("eco y salida", "loop que se acorta", "cambio de bajo", "corte en el uno", "voz sobre ritmo", "inventada", "puente con eco", "misma palabra",
             "fusión por pistas", "fusión con la voz de A", "relevo de bases")
-CUERPO = ("opaco_s", "vacio_s", "dura_s", "bateria_db", "salto_tempo")   # lo que se siente al oír; los votos viejos se midieron después
+CUERPO = ("opaco_s", "vacio_s", "dura_s", "bateria_db", "salto_tempo", "frase_cortada_a_s", "frase_cortada_b_s")   # lo que se siente al oír; los votos viejos se midieron después
 MINIMO = 30        # votos para empezar a probar el modelo
 RECIENTES = 1000   # aprende de los últimos votos: el gusto cambia y el costo no crece con los años
 EXAMENES = 30      # veces que se examina, como mucho

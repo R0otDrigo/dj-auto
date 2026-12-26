@@ -5,14 +5,15 @@ import pytest
 from conftest import FS
 
 from dj_auto import config
-from dj_auto.huella import ganchos
+from dj_auto.huella import ganchos, voz
 from dj_auto.motor import medir
 from dj_auto.motor.matriz import ambiente
 from dj_auto.tecnicas import base, piezas
 from dj_auto.tecnicas.voz_sobre_ritmo import VozSobreRitmo
 
 REGLAS = {"voces_juntas_beats": 2, "bajos_juntos_beats": 0.5, "separacion_ms": 20, "tempo_max": 0.08, "salto_db": 3,
-          "salto_intencional_db": 8, "mezcla_min_s": 2, "opaco_s": 2.5, "vacio_s": 1.5, "hueco_s": 0.35}
+          "salto_intencional_db": 8, "mezcla_min_s": 2, "opaco_s": 2.5, "vacio_s": 1.5, "hueco_s": 0.35,
+          "frase_cortada_s": 1.0}
 
 
 def test_los_limites_de_estas_pruebas_son_los_del_programa():
@@ -178,3 +179,40 @@ def test_la_voz_de_b_se_entiende_sobre_la_melodia_de_a():
 def test_si_la_voz_ya_se_entiende_no_se_toca_nada():
     m, igual = con_voz(0.01), con_voz(0.01)
     assert base.aclarar_voz(m, config.cargar()) == 0 and np.array_equal(m.a, igual.a)
+
+
+def cantando(s: float = 20.0) -> np.ndarray:
+    """Una voz que canta 2 s y calla 1 s, desde el segundo 0: frases en 0-2, 3-5, 6-8, 9-11..."""
+    t = np.arange(int(s * FS)) / FS
+    y = 0.1 * sum(np.sin(2 * np.pi * 220 * k * t) / k for k in (1, 2, 3)) * ((t % 3) < 2)
+    return np.stack([y, y], 1).astype(np.float32)
+
+
+def test_se_oye_cuando_una_frase_se_corta_a_medias():
+    """Queja repetida al escuchar: la voz se apaga con la frase a medias, o la otra entra con la suya ya empezada."""
+    h, beat = config.cargar()["huella"], 0.6
+    cruda = cantando()
+    umbral = voz.umbral(medir._db(cruda), h)
+    calla = lambda x, s: x * base.curva(len(x), [(int(s * FS), 1), (int(s * FS) + 1, 0)])
+    abre = lambda x, s: x * base.curva(len(x), [(int(s * FS), 0), (int(s * FS) + 1, 1)])
+    corte = lambda x, s, **k: medir.frase_cortada(x, (abre if k.get("entra") else calla)(x, s), umbral, h, beat, **k)
+    assert corte(cruda, 7.0) == pytest.approx(1.0, abs=0.1)                  # A pierde el último segundo de su frase
+    assert corte(cruda, 8.5) == 0.0                                          # se calla entre dos frases
+    assert corte(cruda, 7.0, entra=True) == pytest.approx(1.0, abs=0.1)      # B se oye cuando ya iba
+    assert corte(cruda, 8.5, entra=True) == 0.0
+    assert medir.frase_cortada(None, cruda, umbral, h, beat) == 0.0          # sin la voz cruda no opina
+    respira = cruda.copy()
+    respira[int(7.0 * FS): int(7.2 * FS)] = 0                                # una respiración de 0,2 s no termina la frase
+    assert corte(respira, 7.1) == pytest.approx(1.0, abs=0.1)
+    roce = calla(cruda, 5.5)
+    roce[int(6.0 * FS): int(6.03 * FS)] = cruda[int(6.0 * FS): int(6.03 * FS)]   # un eco que coincide 30 ms con el arranque de la frase siguiente
+    assert medir.frase_cortada(cruda, roce, umbral, h, beat) == 0.0              # falta desde la última sílaba oída hasta el fin de la frase
+
+
+def test_una_frase_cortada_rompe_la_regla():
+    m = mezcla()
+    bien = {"voces_juntas_beats": 0, "bajos_juntos_beats": 0, "separacion_ms": 5, "salto_db": 0, "pico": 0.5, "clics_en": []} | medir.cuerpo(m)
+    rotas_ = lambda **k: " ".join(medir.reglas_rotas(bien | k, m, REGLAS))
+    assert rotas_(frase_cortada_a_s=0.8, frase_cortada_b_s=0.5) == ""
+    assert "la voz de A pierde 2.5 s de su frase" in rotas_(frase_cortada_a_s=2.5)
+    assert "la voz de B entra con 1.5 s de su frase ya cantados" in rotas_(frase_cortada_b_s=1.5)

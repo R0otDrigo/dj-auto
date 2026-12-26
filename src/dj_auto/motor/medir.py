@@ -14,6 +14,44 @@ def _db(x: np.ndarray) -> np.ndarray:
     return v.nivel_db(x, FS)
 
 
+CALLADA_DB = 12    # una voz bajada más que esto ya no se oye detrás de la otra canción
+
+
+def frases_oidas(canta: np.ndarray, beat_s: float) -> np.ndarray:
+    """Frases como las oye una persona, en cuadros de 10 ms (ver `voz.como_se_oyen`)."""
+    return v.como_se_oyen(v.tramos(canta), beat_s / v.CUADRO_S).astype(int)
+
+
+def frase_cortada(cruda: np.ndarray | None, suena: np.ndarray, umbral_db: float, h: dict, beat_s: float, entra: bool = False) -> float:
+    """Segundos de una frase cantada que se pierden en el corte. Compara la voz sin apagar con la que de verdad suena.
+
+    A (`entra` falso): la frase se oía y se apagó a medias; cuenta lo que le faltaba.
+    B (`entra` verdadero): la frase empezó a oírse cuando ya iba; cuenta lo que ya había cantado.
+    Una frase que no se oye nunca no cuenta: se calló entera, que es lo que se busca.
+    """
+    if cruda is None or umbral_db >= 0:
+        return 0.0
+    dc, ds = _db(cruda), _db(suena)
+    n = min(len(dc), len(ds))
+    dc, ds = dc[:n], ds[:n]
+    canta = v.limpiar(dc > umbral_db, h)
+    # Un roce de menos de `voz_minima_s` no es oír la frase: pasa cuando un eco de la palabra anterior cae en su arranque
+    oye = v.limpiar(canta & (ds > dc - CALLADA_DB), h) & canta
+    hay = np.flatnonzero(dc > -90)
+    if not len(hay):
+        return 0.0
+    peor = 0.0
+    for p, q in frases_oidas(canta, beat_s):
+        o = np.flatnonzero(oye[p:q])
+        if not len(o):
+            continue
+        if entra and p > hay[0] + 1:       # si la voz cruda empieza ahí mismo, no se sabe si la frase venía de antes
+            peor = max(peor, o[0] * v.CUADRO_S)
+        elif not entra and q < hay[-1] - 1:
+            peor = max(peor, (q - p - 1 - o[-1]) * v.CUADRO_S)
+    return float(round(peor, 2))
+
+
 def _racha(x: np.ndarray) -> float:
     """Duración en segundos del tramo más largo en True."""
     t = v.tramos(x)
@@ -215,6 +253,8 @@ def medir(m: Mezcla, a, b, detector, cfg: dict) -> dict:
               for u in sorted({m.inicio, m.entrada, m.fin}) if u + cuatro <= len(y)]
     return {
         "voces_juntas_beats": round(_racha(va[:n] & vb[:n]) / beat_s, 2),
+        "frase_cortada_a_s": frase_cortada(m.a_voz, m.a[VOZ], a.huella["voz_umbral"], h, beat_s),
+        "frase_cortada_b_s": frase_cortada(m.b_voz, m.b[VOZ], b.huella["voz_umbral"] + igual, h, beat_s, entra=True),
         "bajos_juntos_beats": round(_racha(ba & bb) / beat_s, 2),
         "separacion_ms": round(separacion(m, detector, detalle, cfg["reglas"]["confirmar_ms"]), 1),
         **detalle,
@@ -241,6 +281,11 @@ def reglas_rotas(med: dict, m: Mezcla, reglas: dict) -> list[str]:
         r.append(f"salto de volumen de {med['salto_db']} dB")
     if med.get("estirado", 0) > reglas["tempo_max"]:
         r.append(f"una canción se estira {med['estirado'] * 100:.1f} %")
+    # Queja repetida al escuchar: la frase se corta antes de terminar. Así el texto se cuenta igual en `motivos` de la sesión
+    if med.get("frase_cortada_a_s", 0) > reglas.get("frase_cortada_s", np.inf):
+        r.append(f"la voz de A pierde {med['frase_cortada_a_s']} s de su frase")
+    if med.get("frase_cortada_b_s", 0) > reglas.get("frase_cortada_s", np.inf):
+        r.append(f"la voz de B entra con {med['frase_cortada_b_s']} s de su frase ya cantados")
     if med.get("hueco_s", 0) > reglas["hueco_s"]:
         r.append(f"hueco casi en silencio de {med['hueco_s']} s")
     if med.get("dura_s", 99) < reglas.get("mezcla_min_s", 0):

@@ -63,6 +63,6 @@ class Loop(t.Tecnica):
         e = t.colocar_b(a, b, i, j, int(a.huella["frag"][i]) + largo, 0, origen, total, m, cfg)
         yb = t.anticipar(a, b, ya, e, ent, m.armonia[i, j], paso, cfg)
         db = t.dar_cuerpo(yb, cruda, ent, paso, cfg)
-        return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), a_golpes=cruda[0], b_golpes=e.cruda[0], inicio=min(ini, e.desde), entrada=ent, fin=ent,
+        return t.Mezcla(a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=e.cruda[:3].sum(0), a_voz=cruda[3], b_voz=e.cruda[3], a_golpes=cruda[0], b_golpes=e.cruda[0], inicio=min(ini, e.desde), entrada=ent, fin=ent,
                         beat=paso, colocada=e, juntas=(e.desde, ent) if e.beats else None, uniones=uniones, salto_intencional=True,
                         notas=["El volumen baja en el loop y sube al caer B a propósito", *t.nota_anticipo(e), *t.nota_cuerpo(db)])

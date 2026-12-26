@@ -189,6 +189,7 @@ reglas:
   confirmar_ms: 8             # corrección de ritmo que necesita confirmarse con una segunda cuenta
   hueco_db: 18                # caída frente al volumen de la transición que cuenta como silencio
   hueco_s: 0.35
+  frase_cortada_s: 1.0       # lo más que A puede perder de su frase al callarse, o B haber cantado antes de oírse (frases como se oyen)
   # Sacadas de los votos: 0 buenas de 7 con mezclas de menos de 2 s
   mezcla_min_s: 2
   opaco_s: 2.5                # segundos seguidos con los agudos 6 dB bajo la canción más suave de las dos

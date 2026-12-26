@@ -169,6 +169,13 @@ def test_a_solo_calla_al_final_de_una_frase():
     assert fusion.cierres_de(_voces(200, []), 100, 47) == pytest.approx([0])
 
 
+def test_en_el_relevo_de_bases_a_no_calla_en_una_pausa_corta_de_la_linea():
+    # Queja al escuchar: la voz se corta antes de terminar la frase. Pausas de 1 beat: la línea sigue
+    h = _voces(200, [(90, 98), (99, 110), (111, 126), (132, 160)])
+    assert fusion.cierres_de(h, 94, 47) == pytest.approx([4, 16, 32])               # cada pausa sirve cuando B canta enseguida
+    assert fusion.cierres_de(h, 94, 47, oidas=True) == pytest.approx([32])          # en el relevo, solo donde la línea termina
+
+
 def test_no_calla_a_quien_canta_para_dejar_un_hueco_largo():
     # Queja del usuario: A callaba muy pronto y quedaba un rato largo sin voz
     a, b = _voces(300, [(60, 99.5), (100, 115), (116, 131), (132, 170)]), _voces(300, [(84, 95), (100, 140)])

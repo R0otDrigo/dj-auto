@@ -56,3 +56,17 @@ def en_frase(frases_: np.ndarray, tiempos: np.ndarray, margen: float = 0.06) -> 
     if len(frases_) == 0:
         return np.zeros(len(t), bool)
     return ((frases_[None, :, 0] + margen < t[:, None]) & (t[:, None] < frases_[None, :, 1] - margen)).any(1)
+
+
+def como_se_oyen(tramos: np.ndarray, beat: float) -> np.ndarray:
+    """Une tramos cantados en frases como las oye una persona: una respiración no parte la frase.
+
+    Regla de DJustify: la frase termina si la voz calla un cuarto de beat y la nota siguiente llega más de 1,5 beats
+    después de la última. Sin notas sueltas, la última sílaba de cada tramo se toma de medio beat. `beat` va en las
+    mismas unidades que los tramos.
+    """
+    t = np.asarray(tramos, float).reshape(-1, 2)
+    if len(t) < 2:
+        return t
+    corte = np.flatnonzero((t[1:, 0] - t[:-1, 1] >= 0.25 * beat) & (t[1:, 0] - np.maximum(t[:-1, 0], t[:-1, 1] - 0.5 * beat) > 1.5 * beat))
+    return np.stack([t[np.r_[0, corte + 1], 0], t[np.r_[corte, len(t) - 1], 1]], 1)
