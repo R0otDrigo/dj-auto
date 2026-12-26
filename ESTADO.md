@@ -210,6 +210,41 @@ Los mismos 10 cambios reales con y sin el ancla, con el mismo código y la misma
 - En Hawái pasó de Dile a Karol G y el oficio subió. En 17 Años, Propuesta y Suavemente el oficio bajó.
 - **Tiene un costo: en el papel bajan el hit y el oficio.** En los votos el hit casi no separa buenas de malas, y el ancla sí. Decide el oído.
 
+## Votos del 26 y la frase cortada
+
+El 26 en la mañana llegaron 20 votos de entrenar, 10 buenos y 10 malos, ya con el ancla guardada. Con los 18 del 25 son 38: 18 buenos y 20 malos. Qué tanto separa cada medida buenas de malas (0,50 es azar):
+
+| Medida | 20 votos del 26 | 38 votos |
+| --- | --- | --- |
+| Ancla | 0,53 | |
+| Oficio | 0,21, al revés (p 0,03) | 0,47 |
+| Respeto del hit | 0,36 | 0,46 |
+| Frase, en el papel | | 0,53 |
+| Ambiente | | 0,62 |
+| Batería que llega | | 0,65 (p 0,11) |
+
+- Ninguna medida hecha a mano separa los votos nuevos. El oficio, que el 25 daba 0,77 con 18 votos, ya no: hoy no está probado que ayude.
+- Lo que sí cambia es la técnica. En los 38: fusión con la voz de A 5 de 6, eco y salida 5 de 6, fusión por pistas 3 de 4; inventada 1 de 5, cambio de bajo 2 de 6, relevo de bases 1 de 4, voz sobre ritmo 1 de 4, misma palabra 0 de 2.
+- También cambia el par de géneros: mismo género 12 buenas de 16, géneros distintos 6 de 22. Cumbia con salsa, 3 de 10. Eso ya lo aprende `estilos.py`: con todos sus votos (6 buenas de 14) esa pareja queda en 0,41 y se elige menos.
+- Los 3 comentarios nuevos dicen lo mismo con otras palabras: la frase cantada se corta antes de terminar. De los 101 anteriores, 27 hablan de algún corte (pocos dicen que de la voz) y 30 de perder el hit o el coro.
+
+En los 125 votos viejos, la frase medida en la canción, por beats, no separó buenas de malas: salida limpia 57 % buenas, cortada 52 %, con el arranque de la frase siguiente callado 64 %. Los segundos de silencio de la voz alrededor del corte dieron entre 0,43 y 0,50.
+Esa forma de medir no ve dónde se apaga la voz dentro de un puente, y cada respiración partía la frase. Por eso ahora se mide en lo que suena (detalle en `COMO_FUNCIONA.md`).
+
+Las mismas uniones de entrenar, armadas de verdad (semillas 11 y 12):
+
+| | Sin la regla | Con la regla de 1 s |
+| --- | --- | --- |
+| Uniones que salieron | 14 de 16 | 14 de 16 |
+| Cortan una frase más de 1 s | 6 (A en 5, B en 4) | 0 (la peor, 0,83 s) |
+| Tiempo para armarlas | 85 s | 146 s |
+
+- Sin la regla cortaban voz sobre ritmo (2 de 2), misma palabra (2 de 2) y 2 de 3 fusiones con la voz de A. Sin la regla, misma palabra no encontró pareja 2 veces; con ella, voz sobre ritmo.
+- El tiempo cambia entre corridas: sin la regla de 85 a 114 s, con la regla de 146 a 179 s. Cada unión tarda de 4 a 7 s más.
+- El relevo de bases cortaba 8,8 s y 5,8 s. Ahora A calla donde termina su frase como se oye, y no corta.
+- La primera versión de la medida tomaba por frase cortada el eco de la última palabra de A cuando caía sobre su frase siguiente. Lo encontró la prueba de las técnicas.
+- Cada voto guarda desde ahora las dos medidas. **El límite de 1 s no salió de votos**: falta oírlo y medirlo.
+
 ## Aprendizaje
 
 - 150 votos, 75 buenos. Por técnica, hasta el 24 de diciembre: Fusión por pistas 6 de 10, fusión con la voz de A 1 de 3, relevo de bases 2 de 3, inventada 14 de 22, loop 16 de 29, voz sobre ritmo 9 de 22, corte 8 de 20, eco 8 de 13, cambio de bajo 9 de 16, puente con eco 0 de 2.
@@ -223,7 +258,7 @@ Los mismos 10 cambios reales con y sin el ancla, con el mismo código y la misma
 
 ## Medido
 
-Pruebas: 347 de 347 pasan (25 de diciembre de 2026).
+Pruebas: 356 de 356 pasan (26 de diciembre de 2026).
 
 El instalador de `salidas/instalador/` (26 de diciembre, 00:39) trae todo, con el ancla, y los 140 votos de base. No trae los votos nuevos ni las medidas de las 9 mezclas: se quedan en esta PC. En esta PC no hace falta: se abre con el acceso directo "DJ AUTO" del Escritorio, que usa la tarjeta, las 36 canciones y todos los votos.
 
@@ -262,6 +297,7 @@ los que son diferencias con el plan están anotados en `DECISIONES.md` o en "Fal
 - En otra PC el oficio empieza apagado: el instalador no lleva las medidas de los mixes, porque el usuario pidió no repartir lo que se entrene después de los 140 votos. Se enciende al leer allá 40 cambios de DJ (Lo que aprendió → Aprender de mezclas de DJs). El 25 de diciembre confirmó que las medidas de los mixes tampoco viajan: solo en su PC.
 - Volver a medir el oficio con votos nuevos: hoy no está probado que ayude.
 - Escuchar uniones elegidas con el ancla y volver a medirla con unos 50 votos nuevos. Ver si el hit y el oficio que pierde se notan al oído.
+- Oír si con la regla de la frase cortada ya no se corta la voz, y medirla con los votos nuevos, que la guardan.
 - La pregunta de los tres botones con el motor real: en la prueba real salió el aviso previo y el pedido se pudo mezclar, así que la pregunta solo se vio con el motor falso.
 - La pantalla de entrenar con parlantes reales.
 - Botones Energía, Base, Loop y Efecto que pide el plan para la ventana. Hoy están Mezclar ya, Muy buena, Buena, Mala, No van juntas, Guardar y el ritmo de la fiesta (tranquilo, normal, rápido).

@@ -57,7 +57,19 @@ Signalsmith Stretch cambia la velocidad sin cambiar el tono. Las uniones se desl
 
 ## 4. Medir y elegir
 
-Lo armado se vuelve a escuchar. Se rechaza si los beats quedan a más de 20 ms, si hay dos voces o dos bajos a la vez, si el volumen salta, si queda un hueco o si satura. Si solo falla el ritmo, el programa lo corrige y mide otra vez.
+Lo armado se vuelve a escuchar. Se rechaza si los beats quedan a más de 20 ms, si hay dos voces o dos bajos a la vez, si el volumen salta, si queda un hueco, si satura o si una frase cantada se corta a medias. Si solo falla el ritmo, el programa lo corrige y mide otra vez.
+
+La frase cortada se mide en lo armado. Cada técnica entrega también la voz de cada canción sin apagar. Se comparan, cada 10 ms, esa voz y la que de verdad suena: si suena 12 dB o más por debajo, ya no se oye.
+Las frases se juntan como las oye una persona (regla de DJustify): una frase termina si la voz calla un cuarto de beat y la nota siguiente llega más de 1,5 beats después de la última. Una respiración no la parte.
+
+- A: segundos que le faltaban a una frase que se oía cuando se apagó.
+- B: segundos que una frase ya llevaba cantados cuando empezó a oírse.
+- Una frase que no se oye nunca no cuenta: callarla entera es lo que se busca.
+- Un roce de menos de 0,08 s no es oír la frase (lo mismo que se usa para detectar la voz). Pasa cuando el eco de la última palabra de A cae en el arranque de su frase siguiente.
+
+Si cualquiera de los dos pasa de 1 s (`frase_cortada_s`), la mezcla se rechaza y el motor prueba otra.
+
+En el relevo de bases, donde A se calla y B tarda en cantar, A elige dónde callar con estas mismas frases. En las otras fusiones puede callar en una pausa corta entre dos líneas, porque B canta enseguida.
 
 Entre las que pasan hay un sorteo con ventaja para la mejor. No es al azar parejo ni gana siempre la misma:
 
