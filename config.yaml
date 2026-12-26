@@ -85,6 +85,7 @@ maestros:                     # aprender de mezclas de DJs
   vuelve_maximo: 0.36         # con más parecido que esto entre lo de antes y lo de después, es la misma canción
   claridad_minima: 0.2        # la batería y el bajo de las dos deben distinguirse al menos esto. En los cambios de prueba pasó de 0,2; en los falsos, 0,13
   cambio_minimo_beats: 48     # dos cambios no pueden estar más cerca
+  oficio_minimo: 40           # cambios de DJ medidos para que parecerse a ellos cuente al elegir
   tempo_junto: 0.05           # si los tempos de las dos difieren más que esto, no sonaron juntas de verdad y ese cambio no enseña
 
 motor:
@@ -119,8 +120,8 @@ motor:
   error_segmento_ms: 5        # desvío máximo permitido antes de partir el estiramiento
   volumen_lufs: -14
   pico_maximo: 0.97
-  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, ambiente: 0.3, gusto: 0.4, curiosidad: 0.15, maestros: 0.1, limpieza: 0.03, variedad: 0.1}
-  freno_aprendizaje: 4.0      # más alto: el modelo del gusto cambia más despacio con cada voto
+  pesos: {ritmo: 0.2, armonia: 0.15, frase: 0.2, energia: 0.1, voz: 0.15, hit: 0.35, ambiente: 0.3, gusto: 0.4, oficio: 0.4, curiosidad: 0.15, maestros: 0.1, limpieza: 0.03, variedad: 0.1}
+  freno_aprendizaje: 40.0     # más alto: el modelo del gusto cambia más despacio con cada voto. Error con votos no vistos: 0,765 con 4; 0,707 con 15; 0,695 con 40
   prudencia_votos: 6          # votos imaginarios al promedio: evita que dos votos manden
   experimentar: 0.2           # parte de las inventadas que ignora lo aprendido y prueba algo distinto
   curiosidad_votos: 10        # con tantos votos una técnica deja de tener impulso por ser nueva
@@ -149,7 +150,7 @@ dj:
   inventar_en_fiesta: false   # probar cosas que nadie votó: en la fiesta no; para eso está la pantalla de entrenar
   peso_guardada: 0.6          # cuánto se acerca una canción a la que la persona guardó mezclada con ella
   castigo_lejos: 0.25         # el relevo de bases es para pedidos de otro tempo, no para seguir en el mismo género
-  # De los votos: con más de 8 % entre los dos tempos gustaron 6 de 23; con menos, 69 de 127
+  # De los votos, buenas según el salto de tempo: hasta 4 %, 55 de 96; de 4 a 8 %, 14 de 31; más, 6 de 23. Los DJs lo igualan más todavía: de eso se ocupa el oficio
   castigo_tempo: 0.35         # cuánto baja una mezcla que llega al segundo número de abajo; con saltos mayores, hasta el doble
   tempo_comodo: [0.04, 0.16]  # hasta el primero no baja nada. Pasar del segundo es el último recurso
   premio_fundir: 0.2          # cuánto sube lo que releva los instrumentos uno por uno frente a loops y saltos

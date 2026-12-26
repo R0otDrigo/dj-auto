@@ -22,7 +22,7 @@ FACTORES = ("ritmo", "armonia", "frase", "energia", "voz", "hit", "ambiente")
 # Las que ya no se usan siguen aquí: sus votos todavía enseñan qué no gusta
 TECNICAS = ("eco y salida", "loop que se acorta", "cambio de bajo", "corte en el uno", "voz sobre ritmo", "inventada", "puente con eco", "misma palabra",
             "fusión por pistas", "fusión con la voz de A", "relevo de bases")
-CUERPO = ("opaco_s", "vacio_s", "dura_s", "bateria_db")   # lo que se siente al oír; los votos viejos se midieron después
+CUERPO = ("opaco_s", "vacio_s", "dura_s", "bateria_db", "salto_tempo")   # lo que se siente al oír; los votos viejos se midieron después
 MINIMO = 30        # votos para empezar a probar el modelo
 RECIENTES = 1000   # aprende de los últimos votos: el gusto cambia y el costo no crece con los años
 EXAMENES = 30      # veces que se examina, como mucho
@@ -37,7 +37,8 @@ def ejemplo(m: dict) -> dict:
     med = m["medidas"]
     return {"tecnica": m["tecnica"], "beats": m["beats"], "factores": {k: float(m["factores"].get(k, 0.5)) for k in FACTORES},
             "separacion_ms": float(med["separacion_ms"]), "salto_db": float(med["salto_db"]),
-            "voces": float(med["voces_juntas_beats"]), **{k: float(med[k]) for k in CUERPO if med.get(k) is not None}, "receta": med.get("receta") or {},
+            "voces": float(med["voces_juntas_beats"]), **{k: float(med[k]) for k in CUERPO if med.get(k) is not None},
+            **({"oficio": float(m["factores"]["oficio"])} if m["factores"].get("oficio") is not None else {}), "receta": med.get("receta") or {},
             **({"generos": m["generos"]} if "generos" in m else {})}
 
 
@@ -159,7 +160,7 @@ def _rasgos(xs: list[dict]) -> np.ndarray:
         filas.append([2 * x["factores"].get(k, 0.5) - 1 for k in FACTORES] + [float(x["tecnica"] == t) for t in TECNICAS]
                      + [x["beats"] / 16 - 1, x["separacion_ms"] / 10 - 1, abs(x["salto_db"]) / 2 - 1, x["voces"] - 0.5, doble,
                         min(2.0, x.get("opaco_s", 0.0) / 2), min(2.0, x.get("vacio_s", 0.0)), float(x.get("dura_s", 12) < 2),
-                        float(np.clip(x.get("bateria_db", 0.0) / 6, -1, 1.5))])
+                        float(np.clip(x.get("bateria_db", 0.0) / 6, -1, 1.5)), min(2.0, x.get("salto_tempo", 0.02) / 0.08), 2 * x.get("oficio", 0.5) - 1])
     return np.nan_to_num(np.array(filas, float))
 
 
@@ -197,7 +198,7 @@ def _examinar(datos: list[dict], freno: float) -> dict:
     datos = sorted(datos, key=lambda x: grupo[x["sesion"]])
     g, X = np.array([grupo[x["sesion"]] for x in datos]), _rasgos(datos)
     voto = np.array([x["buena"] for x in datos], float)
-    y, modelo, base = [], [], []
+    y, modelo, base, nada = [], [], [], []
     for k in np.unique(g):
         n, m = np.searchsorted(g, [k, k + 1])
         if n < 20 or voto[:n].min() == voto[:n].max():
@@ -205,10 +206,13 @@ def _examinar(datos: list[dict], freno: float) -> dict:
         y += list(voto[n:m])
         modelo += list(_predecir(_ajustar(X[:n], voto[:n], freno), X[n:m]))
         base += list(_promedio(datos[:n], datos[n:m]))
+        nada += [voto[:n].mean()] * (m - n)
     if len(y) < 10:
         return {"probados": len(y), "mejora": 0.0, "confianza": 0.0}
-    y, modelo, base = np.array(y, float), np.array(modelo), np.array(base)
+    y, modelo, base, nada = np.array(y, float), np.array(modelo), np.array(base), np.array(nada)
     error = lambda p: -(y * np.log(np.clip(p, 0.01, 1)) + (1 - y) * np.log(np.clip(1 - p, 0.01, 1)))
+    if error(nada).mean() < error(base).mean():       # si la técnica no dice nada, hay que ganarle a no decir nada
+        base = nada
     d = error(base) - error(modelo)
     seguro = float(d.mean() / (d.std(ddof=1) / np.sqrt(len(d)) + 1e-9))   # cuántas veces supera a su propia duda
     return {"probados": len(y), "mejora": round(float(d.mean()), 4), "seguridad": round(seguro, 2),
@@ -259,7 +263,7 @@ def familia(cfg: dict) -> tuple[list[dict], list[dict]]:
 def planes(cfg: dict, sobre: bool) -> tuple[list[dict], list[dict]]:
     """Planes de fusión votados buenos y malos, con sus adornos. `sobre`: los que llevan la voz de A."""
     r = [x for x in recordar(cfg) if x["receta"].get("plan") and bool(x["receta"].get("sobre")) == sobre]
-    return _separar(cfg, r, lambda x: x["receta"]["plan"] | {k: x["receta"].get(k) for k in ("filtro", "remate", "eco")})
+    return _separar(cfg, r, lambda x: x["receta"]["plan"] | {k: x["receta"].get(k) for k in ("filtro", "remate", "eco", "aire")})
 
 
 def al_largo(capas, n: int) -> np.ndarray:

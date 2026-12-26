@@ -21,7 +21,7 @@ from dj_auto.huella.ganchos import clase_entrada
 from dj_auto.motor import aprender, estilos, guardadas, medir, parejas
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.matriz import _parecido_tonal
-from dj_auto.motor.mezclar import ensayar, explicar, generar, puntuar, repartir, tiempo
+from dj_auto.motor.mezclar import ensayar, explicar, generar, puntuar, repartir, tiempo, salto_tempo
 from dj_auto.motor.sesion import _simple, ajuste_octava, buscar, carpeta_libre
 from dj_auto.tecnicas.base import muestras_beats
 
@@ -126,14 +126,6 @@ def cercania(a: dict, ficha: dict, h: dict | None) -> float:
     # Entre dos lejanas también hay una menos mala: sin esto, pasar de 129 a 114 valía lo mismo que pasar a 98
     lejos = 0.3 * min(1.0, max(0.0, r - 0.06) / 0.34)
     return float(np.exp(-((r / 0.09) ** 2))) - lejos + (0.5 * _parecido_tonal(a["tono"], h["tono"]) if h else 0.25)
-
-
-def salto_tempo(a: float, b: float) -> float:
-    """Cuánto cambia el ritmo que se baila al pasar de un tempo al otro (0.1 = 10 %). El doble o la mitad se bailan igual."""
-    if not (a > 0 and b > 0):
-        return 0.0
-    r = np.log2(b / a)
-    return float(2 ** min(abs(r), abs(r - 1), abs(r + 1)) - 1)
 
 
 def artista(ficha: dict) -> str:

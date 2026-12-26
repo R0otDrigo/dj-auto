@@ -8,7 +8,7 @@ import numpy as np
 
 from dj_auto import tecnicas
 from dj_auto.huella import ganchos
-from dj_auto.motor import aprender, gusto, maestros, medir
+from dj_auto.motor import aprender, gusto, maestros, medir, oficio
 from dj_auto.motor.matriz import ambiente, comparar, zonas
 from dj_auto.tecnicas.base import aclarar_voz
 
@@ -29,6 +29,14 @@ class Candidata:
     motivo: str = ""
 
 
+def salto_tempo(a: float, b: float) -> float:
+    """Cuánto cambia el ritmo que se baila al pasar de un tempo al otro (0.1 = 10 %). El doble o la mitad se bailan igual."""
+    if not (a > 0 and b > 0):
+        return 0.0
+    r = np.log2(b / a)
+    return float(2 ** min(abs(r), abs(r - 1), abs(r + 1)) - 1)
+
+
 def _suma(factores: dict, pesos: dict):
     """Promedio ponderado solo con los factores ya conocidos."""
     return sum(pesos[k] * v for k, v in factores.items()) / sum(pesos[k] for k in factores)
@@ -42,7 +50,7 @@ def generar(a, b, cfg: dict, cuidar_coro: bool = True, ceder: bool = True) -> tu
         "A sale a mitad de una frase musical": (m.extra["frase_a"] >= mc["frase_minima"])[:, None],
         "B entra a mitad de una frase musical": (m.extra["frase_b"] >= mc["frase_minima"])[None],
     }
-    gustos = gusto.por_tecnica(cfg)
+    gustos, dj, previas = gusto.por_tecnica(cfg), oficio.referencia(cfg), {}
     mapas = []
     for t in tecnicas.todas():
         for largo in t.largos:
@@ -65,6 +73,10 @@ def generar(a, b, cfg: dict, cuidar_coro: bool = True, ceder: bool = True) -> tu
             f["ambiente"] = ambiente(ha, hb, sale, entra)
             f["gusto"] = np.float64(gustos.get(t.nombre, gustos.get("", 0.5)))
             f["curiosidad"] = np.float64(gusto.curiosidad(cfg, t.nombre))
+            if dj:       # se elige canción y punto de corte como lo haría un DJ; al armar el audio se vuelve a medir de verdad
+                if entra not in previas:
+                    previas[entra] = oficio.previa(ha, hb, m.tempo, 0, entra, dj)
+                f["oficio"] = previas[entra]
             if (usual := maestros.gusto_largo(cfg, largo)) is not None:
                 f["maestros"] = np.float64(usual)
             mapas.append((t, largo, f, np.where(vale, _suma(f, mc["pesos"]), -np.inf)))
@@ -106,11 +118,18 @@ def ensayar(c: Candidata, a, b, m, detector, cfg: dict):
             r.notas.append(f"Las melodías bajan hasta {db} dB para que se entienda la voz de B")
         return r
 
+    def con_oficio(r):
+        """Solo lo que cumple las reglas se compara con los DJs."""
+        c.medidas["salto_tempo"] = round(salto_tempo(float(a.huella["f_bpm"][c.i]), float(b.huella["f_bpm"][c.j])), 4)
+        if not c.rotas and (x := oficio.calificar(r, detector, cfg)):
+            c.factores["oficio"], c.medidas["oficio"] = x["nota"], x
+        return r
+
     r = armar(cfg)
     c.medidas = medir.medir(r, a, b, detector, cfg)
     c.rotas = medir.reglas_rotas(c.medidas, r, cfg["reglas"])
     if not getattr(c.tecnica, "corregible", False):
-        return r
+        return con_oficio(r)
     ya, med, rotas = {}, c.medidas, c.rotas
     while cambio := medir.correccion(med, rotas, cfg["reglas"], ya):
         ya |= cambio
@@ -120,7 +139,7 @@ def ensayar(c: Candidata, a, b, m, detector, cfg: dict):
         if not rotas:
             med["corregida"] = {"antes_ms": c.medidas["separacion_ms"], "movida_ms": round(ya.get("correr", 0) / medir.FS * 1000, 1), "golpe_a_golpe": "pegado" in ya}
             r, c.medidas, c.rotas = otra, med, rotas
-    return r
+    return con_oficio(r)
 
 
 def puntuar(c: Candidata, historial: list[str], cfg: dict) -> tuple[float, dict]:
@@ -178,7 +197,7 @@ def tiempo(c, k: int) -> str:
 def explicar(c: Candidata, puesto: int, de: int) -> str:
     nombres = {"ritmo": "ritmos parecidos", "armonia": "notas compatibles", "frase": "cae en un cambio de frase",
                "energia": "energía adecuada", "voz": "las voces no se estorban", "hit": "respeta el momento hit de las dos", "ambiente": "sigue el ambiente que se está bailando", "gusto": "técnica que sueles votar buena", "limpieza": "medidas lejos de los límites",
-               "variedad": "técnica no usada hace poco", "curiosidad": "técnica nueva que falta probar"}
+               "variedad": "técnica no usada hace poco", "oficio": "suena como el cambio de un DJ", "maestros": "dura lo que suelen durar los cambios de los DJs", "curiosidad": "técnica nueva que falta probar"}
     # Lo ya probado tiene curiosidad 0: eso no es una debilidad de la mezcla
     orden = sorted(((k, v) for k, v in c.factores.items() if k != "curiosidad" or v > 0.5), key=lambda x: -x[1])
     return (f"A favor: {', '.join(nombres[k] for k, _ in orden[:3])}. Más débil: {orden[-1][0]} ({orden[-1][1]:.2f}). "

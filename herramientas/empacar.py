@@ -42,7 +42,7 @@ MUSICA = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".ai
 # Lo ya entrenado es lo único con votos que viaja, y solo con estos datos: ni comentarios, ni canciones, ni fechas
 BASE_VOTOS = "src/dj_auto/motor/base_votos.jsonl"
 DATOS_BASE = {"sesion", "archivo", "nota", "mezcla"}
-DATOS_MEZCLA = {"tecnica", "beats", "factores", "separacion_ms", "salto_db", "voces", "receta", "opaco_s", "vacio_s", "dura_s", "bateria_db", "generos"}
+DATOS_MEZCLA = {"tecnica", "beats", "factores", "separacion_ms", "salto_db", "voces", "receta", "opaco_s", "vacio_s", "dura_s", "bateria_db", "salto_tempo", "oficio", "generos"}
 
 
 def decir(texto: str) -> None:
