@@ -9,7 +9,8 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`). Las metas de oído
 - **Modo en vivo** (F11): ondas de las dos canciones con su aguja, botones grandes y pedidos a mano. La animación del cambio se midió a 65 cuadros por segundo sin pantalla real; falta verla en un evento.
 - **Linux** (`linux/dj-auto`): la misma ventana en un contenedor, sin instalar nada más que Podman. Usa el procesador; la tarjeta de video queda pendiente.
 - **DJ continuo** (`dj` y `vivo`): elige, mezcla sin parar, atiende pedidos y aprende de cada voto en esta PC, sin internet.
-- **9 técnicas**. Nuevas el 24 de diciembre: fusión por pistas, fusión con la voz de A y relevo de bases (tempos lejanos). Siguen cambio de bajo, eco y salida,
+- **10 técnicas**. La décima, del 29 de diciembre, es la caída en el uno: A se queda sin bombo ni bajo, sube la tensión y la base de B cae en su primer tiempo. Ese día también cambiaron el relevo de bases (un respiro sin bombo ni bajo entre los dos ritmos, si B puede llenarlo) y la fusión con la voz de A (su última palabra se repite como eco si hay lugar). Medido con 3 canciones reales y 6 parejas sintéticas: la caída cumplió las reglas en 6 de 6 y el relevo en 16 de 18; los 2 que no, por la voz. **Falta el oído: no tienen votos.**
+- Nuevas el 24 de diciembre: fusión por pistas, fusión con la voz de A y relevo de bases (tempos lejanos). Siguen cambio de bajo, eco y salida,
   loop que se acorta, voz sobre ritmo, misma palabra (rara) e inventada. **Se quitaron el corte y el puente con eco**.
 - **Entrenar** (botón de la ventana o `entrenar`): suenan solo los cambios, uno tras otro, y cada voto pasa al siguiente. Aquí prueba cosas nuevas; en la fiesta no.
 - **Aprender de DJs** (`aprender`, o Lo que aprendió → Aprender de mezclas de DJs): lee mezclas de 1 a 3 horas en un solo archivo, encuentra y mide cada cambio, estén o no esas canciones en la biblioteca, y usa esos planes como ideas para sus fusiones.
