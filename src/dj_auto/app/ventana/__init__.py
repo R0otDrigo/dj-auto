@@ -24,6 +24,7 @@ def abrir(muda: bool = False) -> int:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DJAuto.Ventana")   # icono propio en la barra de tareas
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("DJ AUTO")
+    app.setDesktopFileName("dj-auto")      # en Linux: une la ventana con su icono
     app.setStyle("Fusion")
     app.setWindowIcon(estilo.icono())
     app.setQuitOnLastWindowClosed(False)   # el motor todavía baja el volumen

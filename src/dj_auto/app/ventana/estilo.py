@@ -13,6 +13,18 @@ AMARILLO, ROSA, VERDE, NARANJA, CELESTE, CORAL, LIMON, CREMA = "#FFE12B", "#FF6F
 TINTAS = (AMARILLO, ROSA, VERDE, NARANJA, CELESTE, CORAL, LIMON, CREMA)
 
 
+# La primera que haya: Windows trae las suyas y cada Linux las que quiso
+DE_CARTEL = "Bahnschrift", "Roboto Condensed", "Barlow Condensed", "Arial Narrow", "Liberation Sans Narrow", "Nimbus Sans Narrow", "Arial"
+DE_TEXTO = "Segoe UI", "Open Sans", "Noto Sans", "Roboto", "Inter", "Cantarell", "Liberation Sans", "Nimbus Sans", "DejaVu Sans"
+
+
+def _primera(nombres) -> str:
+    """En Linux una letra repetida viene con su fabricante al lado, "Nimbus Sans [urw]", y alguna de las copias solo trae la cursiva."""
+    derecha = lambda f: any(not QFontDatabase.italic(f, e) and QFontDatabase.bold(f, e) for e in QFontDatabase.styles(f))
+    hay = {f.split(" [")[0]: f for f in sorted(QFontDatabase.families(), key=derecha)}
+    return next((hay[n] for n in nombres if n in hay), "")
+
+
 def repartir_tintas(generos) -> dict[str, str]:
     """Un color fijo por género mientras no cambie la biblioteca."""
     return {g: TINTAS[i % len(TINTAS)] for i, g in enumerate(sorted(generos))}
@@ -25,16 +37,22 @@ def mezclar_tintas(a: str, b: str, parte: float) -> QColor:
 
 
 @lru_cache
-def _cartel() -> str:
-    return next((f for f in ("Bahnschrift", "Arial Narrow", "Arial") if f in QFontDatabase.families()), "")
+def letra_cartel() -> str:
+    return _primera(DE_CARTEL) or familia()
+
+
+@lru_cache
+def familia() -> str:
+    """La letra de todo lo demás."""
+    return _primera(DE_TEXTO)
 
 
 @lru_cache(maxsize=512)
 def cartel(px: int, grueso: bool = True) -> QFont:
     """Letra de cartel: angosta y gruesa."""
-    f = QFont(_cartel())
+    f = QFont(letra_cartel())
     f.setPixelSize(max(8, int(px)))
-    if _cartel() == "Bahnschrift":
+    if letra_cartel() == "Bahnschrift":
         f.setVariableAxis(QFont.Tag("wdth"), 78)
         f.setVariableAxis(QFont.Tag("wght"), 700 if grueso else 500)
     f.setWeight(QFont.Weight.Bold if grueso else QFont.Weight.Medium)
@@ -43,7 +61,7 @@ def cartel(px: int, grueso: bool = True) -> QFont:
 
 @lru_cache(maxsize=512)
 def texto(px: int, grueso: bool = False) -> QFont:
-    f = QFont("Segoe UI")
+    f = QFont(familia())
     f.setPixelSize(max(8, int(px)))
     f.setWeight(QFont.Weight.DemiBold if grueso else QFont.Weight.Normal)
     return f
@@ -108,25 +126,33 @@ def hoja(e: float) -> str:
     """Hoja de estilos. `e` agranda toda la letra."""
     t = lambda px: f"{round(px * e)}px"
     return f"""
-* {{ font-family: "Segoe UI"; font-size: {t(15)}; color: {PAPEL}; }}
+* {{ font-family: "{familia()}"; font-size: {t(15)}; color: {PAPEL}; }}
 QMainWindow, QDialog, QWidget#fondo {{ background: {FONDO}; }}
 QToolTip {{ background: {PAPEL}; color: {NEGRO}; border: 0; padding: 6px; }}
 QLabel {{ background: transparent; }}
 QLabel[tenue="true"] {{ color: {TENUE}; }}
 QLabel[seccion="true"] {{ font-size: {t(17)}; font-weight: 600; }}
-QLabel#marca {{ font-family: "Bahnschrift"; font-size: {t(25)}; font-weight: 700; }}
+QLabel#marca {{ font-family: "{letra_cartel()}"; font-size: {t(25)}; font-weight: 700; }}
 
 QPushButton {{ background: {ALTO}; border: 2px solid {ALTO}; border-radius: 6px; padding: {t(7)} {t(15)}; font-weight: 600; }}
 QPushButton:hover {{ background: #3A362F; border-color: #3A362F; }}
 QPushButton:pressed {{ background: {LINEA}; }}
 QPushButton:focus {{ border-color: {PAPEL}; }}
-QPushButton:disabled {{ color: #8A8275; background: {PANEL}; border-color: {PANEL}; }}
+QPushButton:disabled {{ color: #968D7F; background: transparent; border-color: {ALTO}; }}
+QPushButton::menu-indicator {{ width: 0; }}
+QMenu {{ background: {PANEL}; border: 1px solid {LINEA}; padding: 6px; }}
+QMenu::item {{ padding: {t(8)} {t(22)}; border-radius: 4px; }}
+QMenu::item:selected {{ background: {ALTO}; }}
+QMenu::separator {{ height: 1px; background: {LINEA}; margin: 6px 4px; }}
+QPushButton[arriba="true"] {{ padding: {t(7)} {t(7)}; }}
 QPushButton[principal="true"] {{ background: {PAPEL}; border-color: {PAPEL}; color: {NEGRO}; font-size: {t(17)}; }}
 QPushButton[principal="true"]:hover {{ background: #FFFFFF; border-color: #FFFFFF; }}
 QPushButton[principal="true"]:focus {{ border-color: {CELESTE}; }}
 QPushButton[principal="true"]:disabled {{ background: {ALTO}; border-color: {ALTO}; color: #9A9184; }}
-QPushButton[buena="true"] {{ background: {VERDE}; border-color: {VERDE}; color: {NEGRO}; font-size: {t(18)}; padding: {t(7)} {t(26)}; }}
-QPushButton[mala="true"] {{ background: {CORAL}; border-color: {CORAL}; color: {NEGRO}; font-size: {t(18)}; padding: {t(7)} {t(26)}; }}
+QPushButton[buena="true"] {{ background: {VERDE}; border-color: {VERDE}; color: {NEGRO}; font-size: {t(18)}; padding: {t(7)} {t(19)}; }}
+QPushButton[mala="true"] {{ background: {CORAL}; border-color: {CORAL}; color: {NEGRO}; font-size: {t(18)}; padding: {t(7)} {t(19)}; }}
+QPushButton[buena="true"]:disabled {{ background: transparent; border-color: #2F5A40; color: #74A889; }}
+QPushButton[mala="true"]:disabled {{ background: transparent; border-color: #6B3A34; color: #C08A82; }}
 QPushButton[buena="true"]:hover {{ background: #6BEB9D; }}
 QPushButton[mala="true"]:hover {{ background: #FF9689; }}
 QPushButton[buena="true"]:focus, QPushButton[mala="true"]:focus {{ border-color: {PAPEL}; }}
