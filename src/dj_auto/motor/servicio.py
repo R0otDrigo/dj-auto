@@ -54,7 +54,7 @@ class Servicio:
         self.candado = threading.Lock()
         self.fin, self.cierre = threading.Event(), threading.Lock()
         self.canciones: list[dict] = []
-        self.ondas = Ondas(emitir, self._carpeta, self._unos)
+        self.ondas = Ondas(emitir, self._carpeta, self._unos, lambda: self.fase in ("cargando", "listo"))
         self.latido = threading.Thread(target=self._latir, name="estado", daemon=True)
         self.latido.start()
 
@@ -86,6 +86,7 @@ class Servicio:
     def al_biblioteca(self) -> None:
         self.canciones = lista(self.cfg)
         self.emitir("biblioteca", canciones=self.canciones)
+        self.ondas.adelantar([c["id"] for c in self.canciones if c["lista"]])
 
     def al_recargar(self) -> None:
         """Hay canciones nuevas: se muestran y entran en juego sin parar la música."""

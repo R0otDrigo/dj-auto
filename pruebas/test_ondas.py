@@ -109,6 +109,28 @@ def test_los_pedidos_van_de_a_uno_y_no_se_repiten(cancion, monkeypatch):
     assert not o.hilo.is_alive()
 
 
+def test_adelanta_las_ondas_solo_cuando_no_suena_nada(cancion, monkeypatch):
+    sucesos, hechas, suena, vieja = [], [], threading.Event(), ondas.calcular
+    monkeypatch.setattr(ondas, "calcular", lambda c, seguir=None: (vieja(c, seguir), hechas.append(c))[0])
+    suena.set()
+    o = ondas.Ondas(lambda ev, **d: sucesos.append(d), {"c1": cancion}.get, lambda id: [], lambda: not suena.is_set())
+    o.adelantar(["no existe", "c1"])
+    time.sleep(1.5)
+    assert not hechas                         # con música, espera
+    o.pedir("c1")                             # un pedido no espera a nadie
+    limite = time.perf_counter() + 10
+    while not sucesos and time.perf_counter() < limite:
+        time.sleep(0.01)
+    assert sucesos[0]["n"] == 125 and len(hechas) == 1
+    suena.clear()
+    while len(hechas) < 2 and time.perf_counter() < limite:
+        time.sleep(0.01)
+    assert len(hechas) == 2 and len(sucesos) == 1      # adelantar no manda nada a la ventana
+    o.cerrar()
+    o.hilo.join(5)
+    assert not o.hilo.is_alive()
+
+
 def test_el_canal_aguanta_una_onda_larga():
     salida = io.StringIO()
     c = canal.Canal(salida)

@@ -14,6 +14,7 @@ import queue
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -221,8 +222,9 @@ def calcular(carpeta: Path, seguir=lambda: True) -> np.ndarray:
 class Ondas:
     """Atiende los pedidos de ondas de a uno, en un hilo que cede el paso a todo lo demás."""
 
-    def __init__(self, emitir, donde, unos):
-        """`donde(id)`: carpeta de la canción o None. `unos(id)`: segundos de sus primeros tiempos."""
+    def __init__(self, emitir, donde, unos, libre=lambda: True):
+        """`donde(id)`: carpeta de la canción o None. `unos(id)`: segundos de sus primeros tiempos. `libre()`: si se puede adelantar trabajo."""
+        self.libre, self.antes = libre, deque()
         self.emitir, self.donde, self.unos = emitir, donde, unos
         self.cola: queue.Queue = queue.Queue()
         self.pedidas: set[str] = set()
@@ -234,9 +236,19 @@ class Ondas:
                 return
             self.pedidas.add(id)
             self.cola.put(id)
-            if not self.hilo:
-                self.hilo = threading.Thread(target=self._atender, name="ondas", daemon=True)
-                self.hilo.start()
+            self._abrir()
+
+    def adelantar(self, ids) -> None:
+        """Deja guardadas las ondas de estas canciones mientras no suena nada: así ya están cuando toque dibujarlas."""
+        with self.candado:
+            self.antes = deque(ids)
+            if self.antes and not self.fin:
+                self._abrir()
+
+    def _abrir(self) -> None:
+        if not self.hilo:
+            self.hilo = threading.Thread(target=self._atender, name="ondas", daemon=True)
+            self.hilo.start()
 
     def cerrar(self) -> None:
         self.fin = True
@@ -245,7 +257,7 @@ class Ondas:
     def _atender(self) -> None:
         if sys.platform.startswith("linux"):       # ahí cada hilo tiene su propia prioridad
             os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 15)
-        while (id := self.cola.get()) is not None and not self.fin:
+        while (id := self._siguiente()) is not None and not self.fin:
             try:
                 r = self._una(id)
             except InterruptedError:
@@ -256,6 +268,26 @@ class Ondas:
             with self.candado:
                 self.pedidas.discard(id)
             self.emitir("onda", id=id, **r)
+
+    def _siguiente(self) -> str | None:
+        """El próximo pedido. Mientras no llega ninguno, adelanta las demás."""
+        while True:
+            try:
+                return self.cola.get(timeout=1)
+            except queue.Empty:
+                pass
+            while self.antes and self.libre() and self.cola.empty() and not self.fin:
+                id = self.antes[0]
+                try:
+                    if carpeta := self.donde(id):
+                        calcular(carpeta, lambda: not self.fin and self.libre() and self.cola.empty())
+                except InterruptedError:      # llegó un pedido o empezó la música: esta queda para después
+                    break
+                except Exception as x:
+                    print(f"Sin onda para {id}: {type(x).__name__}: {x}")
+                with self.candado:
+                    if self.antes and self.antes[0] == id:
+                        self.antes.popleft()
 
     def _una(self, id: str) -> dict:
         carpeta = self.donde(id)
