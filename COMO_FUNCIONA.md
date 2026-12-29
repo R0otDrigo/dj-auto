@@ -53,6 +53,12 @@ El tempo pasa de una canción a la otra en escala logarítmica, para que cada be
 
     beat(n) = beatA · (beatB / beatA) ^ avance(n)
 
+Cuando los tempos están muy lejos (relevo de bases), los dos ritmos no pueden sonar juntos. Si la melodía y la percusión aguda de B alcanzan para llenarlo, entre una base y la otra queda un respiro de 1 o 2 compases sin bombo ni bajo: la percusión aguda de B enseña el tempo nuevo y su bombo cae al empezar una frase. Si no alcanzan, una base releva a la otra en el mismo golpe. Si las notas de las dos chocan, sus melodías solo se cruzan un compás.
+
+En la fusión con la voz de A, su última palabra se repite como eco si quedan al menos 2 beats libres antes de que cante B y antes de otra frase de A.
+
+En la caída en el uno, A pierde el bombo y el bajo 8 beats antes (4, si con 8 quedaría vacío), sube un ruido suave y la base completa de B cae en su primer tiempo. La percusión aguda y la melodía de A se apagan después, debajo de B: no es un corte. Es nueva y todavía no tiene votos.
+
 Signalsmith Stretch cambia la velocidad sin cambiar el tono. Las uniones se deslizan unos milisegundos hasta que las dos ondas calzan, y así no suena un clic.
 
 ## 4. Medir y elegir
