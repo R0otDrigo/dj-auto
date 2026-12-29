@@ -63,7 +63,7 @@ def test_llevar_y_traer_en_su_propio_proceso(dos):
     assert primero["total"] == 2 and primero["bytes"] > 0
     p = psutil.Process(t.p.pid)
     vivos = [x for x in (p, *p.children(recursive=True)) if x.is_running()]
-    assert not vivos or psutil.BELOW_NORMAL_PRIORITY_CLASS in {x.nice() for x in vivos}      # cede el paso a la música
+    assert not vivos or getattr(psutil, "BELOW_NORMAL_PRIORITY_CLASS", 10) in {x.nice() for x in vivos}      # cede el paso a la música
     r = t.fin()
     assert (r["motivo"], r["canciones"], r["con_capas"]) == ("listo", 2, 2) and archivo.stat().st_size == r["bytes"]
     t = Tarea(otra, orden="importar", archivo=str(archivo))

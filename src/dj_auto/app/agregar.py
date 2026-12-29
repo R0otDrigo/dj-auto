@@ -139,6 +139,8 @@ def ceder_el_paso(cfg: dict, con_torch: bool = True) -> None:
     yo, n = psutil.Process(), cfg["app"]["hilos_agregar"]
     if hasattr(psutil, "IDLE_PRIORITY_CLASS"):
         yo.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+    elif yo.nice() < 10:
+        yo.nice(10)
     nucleos = yo.cpu_affinity()
     if len(nucleos) > n:
         yo.cpu_affinity(nucleos[-n:])
