@@ -1,5 +1,6 @@
 """Lectura, correcciones, clics, fichas y página. No necesita modelo ni GPU."""
 
+import os
 import json
 import threading
 import urllib.error
@@ -217,3 +218,16 @@ def test_audio_con_tildes_y_sin_salir_de_la_carpeta(tmp_path):
     finally:
         s.shutdown()
         s.server_close()
+
+
+def test_cada_tipo_de_proceso_guarda_su_propia_cache_de_numba():
+    from dj_auto import cache_propia
+
+    e = {"NUMBA_CACHE_DIR": "raiz"}
+    cache_propia(e, ["python", "-X", "utf8", "-m", "dj_auto.motor.servicio"])
+    motor = e["NUMBA_CACHE_DIR"]
+    cache_propia(e, ["python", "-m", "dj_auto.app.agregar"])      # lo abre el otro: hereda su entorno
+    assert motor != e["NUMBA_CACHE_DIR"] and os.path.dirname(motor) == os.path.dirname(e["NUMBA_CACHE_DIR"]) == "raiz"
+    vacio = {}
+    cache_propia(vacio, ["python"])
+    assert vacio == {}
