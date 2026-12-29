@@ -1,13 +1,16 @@
 # DJ AUTO
 
-DJ AUTO mezcla tu música como un DJ en tu PC con Windows. Todo corre en tu computadora, sin cuenta ni servicios de pago.
+DJ AUTO mezcla tu música como un DJ en tu PC, con Windows o Linux. Todo corre en tu computadora, sin cuenta ni servicios de pago.
 
-![La ventana de DJ AUTO, con canciones de ejemplo](docs/ventana.png)
+![Modo en vivo: una canción se va y otra entra, con las ondas de sus instrumentos](docs/en_vivo.png)
+
+<sub>Modo en vivo, con canciones de ejemplo. Las ondas se mueven con la música: bajo, batería, melodía y voz.</sub>
 
 Separa cada canción en batería, bajo, melodía y voz, y arma un puente donde las dos suenan sobre la misma base mientras el tempo pasa de a poco de una a otra.
 
 ## Qué puedes hacer
 
+- Usarlo en un evento con el modo en vivo (F11): ondas de las dos canciones, cuánto falta para el cambio y botones grandes para mezclar, pedir y votar.
 - Dejarlo mezclando solo y pedirle canciones o géneros mientras suena. Si un pedido no combina con lo que está sonando, te avisa y te da opciones.
 - Votar cada mezcla. Tus votos cambian lo que elige después. Si dos canciones no combinan, "No van juntas" evita que las vuelva a juntar.
 - Darle mezclas de DJs en un solo archivo. Aprende cómo pasan de una canción a otra aunque no tengas esas canciones, y guarda solo medidas, nunca el audio.
@@ -54,6 +57,23 @@ Los demás comandos están en [CLAUDE.md](CLAUDE.md).
 
 Si prefieres un instalador de doble clic, lo arma `.venv\Scripts\python.exe herramientas\empacar.py`. Para eso hace falta Inno Setup 6.
 
+## En Linux
+
+Solo hace falta `podman`; no se instala nada más en el sistema.
+
+```bash
+linux/dj-auto            # abre la ventana (la primera vez arma la imagen, unos minutos)
+linux/dj-auto menu       # la agrega al menú de aplicaciones
+linux/dj-auto analizar   # prepara la música nueva de ~/Music/DJ
+linux/dj-auto aprender   # aprende de las mezclas de ~/Music/Mezclas-DJ
+linux/dj-auto parar      # cierra todo
+```
+
+Pon tu música en `~/Music/DJ`, con una carpeta por género. El programa solo la lee: canciones preparadas, votos y ajustes quedan en `~/.local/share/dj-auto`.
+Usa internet solo para bajar los modelos la primera vez. Por ahora usa el procesador, no la tarjeta de video. Lo probé en Arch con Hyprland.
+
+![La pantalla normal: lista de canciones, géneros y pedidos](docs/ventana.png)
+
 ## Con qué viene entrenado
 
 Trae lo aprendido de 209 mezclas que califiqué una por una hasta el 26 de diciembre de 2026. Son notas y medidas, sin audio, sin nombres de canciones y sin comentarios. Tus votos se suman a esos y se quedan en tu PC. Lo que aprende de las mezclas de DJs no viaja: cada PC lo aprende de las que le des.
@@ -84,5 +104,5 @@ Lo hice con ayuda de Claude Code.
 
 ## In English
 
-DJ AUTO is a Windows app that mixes your own music like a DJ, entirely on your PC. It splits each song into drums, bass, melody and vocals, builds a bridge where both songs
+DJ AUTO is an app for Windows and Linux that mixes your own music like a DJ, entirely on your PC. It splits each song into drums, bass, melody and vocals, builds a bridge where both songs
 play over a shared rhythm, measures the result before playing it and learns from your votes. The source is available for noncommercial use.

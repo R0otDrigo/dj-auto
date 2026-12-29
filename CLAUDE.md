@@ -1,6 +1,6 @@
 # DJ AUTO
 
-Programa local para Windows que mezcla música como un DJ. El plan completo, las fases y los umbrales están en
+Programa local para Windows y Linux que mezcla música como un DJ. El plan completo, las fases y los umbrales están en
 `PROMPT_DJ_AUTO.md`. Antes de trabajar, lee `ESTADO.md`.
 
 ## Reglas que no se rompen
@@ -59,6 +59,8 @@ Todo trabajo pesado va con vigilante, para no colgar la PC (espera turno y memor
 - `motor/vivo.py`: un hilo toca y otro calcula; nunca deja silencio. `motor/servicio.py`: el motor como proceso aparte para la ventana (JSON por línea). `motor/aprender.py`: modelo del gusto y recetas que heredan de las votadas buenas.
 - `tecnicas/`: un módulo por técnica con la interfaz de `base.py`. El motor las encuentra solo. `piezas.py` no es técnica: subidas, frenos, ecos y la base en vuelta.
 - `motor/base_ritmo.py`: edits con base. `portatil.py`: exportar e importar. `ajustes.py`: lo que el usuario elige en la ventana.
+- `motor/ondas.py`: por dónde va cada canción en un cambio y la onda de sus instrumentos. `app/ventana/ondas.py` la dibuja; `escenario.py` lleva el único reloj de cuadros.
+- `linux/`: DJ AUTO en un contenedor de Podman; `linux/dj-auto ayuda`.
 - `app/ventana/`: ventana en PySide6; nunca calcula audio, solo habla con el servicio. `app/tareas.py`: trabajos largos de la ventana (edit, otra PC, mejoras), cada uno en su proceso. `motor/salida.py`: el sonido, también aparte. `herramientas/empacar.py`: arma el instalador.
 - `pruebas/test_transiciones.py`: cada queja del usuario al escuchar, convertida en prueba.
 - `app/agregar.py`: prepara la música nueva por tandas (`Cola` decide cuál sigue).

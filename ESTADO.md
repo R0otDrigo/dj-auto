@@ -6,6 +6,8 @@ La fase 0 pasó con 30 de 30 (`evaluacion/fase0_votos.json`). Las metas de oído
 ## Qué hay
 
 - **Ventana** (`dj-auto app`): lo que suena, lo que sigue, pedidos por canción o género, Muy buena/Buena/Mala/No van juntas tras cada cambio, guardar una mezcla, avisos si un pedido no cabe o no combina, agregar música, hacer un edit, llevar la biblioteca a otra PC e instalar mejoras.
+- **Modo en vivo** (F11): ondas de las dos canciones con su aguja, botones grandes y pedidos a mano. La animación del cambio se midió a 65 cuadros por segundo sin pantalla real; falta verla en un evento.
+- **Linux** (`linux/dj-auto`): la misma ventana en un contenedor, sin instalar nada más que Podman. Usa el procesador; la tarjeta de video queda pendiente.
 - **DJ continuo** (`dj` y `vivo`): elige, mezcla sin parar, atiende pedidos y aprende de cada voto en esta PC, sin internet.
 - **9 técnicas**. Nuevas el 24 de diciembre: fusión por pistas, fusión con la voz de A y relevo de bases (tempos lejanos). Siguen cambio de bajo, eco y salida,
   loop que se acorta, voz sobre ritmo, misma palabra (rara) e inventada. **Se quitaron el corte y el puente con eco**.
