@@ -129,7 +129,9 @@ tarea() {       # un trabajo largo en la terminal
   ! corre "$NOMBRE-tarea" || falla "Ya hay otro trabajo en marcha. Para cortarlo: dj-auto parar"
   local t=(); if [ -t 0 ] && [ -t 1 ]; then t=(-t); fi
   local con=(); if command -v systemd-inhibit >/dev/null; then con=(systemd-inhibit --what=idle:sleep --who="DJ AUTO" --why="$por"); fi
-  "${con[@]}" podman run -i "${t[@]}" --name "$NOMBRE-tarea" "${C[@]}" $IMG "$@"
+  # Si se pasa de memoria, muere el trabajo y no el escritorio. Lo ya preparado queda guardado
+  local tope; tope="$(awk '/MemTotal/{print int($2*0.6)}' /proc/meminfo)k"
+  "${con[@]}" podman run -i "${t[@]}" --memory="$tope" --memory-swap="$tope" --name "$NOMBRE-tarea" "${C[@]}" $IMG "$@"
 }
 
 menu() {
