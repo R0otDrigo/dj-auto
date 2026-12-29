@@ -6,7 +6,7 @@ import time
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QBoxLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from dj_auto import ajustes, canal
 from dj_auto.app.ventana import estilo as es
@@ -16,10 +16,10 @@ from dj_auto.app.ventana.dialogos import Agregar, Ajustes, Aprendido
 from dj_auto.app.ventana.escenario import Escenario
 from dj_auto.app.ventana.lateral import Avisos, Cola
 from dj_auto.app.ventana.proceso import Proceso, modulo
-from dj_auto.app.ventana.textos import breve, frase, opciones
+from dj_auto.app.ventana.textos import RITMOS, breve, frase, limpio, opciones
 from dj_auto.app.ventana.trabajos import Edit, Maestros, Mejoras, OtraPC
 
-MINIMO = QSize(1024, 680)
+MINIMO = QSize(640, 440)        # un escritorio en mosaico achica las ventanas sin preguntar
 
 
 class Ventana(QMainWindow):
@@ -27,6 +27,9 @@ class Ventana(QMainWindow):
         super().__init__()
         self.cfg, self.app, self.puestos = cfg, cfg["app"], ajustes.leer()
         self.fase, self.estado, self.escala = "cargando", {}, 0.0
+        self.angosta = self.baja = False        # el espacio que dejó el escritorio
+        self.en_vivo = self.pidiendo = False    # la pantalla para el evento, y si tiene abierta la lista de canciones
+        self.letra_vivo = 0.0
         self.preparando = ""            # qué se pidió: "musica" o "entrenar"
         self.canciones: list[dict] = []
         self.ultimo_inicio: str | None = None   # para seguir con lo mismo si el motor se cae
@@ -34,7 +37,6 @@ class Ventana(QMainWindow):
         self.caidas = float("-inf")     # cuándo murió el motor la última vez
         self.rescate = ""               # canción que sigue sonando sola mientras el motor vuelve
         self.silencio = 0                       # segundos sin noticias del motor
-        self.llego = 0.0                        # cuándo llegó el último estado
         self.caido = self.cerrando = False
         self.confirmar = True
         self.ultimo_pedido = ("", 0.0)
@@ -55,9 +57,6 @@ class Ventana(QMainWindow):
         self.pulso = QTimer(self, interval=1000)
         self.pulso.timeout.connect(self._vigilar)
         self.pulso.start()
-        self.suave = QTimer(self, interval=250)
-        self.suave.timeout.connect(self._avanzar)
-        self.suave.start()
         self.recarga = QTimer(self, singleShot=True, interval=2500)   # muchas canciones nuevas, una sola recarga
         self.recarga.timeout.connect(lambda: self.motor.enviar("recargar"))
         self.motor.abrir()
@@ -86,11 +85,21 @@ class Ventana(QMainWindow):
         self.b_otra_pc.setAccessibleName("Llevar a otra PC")
         arriba = QHBoxLayout()
         arriba.setSpacing(8)
+        self.b_vivo = QPushButton("En vivo")
+        self.b_vivo.setToolTip("Pantalla para el evento: ondas y botones grandes (F11)")
         arriba.addWidget(marca)
         arriba.addStretch()
         self.arriba = self.trabajo, self.b_agregar, self.b_edit, self.b_otra_pc, self.b_aprendio, self.b_ajustes
         for b in self.arriba:
             arriba.addWidget(b)
+        self.b_mas, self.menu = QPushButton("Más"), QMenu(self)      # con poco ancho, lo que no cabe arriba
+        self.b_mas.setMenu(self.menu)
+        self.b_mas.hide()
+        self.menu.aboutToShow.connect(self._llenar_menu)
+        arriba.addWidget(self.b_mas)
+        arriba.addWidget(self.b_vivo)
+        for b in (*self.arriba[1:], self.b_mas, self.b_vivo):
+            es.marcar(b, arriba=True)
 
         self.columna = QWidget()
         lado = QVBoxLayout(self.columna)
@@ -99,8 +108,14 @@ class Ventana(QMainWindow):
         lado.addWidget(self.avisos)
         lado.addWidget(self.cola, 1)
         self.cola.setMinimumHeight(90)
-        abajo = QHBoxLayout()
+        abajo = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         abajo.setSpacing(18)
+        self.tablero = QWidget()          # mandos y calificación: en vivo llevan su propia letra
+        t = QVBoxLayout(self.tablero)
+        t.setContentsMargins(0, 0, 0, 0)
+        t.setSpacing(10)
+        t.addWidget(self.mandos)
+        t.addWidget(self.voto)
         abajo.addWidget(self.biblioteca, 1)
         abajo.addWidget(self.columna)
 
@@ -110,17 +125,18 @@ class Ventana(QMainWindow):
         v.setContentsMargins(18, 12, 18, 14)
         v.setSpacing(10)
         v.addLayout(arriba)
-        v.addWidget(self.escenario, 4)
-        v.addWidget(self.mandos)
-        v.addWidget(self.voto)
-        v.addSpacing(2)
-        v.addLayout(abajo, 6)
+        v.addWidget(self.escenario, 5)
+        v.addWidget(self.tablero)
+        v.addLayout(abajo, 5)
+        self.pisos, self.abajo = v, abajo
         self.setCentralWidget(fondo)
 
         self.b_agregar.clicked.connect(self.abrir_agregar)
         self.trabajo.clicked.connect(lambda: self._ver(self.activo))
         self.b_edit.clicked.connect(lambda: self._ver(self.edit))
         self.b_otra_pc.clicked.connect(lambda: self._ver(self.otra_pc))
+        self.b_vivo.clicked.connect(lambda: self.vivir(not self.en_vivo))
+        self.mandos.pedir.connect(lambda: self.abrir_lista(not self.pidiendo))
         self.b_aprendio.clicked.connect(self.abrir_aprendido)
         self.b_ajustes.clicked.connect(self.abrir_ajustes)
         for d in self.trabajos:
@@ -141,7 +157,7 @@ class Ventana(QMainWindow):
         self.voto.pasar.connect(lambda: self.fase == "entrenando" and self.motor.enviar("siguiente"))
         self.mandos.entrenar.connect(self.entrenar)
         self.mandos.repetir.connect(lambda: self.motor.enviar("repetir"))
-        self.avisos.cambio.connect(self.lado.start)
+        self.avisos.cambio.connect(lambda: (self._pisos(), self.lado.start()))
         self.avisos.elegir.connect(lambda orden, datos: self.motor.enviar(orden, **datos))
         self.cola.quitar.connect(lambda n: self.motor.enviar("quitar", n=n))
         self.biblioteca.pedir_cancion.connect(lambda c: self.pedir(c["id"], c["id"]))
@@ -157,7 +173,8 @@ class Ventana(QMainWindow):
             for t in teclas.split(" "):
                 QShortcut(QKeySequence(t), self, como)
 
-        atajo("Ctrl+F", lambda: (self.biblioteca.buscar.setFocus(), self.biblioteca.buscar.selectAll()))
+        atajo("F11", lambda: self.vivir(not self.en_vivo))
+        atajo("Ctrl+F", lambda: (self.abrir_lista(True), self.biblioteca.buscar.setFocus(), self.biblioteca.buscar.selectAll()))
         atajo("Ctrl+M", lambda: self.mandos.b_mezclar.isVisible() and self.mandos.b_mezclar.click())
         atajo("Ctrl+1", lambda: self.voto.buena.isVisible() and self.voto.buena.click())
         atajo("Ctrl+2", lambda: self.voto.mala.isVisible() and self.voto.mala.click())
@@ -168,7 +185,7 @@ class Ventana(QMainWindow):
         atajo("Ctrl+Down", lambda: self.mandos.deslizador.setValue(self.mandos.deslizador.value() - 5))
         atajo("Ctrl++ Ctrl+=", lambda: self.cambiar_letra(self.escala + 0.15))
         atajo("Ctrl+-", lambda: self.cambiar_letra(self.escala - 0.15))
-        atajo("Esc", self.biblioteca.buscar.clear)
+        atajo("Esc", self._atras)
 
     def keyPressEvent(self, ev) -> None:
         """Espacio pausa, salvo que alguien esté escribiendo o tenga un botón elegido: esos lo usan antes."""
@@ -183,16 +200,120 @@ class Ventana(QMainWindow):
 
     def _acomodar(self) -> None:
         self.avisos.acomodar(2 if self.height() >= 680 + 110 * self.escala else 1)
+        angosta, baja = self.width() < min(860 * self.escala, 1020), self.height() < min(540 * self.escala, 675)
+        if (angosta, baja) != (self.angosta, self.baja):
+            self.angosta, self.baja = angosta, baja
+            self.pidiendo = self.pidiendo and (baja or self.en_vivo)
+            self._modo()
         self._cabecera()
+        if self._compacto():
+            self._agrandar_tablero()
+        self._que_empieza()
         self.lado.start()
+
+    def _compacto(self) -> bool:
+        """Mandos y calificación en dos pisos: en vivo, y también si no hay ancho para uno."""
+        return self.en_vivo or self.angosta
+
+    def _con_lista(self) -> bool:
+        return self.pidiendo or not (self.en_vivo or self.baja)
+
+    def _modo(self) -> None:
+        """Pone cada cosa en su lugar según el modo y el espacio que haya."""
+        compacto = self._compacto()
+        self.voto.vivo(compacto)
+        self.mandos.vivo(compacto, self.pidiendo, self.en_vivo or self.baja)
+        self.letra_vivo = 0.0
+        if not compacto:
+            self.tablero.setStyleSheet("")
+            self.mandos.agrandar(self.escala)
+            self.voto.agrandar(self.escala)
+            self.avisos.agrandar(self.escala)
+        self._pisos()
+
+    def _llenar_menu(self) -> None:
+        self.menu.clear()
+        for b in self.arriba[1:]:
+            self.menu.addAction(b.text(), b.click)
+        self.menu.addSeparator()
+        for b in self.mandos.grupo.buttons():
+            a = self.menu.addAction(f"Ritmo: {RITMOS[b.clave][0].lower()}", b.click)
+            a.setCheckable(True)
+            a.setChecked(b.isChecked())
+
+    # El modo en vivo: la misma ventana y los mismos botones, sin lo que en un evento estorba
+
+    def vivir(self, si: bool) -> None:
+        if si == self.en_vivo:
+            return
+        self.en_vivo, self.pidiendo, foco = si, False, QApplication.focusWidget()
+        self.b_vivo.setText("Pantalla normal" if si else "En vivo")
+        self.escenario.cartel.ondas.grande = si
+        self._modo()
+        self._acomodar()
+        self.escenario.cartel.acomodar()
+        self._soltar(foco)
+        self._que_empieza()
+
+    def abrir_lista(self, si: bool) -> None:
+        """En vivo, o con poco alto, la lista de canciones aparece solo mientras alguien pide."""
+        self.pidiendo = si and (self.en_vivo or self.baja)
+        self.mandos.vivo(self._compacto(), self.pidiendo, self.en_vivo or self.baja)
+        self._pisos()
+        self.lado.start()
+        if self.pidiendo:
+            self.biblioteca.buscar.setFocus()
+
+    def _atras(self) -> None:
+        if self.biblioteca.buscar.text():
+            self.biblioteca.buscar.clear()
+        elif self.pidiendo:
+            self.abrir_lista(False)
+        elif self.en_vivo:
+            self.vivir(False)
+
+    def _pisos(self) -> None:
+        lista = self._con_lista()
+        al_lado = lista and not self.angosta        # la columna de pedidos necesita ancho; un aviso, no
+        self.biblioteca.setVisible(lista)
+        # Sin alto para todo: la lista o un aviso ocupan el lugar de la calificación, o el del cartel si hay una mezcla por calificar
+        aprieta = self.baja and (self.pidiendo or bool(self.avisos.tarjetas))
+        self.voto.setVisible(not (aprieta and not self.voto.activa))
+        self.escenario.setVisible(not (aprieta and (self.pidiendo or self.voto.activa)))
+        self.columna.setVisible(al_lado or bool(self.avisos.tarjetas))      # un aviso se ve siempre
+        self.abajo.setDirection(QBoxLayout.Direction.LeftToRight if al_lado else QBoxLayout.Direction.BottomToTop)
+        self.abajo.setSpacing(18 if al_lado else 8)
+        ancho = round(296 + 60 * (self.escala - 1))
+        self.columna.setMinimumWidth(ancho)
+        self.columna.setMaximumWidth(ancho if al_lado else 16777215)
+        self.cola.setVisible(al_lado)
+        self.pisos.setStretchFactor(self.abajo, 5 if lista else 0)
+
+    def _agrandar_tablero(self) -> None:
+        """La letra de los botones crece con la ventana, para leerla de lejos."""
+        k = min(2.0, max(0.85, 1.2 * min(self.width() / 1024, self.height() / 680)))
+        k = round(k, 1)
+        if k != self.letra_vivo:
+            self.letra_vivo = k
+            self.tablero.setStyleSheet(es.hoja(k))
+            self.mandos.agrandar(k)
+            self.voto.agrandar(k)
+            self.avisos.agrandar(max(self.escala, min(1.5, k)) if self.en_vivo else self.escala)
 
     def _repartir_lado(self) -> None:
         """Una pregunta sobre un pedido se ve entera. Si no alcanza el espacio, la lista de pedidos espera a que se responda."""
-        self.cola.setVisible(self.avisos.repartir(self.columna.height(), self.cola.minimumHeight()))
+        al_lado = self._con_lista() and not self.angosta
+        cabe = self.avisos.repartir(self.columna.height() if al_lado else 300, self.cola.minimumHeight())
+        self.cola.setVisible(cabe and al_lado)
 
     def _cabecera(self) -> None:
         """Con poco ancho, lo que está en marcha importa más que el nombre del programa, que ya está en el borde de la ventana."""
-        quedan = self.width() - 36 - sum(b.sizeHint().width() + 8 for b in self.arriba[1:])
+        fijos = sum(b.sizeHint().width() + 8 for b in (*self.arriba[1:], self.b_vivo))
+        poco = not self.en_vivo and fijos + (40 if self.resumen else self.marca.sizeHint().width() + 16) > self.width() - 36
+        for b in self.arriba[1:]:
+            b.setVisible(not poco and not self.en_vivo)
+        self.b_mas.setVisible(not self.en_vivo and (poco or self.angosta))
+        quedan = self.width() - 36 - sum(b.sizeHint().width() + 8 for b in (*self.arriba[1:], self.b_mas, self.b_vivo) if not b.isHidden())
         entero = self.trabajo.fontMetrics().horizontalAdvance(self.resumen) + round(22 * self.escala)
         self.marca.setVisible(not self.resumen or quedan - self.marca.sizeHint().width() - 16 > entero)
         self.trabajo.setMaximumWidth(max(40, quedan - 16))
@@ -206,10 +327,11 @@ class Ventana(QMainWindow):
             return
         self.escala = escala
         self.setStyleSheet(es.hoja(escala))
-        self.columna.setFixedWidth(round(296 + 60 * (escala - 1)))
-        self.escenario.setMinimumHeight(round(196 * (1 + 0.4 * (escala - 1))))
+        self._pisos()
+        self.escenario.setMinimumHeight(round(150 * (1 + 0.4 * (escala - 1))))
         for w in (self.escenario, self.mandos, self.voto, self.biblioteca):
             w.agrandar(escala)
+        self.letra_vivo = 0.0
         self._acomodar()
 
     def cambiar_letra(self, escala: float) -> None:
@@ -229,7 +351,7 @@ class Ventana(QMainWindow):
         """Con qué empezaría y cómo se dice: la canción elegida, el género elegido o el que más canciones tiene."""
         c, g = self.biblioteca.cancion(), self.biblioteca.genero()
         if c and c["lista"]:
-            return c["id"], c["titulo"]
+            return c["id"], limpio(c["titulo"])
         listas = [x["genero"] for x in self.canciones if x["lista"] and x["genero"]]
         if not g or g not in listas:
             g = max(set(listas), key=listas.count, default=None) if g is None else None
@@ -359,8 +481,10 @@ class Ventana(QMainWindow):
             self.biblioteca.cargar(self.canciones)
             if self.edit.isVisible() or self.otra_pc.isVisible():
                 self._repartir()
-            self.cola.tintas = self.escenario.cartel.tintas = self.biblioteca.tintas
+            self.cola.tintas = self.escenario.cartel.tintas = self.escenario.cartel.ondas.tintas = self.biblioteca.tintas
             self._mostrar()
+        elif evento == "onda":
+            self.escenario.cartel.ondas.recibir(x)
         elif evento == "aprendido" and self.aprendido:
             self.aprendido.poner(x)
         elif evento == "guardadas":
@@ -375,22 +499,20 @@ class Ventana(QMainWindow):
             hay = opciones(x)
             self.avisos.poner(evento, texto, hay, breve(x) if hay else "")
 
-    def _avanzar(self) -> None:
-        """Un cálculo pesado puede dejar al motor callado unos segundos. La música sigue: los relojes de la pantalla también."""
-        va, e = time.monotonic() - self.llego, self.estado
-        if self.fase in ("sonando", "entrenando") and e.get("cancion") and not e.get("pausa") and 0.4 < va < self.app["sin_respuesta_s"]:
-            p = e.get("proxima")
-            self.escenario.cartel.poner(e | {"posicion": min(e["duracion"], e["posicion"] + va), "proxima": p and p | {"faltan": max(0.0, p["faltan"] - va)}})
-
     def _al_estado(self, x: dict) -> None:
-        antes, self.fase, self.estado, self.llego = self.fase, x["fase"], x, time.monotonic()
+        antes, self.fase, self.estado = self.fase, x["fase"], x
         if self.al_volver and self.fase == "listo":
             inicio, self.al_volver = self.al_volver, None
             return self._empezar(inicio)
+        foco = QApplication.focusWidget()
         self.mandos.poner(self.fase, x.get("pausa", False), x.get("apurado", False))
+        self._soltar(foco)
         suena = self._suena()
         if suena:
             self.escenario.sonar(x)
+            self.escenario.cartel.llevar(x)
+            for quien in self.escenario.cartel.ondas.faltan():
+                self.motor.enviar("onda", id=quien)
         if antes != self.fase or not suena:
             self._mostrar()
         self.cola.poner(x.get("pedidos", []), x.get("ruta", []), self.fase == "sonando")
@@ -407,6 +529,8 @@ class Ventana(QMainWindow):
                 marcas |= {x["mezcla"]["de"]["id"]: "Se va", x["mezcla"]["a"]["id"]: "Entrando"}
         self.biblioteca.marcar(marcas, self.fase == "sonando")
         self.voto.preguntar(x.get("votar"))
+        if self.baja:
+            self._pisos()
 
     def _suena(self) -> bool:
         """¿Va el cartel con la canción? Al entrenar, cuando la unión termina se muestra la pregunta."""
@@ -446,8 +570,15 @@ class Ventana(QMainWindow):
             poner("Tus canciones se están preparando", "Apenas la primera esté lista podrás empezar.")
         else:
             poner("Elige con qué empezar", "Un género o una canción. Yo elijo las que siguen y las mezclo. Puedes pedir otra cuando quieras.")
+        foco = QApplication.focusWidget()
         self.mandos.poner("cargando" if self.caido else self.fase, self.estado.get("pausa", False), self.estado.get("apurado", False))
+        self._soltar(foco)
         self._que_empieza()
+
+    def _soltar(self, foco) -> None:
+        """Si el botón que se tocó desaparece, el teclado vuelve a la ventana y no a cualquier otro botón."""
+        if foco and not (foco.isVisible() and foco.isEnabled()) and foco.window() is self:
+            self.setFocus()
 
     def _que_empieza(self) -> None:
         i, suelta = self._inicio(), self.biblioteca.cancion() is not None
@@ -456,13 +587,13 @@ class Ventana(QMainWindow):
             self.biblioteca.boton()
         t = f"Empezar con {i[1]}" if i else "Empezar"
         b = self.mandos.b_empezar
-        b.setText(b.fontMetrics().elidedText(t, Qt.TextElideMode.ElideRight, round(330 * self.escala)))
+        b.setText(b.fontMetrics().elidedText(t, Qt.TextElideMode.ElideRight, round(min(330 * (self.letra_vivo or self.escala), self.width() * 0.34))))
         b.setToolTip(t)
         if self.fase == "listo":
             b.setEnabled(bool(i) and not self.caido)
 
     def _nombre(self, inicio: str) -> str:
-        return next((c["titulo"] for c in self.canciones if c["id"] == inicio), inicio)
+        return next((limpio(c["titulo"]) for c in self.canciones if c["id"] == inicio), inicio)
 
     # Si el motor falla
 
@@ -494,6 +625,7 @@ class Ventana(QMainWindow):
 
     def reiniciar(self, inicio: str | None = None) -> None:
         self.motor.matar()
+        self.escenario.cartel.ondas.olvidar()
         self.rescate = ""
         if not inicio:
             canal.tomar_sonido()   # si la canción seguía sola, se calla; con `inicio` sigue hasta que el motor nuevo suene

@@ -12,11 +12,12 @@ from PySide6.QtWidgets import (
 )
 
 from dj_auto.app.ventana import estilo as es
-from dj_auto.app.ventana.textos import reloj
+from dj_auto.app.ventana.textos import limpio, reloj
 from dj_auto.ficha import plano
 
 CANCION = Qt.ItemDataRole.UserRole
 SUELTAS = "Sin género"
+LADO = "Preparándose", "Suena ahora", "Entrando", "Empezar"      # lo más largo que va a la derecha de una canción
 
 
 class Canciones(QAbstractListModel):
@@ -56,6 +57,8 @@ class Canciones(QAbstractListModel):
         c = self.visibles[i.row()]
         if rol == CANCION:
             return c
+        if rol == Qt.ItemDataRole.ToolTipRole:
+            return c["nombre"]
         if rol in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.AccessibleTextRole):
             marca = self.marcas.get(c["id"]) or ("" if c["lista"] else "Preparándose")
             return ", ".join(x for x in (c["titulo"], c["artista"], c["genero"], marca) if x)
@@ -73,7 +76,8 @@ class Fila(QStyledItemDelegate):
         return QSize(100, round(52 * self.escala))
 
     def _boton(self, r: QRect, sonando: bool) -> QRect:
-        w, h = round((90 if sonando else 96) * self.escala), round(34 * self.escala)
+        m = QFontMetricsF(es.texto(round(14 * self.escala), True))       # depende de la letra que haya en esta PC
+        w, h = max(round(90 * self.escala), round(max(m.horizontalAdvance(s) for s in LADO)) + 12), round(34 * self.escala)
         return QRect(r.right() - w - 8, r.center().y() - h // 2, w, h)
 
     def _texto(self, i) -> str:
@@ -119,7 +123,7 @@ class Fila(QStyledItemDelegate):
         d.setFont(titulo)
         d.setPen(QColor(es.PAPEL if c["lista"] else es.TENUE))
         d.drawText(QRect(x, r.top() + (3 if abajo else 0), ancho, alto), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   QFontMetricsF(titulo).elidedText(c["titulo"], Qt.TextElideMode.ElideRight, ancho))
+                   QFontMetricsF(titulo).elidedText(limpio(c["titulo"]), Qt.TextElideMode.ElideRight, ancho))
         if abajo:
             d.setFont(chica)
             d.setPen(QColor(es.TENUE))
@@ -194,7 +198,7 @@ class PanelBiblioteca(QWidget):
 
     def agrandar(self, escala: float) -> None:
         self.escala = self.fila.escala = escala
-        self.generos.setFixedWidth(round(172 * escala))
+        self._ancho_generos()
         self.buscar.setMinimumWidth(round(150 * escala))
         for n in range(self.generos.count()):
             self.generos.item(n).setSizeHint(QSize(10, round(40 * escala)))
@@ -230,6 +234,7 @@ class PanelBiblioteca(QWidget):
         fila = next((n for n in range(self.generos.count()) if self.generos.item(n).data(CANCION) == quiere), 0)
         self.generos.setCurrentRow(fila)
         self.generos.blockSignals(False)
+        self._ancho_generos()
         self.modelo.cargar(canciones)
         self._filtrar()
         if elegida:
@@ -237,6 +242,20 @@ class PanelBiblioteca(QWidget):
             if n is not None:
                 self.vista.setCurrentIndex(self.modelo.index(n))
         self.vista.verticalScrollBar().setValue(y)
+
+    def _ancho_generos(self) -> None:
+        """Tan ancho como el nombre más largo, hasta un límite. Lo que no quepa termina en puntos y se lee entero al pasar el mouse."""
+        k, m = self.escala, QFontMetricsF(es.texto(round(15 * self.escala), True))
+        filas = [w for n in range(self.generos.count()) if (w := self.generos.itemWidget(self.generos.item(n)))]
+        nombres = [q for w in filas for q in w.findChildren(QLabel) if q.property("nombre")]
+        resto = 64 + m.horizontalAdvance("0000")
+        ancho = round(min(230 * k, max([172 * k] + [m.horizontalAdvance(q.property("nombre")) + resto + 6 for q in nombres])))
+        self.generos.setFixedWidth(ancho)
+        for q in nombres:
+            q.setText(m.elidedText(q.property("nombre"), Qt.TextElideMode.ElideRight, ancho - resto))
+        for n in range(self.generos.count()):
+            i = self.generos.item(n)
+            i.setToolTip(i.data(CANCION) or "")
 
     def _etiqueta(self, nombre: str, n: int, tinta: str) -> QWidget:
         w = QWidget()
@@ -247,6 +266,7 @@ class PanelBiblioteca(QWidget):
         punto.setFixedSize(12, 12)
         punto.setStyleSheet(f"background: {tinta}; border-radius: 3px;")
         texto.setStyleSheet("font-weight: 600;")
+        texto.setProperty("nombre", nombre)
         es.marcar(cuantas, tenue=True)
         h.addWidget(punto)
         h.addWidget(texto, 1)

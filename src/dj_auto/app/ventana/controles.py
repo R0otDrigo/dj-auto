@@ -3,21 +3,26 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QTimer, Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QSlider, QWidget
+from PySide6.QtGui import QFontMetricsF
+from PySide6.QtWidgets import QBoxLayout, QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QSlider, QWidget
 
 from dj_auto.app.ventana import estilo as es
 from dj_auto.app.ventana.textos import RITMOS, corto
 
 
 class Mandos(QWidget):
-    empezar, entrenar, pausar, seguir, mezclar, repetir, parar = (Signal() for _ in range(7))
+    empezar, entrenar, pausar, seguir, mezclar, repetir, parar, pedir = (Signal() for _ in range(8))
     volumen, ritmo = Signal(int), Signal(str)
 
     def __init__(self, ritmo: str, volumen: int):
         super().__init__()
-        self.pausada = self.apurado = self.entrenando = False
+        self.sin_lista = self.pausada = self.apurado = self.entrenando = self.en_vivo = self.pidiendo = False
         self.b_empezar, self.b_entrenar, self.b_pausa, self.b_mezclar, self.b_repetir, self.b_parar = (
             QPushButton(s) for s in ("Empezar", "Entrenar", "Pausa", "Mezclar ya", "Repetir", "Parar"))
+        self.b_pedir = QPushButton()          # solo en el modo en vivo: abre y cierra el buscador
+        self.b_pedir.setToolTip("Buscar una canción para pedirla (Ctrl+F)")
+        self.b_pedir.clicked.connect(self.pedir)
+        self.b_pedir.hide()
         es.marcar(self.b_empezar, principal=True)
         es.marcar(self.b_mezclar, principal=True)
         self.b_entrenar.setToolTip("Suenan solo los cambios entre canciones, uno tras otro, para calificarlos rápido")
@@ -51,7 +56,7 @@ class Mandos(QWidget):
         self.deslizador.setRange(0, 100)
         self.deslizador.setPageStep(10)
         self.deslizador.setValue(volumen)
-        self.deslizador.setMinimumWidth(90)
+        self.deslizador.setMinimumWidth(70)
         self.deslizador.setMaximumWidth(230)
         self.deslizador.setAccessibleName("Volumen")
         self.deslizador.setToolTip("Volumen (Ctrl+Arriba y Ctrl+Abajo)")
@@ -61,12 +66,14 @@ class Mandos(QWidget):
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(8)
-        for b in (self.b_empezar, self.b_entrenar, self.b_mezclar, self.b_repetir, self.b_pausa, self.b_parar):
+        self._mandos = self.b_empezar, self.b_entrenar, self.b_mezclar, self.b_repetir, self.b_pausa, self.b_parar, self.b_pedir
+        for b in self._mandos:
             h.addWidget(b)
         h.addStretch(1)
         h.addLayout(tramos)
-        h.addSpacing(14)
-        h.addWidget(QLabel("Volumen"))
+        h.addSpacing(6)
+        self.rotulo = QLabel("Volumen")
+        h.addWidget(self.rotulo)
         h.addWidget(self.deslizador, 1)
         h.addWidget(self.cuanto)
         self.ayuda = None
@@ -74,6 +81,24 @@ class Mandos(QWidget):
 
     def agrandar(self, escala: float) -> None:
         self.cuanto.setFixedWidth(round(34 * escala))
+        m = QFontMetricsF(es.texto(round(15 * escala), True))
+        for b in self.grupo.buttons():      # el elegido va en negrita, que ocupa más de lo que la hoja de estilos calcula
+            b.setMinimumWidth(round(m.horizontalAdvance(b.text())) + 2 * round(11 * escala) + 8)
+
+    def vivo(self, si: bool, pidiendo: bool = False, sin_lista: bool | None = None) -> None:
+        """Modo en vivo: menos cosas y más grandes. `sin_lista`: la lista está guardada y hace falta el botón que la abre."""
+        self.en_vivo, self.pidiendo, self.sin_lista = si, pidiendo, si if sin_lista is None else sin_lista
+        self.deslizador.setMaximumWidth(420 if si else 230)
+        self.poner(self.fase, self.pausada, self.apurado)
+
+    def resizeEvent(self, ev) -> None:
+        super().resizeEvent(ev)
+        self._apretar()
+
+    def _apretar(self) -> None:
+        """Con poco ancho, el volumen se entiende sin su nombre."""
+        botones = [b.sizeHint().width() for b in (*self._mandos, *self.grupo.buttons()) if not b.isHidden()]
+        self.rotulo.setVisible(sum(botones) + 8 * len(botones) + self.rotulo.sizeHint().width() + self.cuanto.width() + 130 < self.width())
 
     def alternar(self) -> None:
         (self.seguir if self.pausada else self.pausar).emit()
@@ -85,11 +110,11 @@ class Mandos(QWidget):
             self.b_parar.setText("Parar")
             self.parar.emit()
         else:
-            self.b_parar.setText("¿Parar? Toca otra vez")
+            self.b_parar.setText("¿Parar? Toca otra vez" if self.width() > 900 else "¿Seguro?")
             self.duda.start()
 
     def poner(self, fase: str, pausada: bool = False, apurado: bool = False) -> None:
-        self.entrenando = fase == "entrenando"
+        self.fase, self.apurado, self.entrenando = fase, apurado, fase == "entrenando"
         suena = fase == "sonando" or self.entrenando
         self.pausada = pausada
         for b in (self.b_empezar, self.b_entrenar):
@@ -100,7 +125,9 @@ class Mandos(QWidget):
             b.setVisible(suena)
         self.b_repetir.setVisible(self.entrenando)
         for b in self.grupo.buttons():
-            b.setVisible(not self.entrenando)      # al entrenar no hay canciones enteras que acortar o alargar
+            b.setVisible(not self.entrenando and not self.en_vivo)      # al entrenar no hay canciones enteras que acortar o alargar
+        self.b_pedir.setText("Cerrar lista" if self.pidiendo else "Pedir canción" if fase == "sonando" else "Elegir música")
+        self.b_pedir.setVisible(self.sin_lista and not self.entrenando)
         self.b_pausa.setText("Seguir" if pausada else "Pausa")
         self.b_mezclar.setText("Siguiente" if self.entrenando else "Buscando..." if apurado else "Mezclar ya")
         ayuda = "Pasa a otra mezcla sin calificar esta (Ctrl+M)" if self.entrenando else "Cambia de canción en el próximo buen momento (Ctrl+M)"
@@ -129,7 +156,7 @@ class BarraVoto(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.voto, self.puesto = None, None       # la mezcla por calificar y lo último que se eligió
         self.callados: set = set()                # las que no quiso calificar
-        self.con_comentario = False
+        self.apretada = self.con_comentario = self.activa = self.grande = False
         self.pregunta, self.comentario = QLabel(), QLineEdit()
         self.muy, self.buena, self.mala, self.pareja, self.guarda, self.no = (QPushButton(s) for s in ("Muy buena", "Buena", "Mala", "No van juntas", "Guardar", "Ahora no"))
         self.de_guardar = None                    # la mezcla que guardaría el botón
@@ -159,29 +186,65 @@ class BarraVoto(QWidget):
         self.comentario.returnPressed.connect(self._comentar)
         self.volver_ms, self.vuelta = volver_ms, QTimer(self, singleShot=True)
         self.vuelta.timeout.connect(self._descansar)
-        h = QHBoxLayout(self)
-        h.setContentsMargins(16, 5, 10, 5)
-        h.setSpacing(10)
-        h.addWidget(self.pregunta, 3)
-        h.addWidget(self.comentario, 2)
+        self.caja, dice, self.fila = QBoxLayout(QBoxLayout.Direction.LeftToRight, self), QHBoxLayout(), QHBoxLayout()
+        self.caja.setContentsMargins(16, 5, 10, 5)
+        for x in (self.caja, dice, self.fila):
+            x.setSpacing(10)
+        dice.addWidget(self.pregunta, 3)
+        dice.addWidget(self.comentario, 2)
         for b in (self.muy, self.buena, self.mala, self.pareja, self.guarda, self.no):
-            h.addWidget(b)
+            self.fila.addWidget(b)
+        self.caja.addLayout(dice, 1)
+        self.caja.addLayout(self.fila)
         self._descansar()
 
     def agrandar(self, escala: float) -> None:
-        self.setFixedHeight(round(58 * escala))
+        self.setFixedHeight(round((106 if self.grande else 58) * escala))
+
+    def vivo(self, si: bool) -> None:
+        """Modo en vivo: la pregunta arriba y los botones debajo, grandes y siempre en el mismo sitio. Se apagan si no hay qué calificar."""
+        self.grande = si
+        self.caja.setDirection(QBoxLayout.Direction.TopToBottom if si else QBoxLayout.Direction.LeftToRight)
+        for b in (self.muy, self.buena, self.mala, self.pareja, self.guarda, self.no):
+            p = QSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding if si else QSizePolicy.Policy.Fixed)
+            p.setRetainSizeWhenHidden(si)
+            b.setSizePolicy(p)
+            b.setEnabled(True)
+            self.fila.setStretchFactor(b, int(si))
+        self.guarda.setEnabled(self.guarda.text() != "Guardada")
+        p = self.comentario.sizePolicy()       # aunque no se vea guarda su lugar: si no, los botones cambian de alto al aparecer
+        p.setRetainSizeWhenHidden(si)
+        self.comentario.setSizePolicy(p)
+        self._ver(self.activa, self.con_comentario)
+
+    def _mostrar(self, b: QPushButton, va: bool) -> None:
+        b.setVisible(va or self.grande)
+        if self.grande:
+            b.setEnabled(va and b.text() != "Guardada")
 
     def _ver(self, activa: bool, comentario: bool) -> None:
-        for b in (self.muy, self.buena, self.mala, self.no):
-            b.setVisible(activa)
-        self.guarda.setVisible(not activa and self.de_guardar is not None)      # se ofrece después de votarla buena
-        self.pareja.setVisible(self.de_pareja is not None and (activa or self.de_guardar is None))     # y esta, también después de una mala
+        self.activa = activa
+        for b in (self.muy, self.buena, self.mala):
+            self._mostrar(b, activa)
+        self.no.setVisible(activa)
+        self._mostrar(self.guarda, not activa and self.de_guardar is not None)      # se ofrece después de votarla buena
+        self._mostrar(self.pareja, self.de_pareja is not None and (activa or self.de_guardar is None))     # y esta, también después de una mala
         self.con_comentario = comentario
         self._acomodar()
-        self.setStyleSheet(f"BarraVoto {{ background: {es.ALTO if activa else es.PANEL}; border-left: 8px solid {es.AMARILLO if activa else es.PANEL}; }}")
+        self.setStyleSheet(f"BarraVoto {{ background: {es.ALTO if activa else es.PANEL}; border-left: 8px solid {es.AMARILLO if activa else es.PANEL}; }}"
+                           + (f"QPushButton {{ padding: 2px {5 if self.width() < 700 else 9}px; }}" if self.apretada else ""))
+
+    def resizeEvent(self, ev) -> None:
+        super().resizeEvent(ev)
+        apretada = self.grande and self.width() < 940
+        if apretada != self.apretada or apretada and (ev.size().width() < 700) != (ev.oldSize().width() < 700):
+            self.apretada = apretada
+            self._ver(self.activa, self.con_comentario)
 
     def _acomodar(self) -> None:
         """Si no alcanza el ancho, la pregunta manda: el comentario se puede escribir igual después de votar."""
+        if self.grande:
+            return self.comentario.setVisible(self.con_comentario)
         botones = [b.sizeHint().width() for b in (self.muy, self.buena, self.mala, self.pareja, self.guarda, self.no) if not b.isHidden()]
         libre = self.width() - 26 - sum(botones) - 10 * (len(botones) + 1)
         cabe = not self.voto or bool(self.comentario.text()) or libre >= 24 * self.fontMetrics().averageCharWidth() * 5 / 3

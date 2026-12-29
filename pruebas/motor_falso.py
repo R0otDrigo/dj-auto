@@ -1,7 +1,11 @@
 """Motor de mentira para probar la ventana: habla el mismo protocolo, sin audio ni modelos. Anota las órdenes en un archivo."""
 
+import base64
 import json
+import math
 import os
+import queue
+import random
 import sys
 import threading
 import time
@@ -25,18 +29,80 @@ def datos(c):
     return {k: c[k] for k in ("id", "nombre", "genero")}
 
 
+def onda(id):
+    """Una canción de mentira que se parece a una: entrada, estrofas, coros y final, con golpes en cada beat."""
+    c, paso = next(c for c in CANCIONES if c["id"] == id), 0.04
+    n, bpm = round(c["duracion"] / paso), 88 + int(id[2:]) % 30
+    beat, capas = 60 / bpm, {k: bytearray(n) for k in ("bateria", "bajo", "melodia", "voz")}
+    for i in range(n):
+        s = i * paso
+        golpe, compas = (s / beat) % 1, int(s / beat / 4)
+        parte = "entrada" if compas < 6 else "final" if s > c["duracion"] - 14 else ("estrofa", "estrofa", "coro", "respiro")[(compas // 8) % 4]
+        fuerza = {"entrada": (0.7, 0.2, 0.5, 0), "estrofa": (0.75, 0.6, 0.35, 0.6), "coro": (1, 0.9, 0.7, 1), "respiro": (0.1, 0.25, 0.7, 0.5), "final": (0.6, 0.4, 0.3, 0)}[parte]
+        vibra = 0.75 + 0.25 * math.sin(s * 7.3) * math.sin(s * 2.1)
+        canta = max(0.0, math.sin(s * 2 * math.pi / (beat * 8)) + 0.35) * (0.7 + 0.3 * math.sin(s * 11))
+        for k, x in zip(capas, (math.exp(-golpe * 5), 0.4 + 0.6 * math.exp(-((golpe + 0.5) % 1) * 2), vibra, min(1.0, canta))):
+            capas[k][i] = round(200 * x * fuerza[list(capas).index(k)])
+    decir("onda", id=id, paso_s=paso, n=n, capas={k: base64.b64encode(v).decode() for k, v in capas.items()}, unos=[round(k * beat * 4, 3) for k in range(int(c["duracion"] / beat / 4))])
+
+
+def platos():
+    if e["fase"] not in ("sonando", "entrenando") or not e.get("cancion"):
+        return []
+    dura = lambda x: next(c["duracion"] for c in CANCIONES if c["id"] == x["id"])
+    plato = lambda x, papel, pos, v: datos(x) | {"papel": papel, "posicion": round(pos, 3), "velocidad": v, "duracion": dura(x)}
+    if m := e.get("mezcla"):
+        va = tocado - mezcla_desde
+        return [plato(m["de"], "sale", min(dura(m["de"]) - 15, 120) + va, 1.0), plato(m["a"], "entra", 21.8 + 1.04 * va, 1.04)]
+    return [plato(e["cancion"], "suena", e["posicion"], 1.0)] + ([plato(e["proxima"], "sigue", 21.8, 0.0)] if e.get("proxima") else [])
+
+
+tocado, mezcla_desde, mezcla_dura, tarda = 0.0, 0.0, 0.0, (0.0, 0.0)     # segundos de música; `tarda`: atraso al azar de cada estado
+cola = queue.Queue()
+
+
+def avanzar(pasa):
+    """Lo que haría la música en ese rato."""
+    global tocado, mezcla_dura
+    if e["fase"] not in ("sonando", "entrenando") or e["pausa"] or "posicion" not in e:
+        return
+    tocado += pasa
+    e["posicion"] += pasa
+    e["tocado_s"] = round(tocado, 1)
+    if e.get("proxima"):
+        e["proxima"] = e["proxima"] | {"faltan": max(0.0, e["proxima"]["faltan"] - pasa)}
+    if e.get("mezcla") and mezcla_dura:
+        va = (tocado - mezcla_desde) / mezcla_dura
+        e["mezcla"] = e["mezcla"] | {"avance": round(min(1.0, va), 3)}
+        if va >= 1:
+            a, mezcla_dura = e["mezcla"]["a"], 0.0
+            e.update(cancion=a, posicion=21.8 + 1.04 * (tocado - mezcla_desde), mezcla=None, duracion=next(c["duracion"] for c in CANCIONES if c["id"] == a["id"]))
+
+
 def latir():
+    antes, toca = time.monotonic(), 0.0
     while True:
+        ya = time.monotonic()
+        avanzar(ya - antes)
+        antes = ya
+        if ya >= toca:
+            toca = ya + (0.25 if tarda[1] else 0.05)
+            cola.put((ya + random.uniform(*tarda), json.loads(json.dumps(e | {"platos": platos()}))))
+        time.sleep(0.01)
+
+
+def entregar():
+    while True:
+        cuando, estado = cola.get()
+        time.sleep(max(0.0, cuando - time.monotonic()))
         if not mudo.is_set():
-            if e["fase"] == "sonando" and not e["pausa"]:
-                e["posicion"] += 0.05
-            decir("estado", **e)
-        time.sleep(0.05)
+            decir("estado", **estado)
 
 
 decir("biblioteca", canciones=CANCIONES)
 decir("listo", perfil="basico", tarjeta=False)
 threading.Thread(target=latir, daemon=True).start()
+threading.Thread(target=entregar, daemon=True).start()
 n_pedido, guardadas, parejas = 0, [], []
 for linea in sys.stdin:
     x = json.loads(linea)
@@ -60,6 +126,16 @@ for linea in sys.stdin:
             e["pedidos"][-1]["intentos"] = 1
             decir("advertencia", codigo="no_mezcla", pedido=nombre, cancion="Artista 0 - Canción número 0", n=n_pedido, intentos=1,
                   recomendada="Artista 12 - Canción número 12", recomendada_id="id12")
+    elif orden == "onda":
+        onda(x["id"])
+    elif orden == "mezclando":      # solo de las pruebas: deja la mezcla a medio camino
+        mezcla_desde, mezcla_dura = tocado, 0.0
+        e |= {"mezcla": {"de": e["cancion"], "a": datos(CANCIONES[7]), "tecnica": "fusión por pistas", "avance": 0.45}, "proxima": None}
+    elif orden == "irregular":      # estados que llegan tarde y a destiempo, como con la PC ocupada
+        tarda = x["de"], x["a"]
+    elif orden == "mezclar":        # un cambio entero, que avanza solo
+        mezcla_desde, mezcla_dura = tocado, x["dura"]
+        e |= {"mezcla": {"de": e["cancion"], "a": datos(CANCIONES[x.get("a", 7)]), "tecnica": "fusión por pistas", "avance": 0.0}, "proxima": None}
     elif orden == "igual":
         e["pedidos"] = [p | {"igual": True} if p["n"] == x["n"] else p for p in e["pedidos"]]
     elif orden == "antes":
@@ -69,7 +145,7 @@ for linea in sys.stdin:
     elif orden == "quitar":
         e["pedidos"] = [p for p in e["pedidos"] if p["n"] != x["n"]]
     elif orden == "siguiente":
-        e |= {"votar": {"numero": 1, "a": e["cancion"]["nombre"], "b": CANCIONES[7]["nombre"], "tecnica": "eco y salida"}, "cancion": datos(CANCIONES[7]), "proxima": None}
+        e |= {"votar": {"numero": 1, "a": e["cancion"]["nombre"], "b": CANCIONES[7]["nombre"], "tecnica": "eco y salida"}, "cancion": datos(CANCIONES[7]), "proxima": None, "mezcla": None, "duracion": CANCIONES[7]["duracion"]}
     elif orden == "votar":
         e["votar"] = None
         decir("voto", numero=x["numero"], buena=x["buena"], a="", b="", comentario=x["comentario"])

@@ -5,10 +5,10 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QTimer, Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from dj_auto.app.ventana import estilo as es
-from dj_auto.ficha import artista_titulo
+from dj_auto.app.ventana.textos import entero, titulos
 
 TINTA_DE = {"advertencia": es.NARANJA, "error": es.CORAL, "aviso": es.ALTO}
 DURAN_S = {"aviso": 9, "advertencia": 60, "error": 3600}
@@ -19,58 +19,90 @@ class Tarjeta(QFrame):
     cerrada = Signal(object)
     elegida = Signal(object, str, dict)     # esta tarjeta, la orden para el motor y sus datos
 
-    def __init__(self, tipo: str, texto: str, opciones: list[tuple[str, str, dict]] = (), breve: str = ""):
+    def __init__(self, tipo: str, texto: str, opciones: list[tuple[str, str, dict]] = (), breve: str = "", escala: float = 1.0):
         super().__init__()
+        self.escala = escala
         self.tipo, self.texto, self.breve, self.nace = tipo, texto, breve or texto, time.monotonic()
         self.puesto = ORDEN.index("pregunta" if opciones else tipo)
         self.pedido, self.vista = opciones[0][2]["n"] if opciones else 0, False    # `vista`: el pedido ya apareció en la lista
         self.botones: list[QPushButton] = []
-        letra = es.PAPEL if tipo == "aviso" else es.NEGRO
-        self.setStyleSheet(f"Tarjeta {{ background: {TINTA_DE[tipo]}; border-radius: 6px; }} QLabel {{ color: {letra}; }}"
-                           f"QPushButton {{ background: transparent; border: 2px solid transparent; color: {letra}; padding: 0 6px; }}"
-                           f"QPushButton:hover, QPushButton:focus {{ border-color: {letra}; background: transparent; }}")
-        fuera, dentro = QHBoxLayout(self), QVBoxLayout()
+        self.forma: tuple | None = None
+        fuera, dice_v = QHBoxLayout(self), QVBoxLayout()
+        self.dentro, self.fila = QBoxLayout(QBoxLayout.Direction.TopToBottom), QBoxLayout(QBoxLayout.Direction.TopToBottom)
         fuera.setContentsMargins(14, 10, 8, 11)
-        dentro.setSpacing(1)
+        dice_v.setSpacing(1)
+        self.dentro.setSpacing(8)
+        self.fila.setSpacing(4)
         if tipo != "aviso" and not opciones:
             cabeza = QLabel("Atención" if tipo == "advertencia" else "Hay un problema")
-            cabeza.setStyleSheet("font-weight: 700;")
-            dentro.addWidget(cabeza)
+            cabeza.setProperty("cabeza", "true")
+            dice_v.addWidget(cabeza)
         self.cuerpo = cuerpo = QLabel(texto)
         cuerpo.setWordWrap(True)
         cuerpo.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        dentro.addWidget(cuerpo)
+        dice_v.addWidget(cuerpo)
+        self.dentro.addLayout(dice_v, 1)
         for k, (dice, orden, datos) in enumerate(opciones):
             b = QPushButton()
             b.setAccessibleName(dice)
             b.setToolTip(dice)
             b.setProperty("dice", dice)
-            b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)     # el ancho lo manda la columna, no el título
-            b.setStyleSheet(f"QPushButton {{ background: {es.NEGRO if k == 0 else 'transparent'}; color: {es.PAPEL if k == 0 else letra}; border: 2px solid {es.NEGRO};"
-                            f" border-radius: 5px; padding: 3px 8px; font-weight: 600; }} QPushButton:hover, QPushButton:focus {{ border-color: {es.PAPEL}; }}")
+            b.setProperty("opcion", "primera" if k == 0 else "otra")
             b.clicked.connect(lambda _, o=orden, d=datos: self.elegida.emit(self, o, d))
-            dentro.addSpacing(8 if k == 0 else 4)
-            dentro.addWidget(b)
+            self.fila.addWidget(b)
             self.botones.append(b)
+        if opciones:
+            self.dentro.addLayout(self.fila)
         quita = QPushButton("×")
         quita.setAccessibleName("Cerrar aviso")
         quita.setToolTip("Cerrar")
         quita.clicked.connect(lambda: self.cerrada.emit(self))
-        fuera.addLayout(dentro, 1)
+        fuera.addLayout(self.dentro, 1)
         fuera.addWidget(quita, 0, Qt.AlignmentFlag.AlignTop)
+        self._formar(296)
         self.setAccessibleName(texto)
 
     def resizeEvent(self, ev) -> None:
         super().resizeEvent(ev)
+        self._formar(self.width())
         self._acortar()
+
+    def _formar(self, ancho: int) -> None:
+        """En la columna los botones van uno bajo otro. A lo ancho van en fila, y el color queda en el borde: en un evento no debe tapar todo."""
+        forma = "columna" if ancho < 480 else "pisos" if ancho < 980 else "fila", self.escala
+        if forma == self.forma:
+            return
+        self.forma, (cual, k), D = forma, forma, QBoxLayout.Direction
+        self.dentro.setDirection(D.LeftToRight if cual == "fila" else D.TopToBottom)
+        self.dentro.setSpacing(18 if cual == "fila" else 8)
+        self.fila.setDirection(D.TopToBottom if cual == "columna" else D.LeftToRight)
+        self.fila.setSpacing(4 if cual == "columna" else 8)
+        for b in self.botones:     # en la columna el ancho lo manda ella, no el título
+            b.setSizePolicy(QSizePolicy.Policy.Fixed if cual == "fila" else QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        tinta, claro = TINTA_DE[self.tipo], self.tipo == "aviso" or cual != "columna"
+        letra, fondo = (es.PAPEL, es.ALTO) if claro else (es.NEGRO, tinta)
+        lleno = (tinta if self.tipo != "aviso" else es.PAPEL, es.NEGRO) if claro else (es.NEGRO, es.PAPEL)
+        raya = f"border-left: 8px solid {tinta}; border-top-left-radius: 0; border-bottom-left-radius: 0;" if claro and self.tipo != "aviso" else ""
+        self.setStyleSheet(f"Tarjeta {{ background: {fondo}; border-radius: 6px; {raya} }} QLabel {{ color: {letra}; font-size: {round(15 * k)}px; }} QLabel[cabeza=\"true\"] {{ font-weight: 700; }}"
+                           f"QPushButton {{ background: transparent; border: 2px solid transparent; color: {letra}; padding: 0 6px; font-size: {round(15 * k)}px; }}"
+                           f"QPushButton[opcion] {{ border: 2px solid {es.TENUE if claro else es.NEGRO}; border-radius: 5px; padding: {round(3 * k)}px 8px; font-weight: 600; }}"
+                           f"QPushButton[opcion=\"primera\"] {{ background: {lleno[0]}; color: {lleno[1]}; border-color: {lleno[0]}; }}"
+                           f"QPushButton:hover, QPushButton:focus {{ border-color: {es.PAPEL if claro or self.botones else letra}; }}")
 
     def _acortar(self) -> None:
         for b in self.botones:     # un título largo se acorta: entero queda al pasar el mouse
-            b.setText(b.fontMetrics().elidedText(b.property("dice"), Qt.TextElideMode.ElideRight, max(40, b.width() - 24)))
+            dice, m = b.property("dice"), b.fontMetrics()
+            if self.forma[0] == "fila":
+                b.setFixedWidth(min(round(m.horizontalAdvance(dice)) + 32, self.width() // 5))
+            else:
+                b.setMinimumWidth(0)
+                b.setMaximumWidth(16777215)
+            b.setText(m.elidedText(dice, Qt.TextElideMode.ElideRight, max(40, b.width() - 24)))
 
     def medir(self, ancho: int, alto: int) -> int:
         """Alto que ocupa. Una pregunta se dice más corta si no cabe: los botones tienen que verse enteros."""
         self.setMinimumHeight(0)
+        self._formar(ancho)
         self._acortar()
         for texto in dict.fromkeys((self.texto, self.breve)):
             self.cuerpo.setText(texto)
@@ -94,7 +126,7 @@ class Avisos(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.caben, self.tarjetas = 2, []
+        self.caben, self.tarjetas, self.escala = 2, [], 1.0
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         self.v = QVBoxLayout(self)
         self.v.setContentsMargins(0, 0, 0, 0)
@@ -104,7 +136,7 @@ class Avisos(QWidget):
         self.hide()
 
     def poner(self, tipo: str, texto: str, opciones: list[tuple[str, str, dict]] = (), breve: str = "") -> None:
-        t = Tarjeta(tipo, texto, opciones, breve)
+        t = Tarjeta(tipo, texto, opciones, breve, self.escala)
         for x in [x for x in self.tarjetas if x.texto == texto or t.pedido and x.pedido == t.pedido]:
             self.quitar(x)
         t.cerrada.connect(self.quitar)
@@ -127,6 +159,14 @@ class Avisos(QWidget):
         for t in self.tarjetas:
             usado += t.medir(self.width(), alto - usado) + 8
         return usado + lista + 4 <= alto
+
+    def agrandar(self, escala: float) -> None:
+        """En vivo se leen de lejos, como los botones."""
+        self.escala = escala
+        for t in self.tarjetas:
+            t.escala = escala
+            t._formar(t.width())
+            t._acortar()
 
     def _elegir(self, t: Tarjeta, orden: str, datos: dict) -> None:
         self.quitar(t)
@@ -228,7 +268,7 @@ class Cola(QWidget):
             que = "No combinó con la que suena. Va con la próxima"
         if p.get("igual") and p["estado"] != "listo":
             que = "La pondré aunque no combine"
-        v.addWidget(_corta(p["nombre"], fuerte=True))
+        v.addWidget(_corta(entero(p["nombre"]), fuerte=True))
         v.addWidget(_corta(que, True))
         b = es.marcar(QPushButton("Quitar"), plano=True)
         b.setAccessibleName(f"Quitar el pedido {p['nombre']}")
@@ -238,7 +278,7 @@ class Cola(QWidget):
         return w
 
     def _futura(self, x: dict) -> QWidget:
-        artista, titulo = artista_titulo(x["nombre"])
+        artista, titulo = titulos(x["nombre"])
         w = QWidget()
         h = QHBoxLayout(w)
         h.setContentsMargins(2, 0, 0, 0)

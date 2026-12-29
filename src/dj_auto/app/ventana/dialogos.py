@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget,
@@ -16,7 +18,7 @@ ETAPAS = {"ritmo": "Escuchando su ritmo", "capas": "Separando voz e instrumentos
 
 
 def _parrafo(s: str = "", tenue: bool = True) -> QLabel:
-    q = QLabel(s)
+    q = QLabel(s or "\u00a0")       # vacío mide un punto menos y todo se corre al aparecer el texto
     q.setWordWrap(True)
     return es.marcar(q, tenue=tenue)
 
@@ -434,7 +436,7 @@ class Ajustes(Dialogo):
     def poner_aparatos(self, nombres: list[str], elegido: str | None) -> None:
         self.elegido = elegido
         self.c_aparato.clear()
-        self.c_aparato.addItem("El que usa Windows", None)
+        self.c_aparato.addItem("El que usa Windows" if os.name == "nt" else "El que usa el sistema", None)
         for n in [*nombres, *([elegido] if elegido and elegido not in nombres else [])]:
             self.c_aparato.addItem(n if n in nombres else f"{n} (no conectado)", n)
         self.c_aparato.setCurrentIndex(max(0, self.c_aparato.findData(elegido)))
