@@ -103,7 +103,12 @@ def seguir_a(pid: int, al_terminar) -> None:
 
     def esperar():
         try:
-            psutil.Process(pid).wait()
+            p = psutil.Process(pid)
+            while p.is_running() and p.status() != psutil.STATUS_ZOMBIE:     # en Linux, uno que ya murió puede seguir en la lista
+                try:
+                    p.wait(1)
+                except psutil.TimeoutExpired:
+                    pass
         except psutil.Error:
             pass
         al_terminar()
