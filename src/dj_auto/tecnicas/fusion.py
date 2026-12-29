@@ -336,7 +336,8 @@ def contar(p: dict, sobre: bool) -> str:
     if p["percusion"]:
         pasos.append((max(0, p["base"] - p["percusion"]), "se asoman los platillos de B"))
     pasos += [(p["entra"], "entra la melodía de B"), (p["sale"], "termina de irse la melodía de A"),
-              (p["base"], "la batería de B toma el relevo" + (" en vuelta" if p["vuelta_b"] else "")), (p["bajo"], "el bajo de B toma el relevo"),
+              *([(p["base"], "calla la base de A y queda la percusión aguda de B, ya a su tempo")] if p.get("cae", p["base"]) > p["base"] else []),
+              (p.get("cae", p["base"]), "la batería de B toma el relevo" + (" en vuelta" if p["vuelta_b"] else "")), (p["bajo"], "el bajo de B toma el relevo"),
               (p["compases"], "B queda al frente")]
     return "; ".join(f"compás {c + 1}: {x}" for c, x in sorted(pasos, key=lambda y: y[0]))
 
@@ -353,6 +354,24 @@ def dos_tempos(ta: np.ndarray, tb: np.ndarray, k: int, kb: int, puente: int, rel
     ra, rb = desde(ta, k), desde(tb, kb - 4 * puente)
     ra = ra - ra[0] + inicio
     return ra, rb - rb[4 * relevo] + ra[4 * relevo]
+
+
+def respiros(puente: int, eb: np.ndarray, antes: float, despues: float, mc: dict) -> list[tuple[int, int]]:
+    """Dónde calla la base de A y dónde cae la de B en un relevo de tempos lejanos: (compás del relevo, compás de la caída).
+
+    B cae al empezar una frase suya: al quedar al frente o 4 compases antes. En medio no hay bombo ni bajo, así que nadie oye dos
+    tempos pelear. Solo valen los respiros que la melodía y la percusión aguda de B pueden llenar.
+    """
+    queda = 10 * np.log10(0.12 * eb[:, 0] + eb[:, 2] + 1e-9)     # sin contar su voz: puede que ahí no le toque cantar
+    piso = min(antes, despues) - mc["respiro_baja_db"]
+    salida = []
+    for n in mc["respiro_compases"]:
+        for cae in (puente, puente - 4):
+            if cae - n >= max(3, puente // 2 - 1) and queda[cae - n: cae].min() >= piso:
+                salida.append((cae - n, cae))
+        if salida:
+            break
+    return salida
 
 
 def _requisitos(a, b, m, largo: int, reglas: dict) -> dict:
@@ -426,10 +445,16 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     elegido = None if aparte else inventar(datos, razon, regla, azar, buenos, malos, maestros.guias(cfg, sobre, a.genero, b.genero))
     if aparte:
         # A canta hasta donde llega su base; de los relevos posibles, el que menos rato deja sin cantante
-        prueba = {r: int(callar(r, voces["cierres"], 4 * r)[0]) for r in azar.permutation([puente // 2, puente // 2 + 1, puente // 2 + 2])}
+        # Si B puede sostenerlo, entre una base y la otra hay un respiro sin bombo ni bajo; si no, una releva a la otra en el mismo golpe
+        caidas = dict(respiros(puente, eb, antes, despues, mc))
+        relevos = list(caidas) or [puente // 2, puente // 2 + 1, puente // 2 + 2]
+        prueba = {r: int(callar(r, voces["cierres"], 4 * r)[0]) for r in azar.permutation(relevos)}
         # y entre los que quedan parejos, donde A canta más: que no se sienta que se fue antes de tiempo
         r = int(min(prueba, key=lambda r: max(MUDO_S, voces["mudo"][prueba[r], r + 1]) - min(2, voces["aire"][prueba[r]]) - 0.25 * voces["cierres"][prueba[r]]))
-        elegido = dict(base=r, calla=round(float(voces["cierres"][prueba[r]]) / 4, 3), percusion=0, bajo=r, sale=r + 2, baja=4, entra=r - 2, sube=4, voz=r + 1, vuelta_a=int(ga.mean() > 1.5 * ea[:r, 0].mean()),
+        cae = caidas.get(r, r)
+        # Con notas que chocan, las melodías solo se cruzan un compás
+        cruce = dict(sale=r + 2, baja=4, entra=r - 2, sube=4) if armonia >= VOZ_VA else dict(sale=r + 1, baja=1, entra=r, sube=1)
+        elegido = dict(base=r, cae=cae, calla=round(float(voces["cierres"][prueba[r]]) / 4, 3), percusion=0, bajo=cae, **cruce, voz=r + 1, vuelta_a=int(ga.mean() > 1.5 * ea[:r, 0].mean()),
                        vuelta_b=int(gb.mean() > 1.5 * eb[r:, 0].mean()), compases=puente), np.ones(puente + 1), 0.0    # cada una va a su tempo: B ya está en el suyo cuando queda sola
     elif elegido is None:     # `viable` ya lo descartó salvo casos límite: mitad y mitad siempre existe
         medio = 2 * (puente // 4)
@@ -497,13 +522,18 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     filtro, remate, con_eco = sortea(FILTROS, "filtro", (0.6, 0.4)), sortea(REMATES, "remate", (0.5, 0.25, 0.25)), sortea(ECOS, "eco", (0.6, 0.4))
     base, bajo, perc = int(marcas[plan["base"]]), int(marcas[plan["bajo"]]), plan["percusion"]
     lugar = lambda c: int(marcas[int(np.clip(c, 0, puente))])
-    tiene_a, tiene_b = t.cambio(total, base, False), t.cambio(total, base, True)
+    # `cae`: donde entra el bombo de B. Solo en el relevo de bases puede ser después de que calle la base de A
+    compas_cae = plan.get("cae", plan["base"])
+    cae = int(marcas[compas_cae])
+    tiene_a, tiene_b = t.cambio(total, base, False), t.cambio(total, cae, True)
     cede, asoma = np.zeros((total, 1), np.float32), np.zeros((total, 1), np.float32)
     if perc:
         # Solo platillos y percusión aguda: los dos bombos nunca suenan juntos
         fin_a = max(lugar(plan["base"] + perc), base + 1)
         cede = tiene_b * t.curva(total, [(base, 0.55), (fin_a, 0.0)])
         asoma = tiene_a * t.curva(total, [(lugar(plan["base"] - perc), 0.0), (base, 0.6)])
+    elif cae > base:
+        asoma = t.cambio(total, base, True) * t.cambio(total, cae, False)     # la percusión aguda de B enseña el tempo nuevo antes de que caiga el bombo
     ya[t.BATERIA] = ya[t.BATERIA] * tiene_a + _agudos(ya[t.BATERIA], cede)
     yb[t.BATERIA] = yb[t.BATERIA] * tiene_b + _agudos(yb[t.BATERIA], asoma)
     aire = sortea(AIRES, "aire", (0.35, 0.25, 0.4))
@@ -516,21 +546,30 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     yb[t.MELODIA] = t.ceder_graves(yb[t.MELODIA], limpia, 1 - limpia, ini_mel, bajo, 160) * sube
     # Como los DJs: el bajo de A suelta un momento antes y el de B se siente al caer. Nunca antes de que empiece el puente, ni si debajo no queda nada
     suelta = max(ini, bajo - int({"no": 0, "medio": 2, "compas": 4}[aire] * paso_b))
-    if suelta < bajo and not _se_sostiene(ya, yb, suelta, bajo, int(8 * paso_b), cfg["reglas"]):
+    if cae > base:
+        aire, suelta = "no", base        # el bajo de A se va con su batería
+    elif suelta < bajo and not _se_sostiene(ya, yb, suelta, bajo, int(8 * paso_b), cfg["reglas"]):
         aire, suelta = "no", bajo
     ya[t.BAJO] *= t.cambio(total, suelta, False, int(0.02 * t.FS))
-    ultimo = int(marcas[puente - 1])
+    # El aviso va justo antes de que caiga la base de B: al quedar al frente o, en un relevo de bases, donde de verdad entra
+    llega = compas_cae if aparte else puente
+    ultimo, golpe = int(marcas[llega - 1]), int(marcas[llega])
     if remate == "redoble":
-        redoble((ya if plan["base"] > puente - 1 else yb)[t.BATERIA], ultimo, (ent - ultimo) / 4)
+        redoble((ya if plan["base"] > llega - 1 else yb)[t.BATERIA], ultimo, (golpe - ultimo) / 4)
     elif remate == "subida":
-        n = min(ent - ini, int(8 * paso_b))
-        fuerza = float(np.sqrt(((ya + yb)[:, max(0, ent - n): ent].sum(0) ** 2).mean()))
-        yb[t.MELODIA, ent - n: ent] += piezas.subida(n, 0.2 * fuerza, azar)
-    if con_eco == "si" and not sobre and calla_a > ini and canta_en - calla_a >= 2 * paso_b:
-        piezas.eco(ya[t.VOZ], calla_a, paso_b, min(4, int((canta_en - calla_a) / paso_b)))
+        n = min(golpe - ini, int(8 * paso_b))
+        fuerza = float(np.sqrt(((ya + yb)[:, max(0, golpe - n): golpe].sum(0) ** 2).mean()))
+        yb[t.MELODIA, golpe - n: golpe] += piezas.subida(n, 0.2 * fuerza, azar)
+    libre = min(4, int((canta_en - calla_a) / paso_b), pausa_de(a, cruda[t.VOZ], calla_a, paso_b, cfg)) if con_eco == "si" and not sobre and calla_a > ini else 0
+    if libre >= 2:
+        piezas.eco(ya[t.VOZ], calla_a, paso_b, libre)
     else:
         con_eco = "no"
-    db = t.dar_cuerpo(yb, cruda, base, paso_b, cfg)
+    if sobre and mc.get("eco_salida"):
+        con_eco = despedir(a, b, cruda, ya, yb, ini, ent, paso_b, cfg)
+    if cae > base:      # el refuerzo se calcula con la base de A que se fue antes del respiro
+        cuerpo_a = np.concatenate([np.zeros((4, cae - base, 2), np.float32), cruda[:, : total - cae + base]], 1)
+    db = t.dar_cuerpo(yb, cuerpo_a if cae > base else cruda, cae, paso_b, cfg)
     fader = t.nivelar(ya, yb, marcas, puente, cfg["reglas"]["salto_db"])
     ya *= fader
     yb *= fader
@@ -547,7 +586,8 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     fin_a = int(marcas[min(puente, suena_a // 4)])
     colocada = t.Entrada(crudb, int(marcas[suena_b // 4]), largo - suena_b, final_b, beats_b[kb: kb + len(final_b)], canta)
     cambio_bpm = (1 / razon - 1) * 100
-    extras = [f"tempos muy distintos ({abs(cambio_bpm):.0f} %): los dos ritmos no suenan juntos, solo se cruzan las melodías"] if aparte else [f"el tempo {'sube' if cambio_bpm > 0 else 'baja'} {abs(cambio_bpm):.0f} % poco a poco durante el puente"] if abs(cambio_bpm) >= 1 else []
+    cae_txt = f"{compas_cae - plan['base']} compases" if compas_cae - plan["base"] > 1 else "un compás"
+    extras = [f"tempos muy distintos ({abs(cambio_bpm):.0f} %): los dos ritmos no suenan juntos, solo se cruzan las melodías" + (f"; {cae_txt} sin bombo ni bajo antes de que caiga B" if cae > base else "")] if aparte else [f"el tempo {'sube' if cambio_bpm > 0 else 'baja'} {abs(cambio_bpm):.0f} % poco a poco durante el puente"] if abs(cambio_bpm) >= 1 else []
     extras += [x for x in ("la melodía de A se va con un filtro" if filtro == "sube" else "", {"redoble": "redoble antes de B", "subida": "una subida anuncia a B"}.get(remate, ""),
                            "eco en la última palabra de A" if con_eco == "si" else "",
                            "" if aire == "no" else f"el bajo de A suelta {'medio compás' if aire == 'medio' else 'un compás'} antes de que entre el de B", f"B corrida {corre / t.FS * 1000:+.0f} ms para calzar los golpes" if corre else "",
@@ -556,9 +596,39 @@ def _render(tec, a, b, i, j, largo, m, cfg, sobre: bool = False, aparte: bool = 
     saltos |= {int(marcas[c]) for c in range(1, puente) for x in (golpes_b, acordes_b) if x[c] != x[c - 1] + 4}
     return t.Mezcla(
         a=ya, b=yb, a_cruda=cruda[:3].sum(0), b_cruda=crudb[:3].sum(0), a_voz=cruda[3], b_voz=crudb[3], a_golpes=cruda[0], b_golpes=crudb[0], inicio=ini, entrada=ent, fin=ent, beat=paso_b,
-        colocada=colocada, estirado=estirado, juntas=None if aparte else (int(marcas[d1]), int(marcas[min(puente, max(d2, d1 + 2))])), ritmo_en=base if aparte else None, uniones=sorted({ini, base, bajo, suelta, ent, fin_a, calla_a} | saltos),
+        colocada=colocada, estirado=estirado, juntas=None if aparte else (int(marcas[d1]), int(marcas[min(puente, max(d2, d1 + 2))])), ritmo_en=base if aparte else None, uniones=sorted({ini, base, cae, bajo, suelta, ent, fin_a, calla_a} | saltos),
         notas=[f"Plan de {puente} compases: " + contar(plan, sobre), *extras, *([f"La voz de B canta {canta:.0f} beats antes de quedar al frente"] if canta >= 1 else []), *t.nota_cuerpo(db)],
         receta={"plan": plan, "sobre": sobre, "filtro": filtro, "remate": remate, "eco": con_eco, "aire": aire, "nota": round(nota, 3)})
+
+
+def pausa_de(a, cruda: np.ndarray, desde: int, beat: float, cfg: dict) -> int:
+    """Beats enteros, hasta 4, sin que A empiece otra frase en su grabación. Un eco encima de esa frase, ya callada, parecería una frase cortada."""
+    if a.huella["voz_umbral"] >= 0:
+        return 4
+    margen = int(0.25 * beat)      # la cola de la última palabra no es otra frase
+    canta = np.flatnonzero(v.limpiar(v.nivel_db(cruda[desde + margen: desde + int(5 * beat)], t.FS) > a.huella["voz_umbral"], cfg["huella"]))
+    return min(4, int((margen + canta[0] * v.CUADRO_S * t.FS) / beat)) if len(canta) else 4
+
+
+def despedir(a, b, cruda: np.ndarray, ya: np.ndarray, yb: np.ndarray, ini: int, ent: int, beat: float, cfg: dict) -> str:
+    """La última palabra de A se repite y se apaga, si hay lugar antes de que cante B. Devuelve "si" o "no". Cambia `ya` en su lugar."""
+    if a.huella["voz_umbral"] >= 0:
+        return "no"
+    borde, tope = int(8 * beat), min(ya.shape[1], ent + int(4 * beat))
+    suena = v.limpiar(v.nivel_db(ya[t.VOZ, ini - borde if ini > borde else 0: tope], t.FS) > a.huella["voz_umbral"], cfg["huella"])
+    frases = v.frases(suena, cfg["huella"]) * t.FS + max(0, ini - borde)
+    frases = frases[frases[:, 1] > ini + 4 * beat] if len(frases) else frases
+    if not len(frases):
+        return "no"
+    calla = min(int(frases[-1, 1]), ent)
+    canta = np.zeros(0)
+    if b.huella["voz_umbral"] < 0:
+        canta = np.flatnonzero(v.limpiar(v.nivel_db(yb[t.VOZ, calla: calla + int(6 * beat)], t.FS) > b.huella["voz_umbral"] + 20 * np.log10(t.igualar(a, b)), cfg["huella"]))
+    libres = min(int(min(canta[0] * v.CUADRO_S * t.FS if len(canta) else np.inf, tope - calla) / beat), pausa_de(a, cruda[t.VOZ], calla, beat, cfg))
+    if libres < 2:
+        return "no"
+    piezas.eco(ya[t.VOZ], calla, beat, libres)
+    return "si"
 
 
 def _se_sostiene(ya: np.ndarray, yb: np.ndarray, desde: int, hasta: int, antes: int, reglas: dict) -> bool:

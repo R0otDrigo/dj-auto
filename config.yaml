@@ -113,6 +113,10 @@ motor:
   palabra_ecos: 3             # veces que se repite la palabra que comparten, si hay lugar antes de la unión
   palabra_eco_baja: 0.7       # cuánto baja en cada repetición
   soltar_beats: 8             # la percusión y la melodía de A se apagan bajo B en este tiempo
+  caida_beats: [8, 4]         # en la caída en el uno, beats de A sin bombo ni bajo antes de que caiga B: el primero que no deje la mezcla vacía
+  respiro_compases: [2, 1]    # en un cambio de tempo grande, compases sin bombo ni bajo entre una base y la otra: se prueba el primero que se sostenga
+  respiro_baja_db: 7          # lo más que puede bajar la energía en ese respiro; el volumen después recupera hasta 6
+  eco_salida: true            # en la fusión con la voz de A, su última palabra se repite si B todavía no canta
   cuerpo_max_db: 4            # refuerzo máximo de graves de B al entrar, para que no caiga la fuerza
   frase_minima: 0.75          # 0.75 = solo se sale y se entra cada 4 compases de una sección
   despues_beats: 48
