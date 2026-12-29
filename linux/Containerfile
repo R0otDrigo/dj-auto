@@ -1,0 +1,17 @@
+# DJ AUTO en Linux: solo el programa y lo que necesita. El código no va dentro: se monta al abrir.
+FROM docker.io/library/python:3.12-slim-trixie
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ffmpeg libsndfile1 libportaudio2 libasound2-plugins pulseaudio-utils \
+      libegl1 libgl1 libglib2.0-0 libdbus-1-3 libfontconfig1 libxkbcommon-x11-0 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+      libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
+      fontconfig fonts-roboto-unhinted fonts-open-sans fonts-noto-color-emoji \
+ && rm -rf /var/lib/apt/lists/*
+# Lo que más pesa va primero: cambiar otra cosa no lo vuelve a bajar
+RUN pip install --no-cache-dir --root-user-action=ignore --index-url https://download.pytorch.org/whl/cpu torch==2.9.1 torchaudio==2.9.1
+COPY requisitos.txt /tmp/requisitos.txt
+RUN pip install --no-cache-dir --root-user-action=ignore -r /tmp/requisitos.txt
+# El sonido va directo al de la laptop, y las letras de Windows tienen reemplazo
+COPY asound.conf /etc/asound.conf
+COPY letras.conf /etc/fonts/local.conf
+RUN fc-cache -f
+ENV PYTHONPATH=/dj-auto/src PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 LANG=C.UTF-8 DJ_AUTO_DATOS=/datos NUMBA_CACHE_DIR=/datos/.cache/numba HWLOC_HIDE_ERRORS=2

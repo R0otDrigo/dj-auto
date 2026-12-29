@@ -1,0 +1,178 @@
+#!/bin/bash
+# DJ AUTO en Linux, sin instalar nada en el sistema: solo hace falta podman.
+set -euo pipefail
+
+AQUI="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+REPO="$(dirname "$AQUI")"
+IMG=localhost/dj-auto:latest
+NOMBRE="${DJ_AUTO_NOMBRE:-dj-auto}"
+DATOS="${DJ_AUTO_DATOS:-${XDG_DATA_HOME:-$HOME/.local/share}/dj-auto}"
+MUSICA="${DJ_AUTO_MUSICA:-$HOME/Music/DJ}"
+MEZCLAS="${DJ_AUTO_MEZCLAS:-$HOME/Music/Mezclas-DJ}"
+VOLUMEN="${DJ_AUTO_VOLUMEN:-djlab-data}"      # de aquí se copia, la primera vez, lo ya preparado en el laboratorio de mcp-dj
+CORRE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+ayuda() {
+  cat <<T
+Uso: dj-auto [orden]
+  abrir                 la ventana (es lo que hace sin orden); al cerrarla termina todo
+  analizar [opciones]   prepara la música nueva de $MUSICA
+  aprender [archivos]   lee las mezclas de DJs de $MEZCLAS y aprende de sus cambios
+  consola [orden...]    la línea de comandos del programa; sin orden, una terminal dentro
+  parar                 cierra todo
+  menu [--quitar]       pone o quita DJ AUTO en el menú de aplicaciones
+  construir             rehace la imagen
+Carpetas: DJ_AUTO_DATOS=$DATOS  DJ_AUTO_MUSICA=$MUSICA  DJ_AUTO_MEZCLAS=$MEZCLAS
+Internet solo se usa si falta bajar los modelos. Para permitirlo siempre: DJ_AUTO_RED=si
+T
+}
+
+falla() {
+  echo "$1" >&2
+  if [ ! -t 2 ] && command -v notify-send >/dev/null; then notify-send "DJ AUTO" "$1" || true; fi
+  exit 1
+}
+
+corre() { [ "$(podman inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
+
+construir() { podman build -t $IMG -f "$AQUI/Containerfile" "$AQUI"; }
+
+preparar() {
+  command -v podman >/dev/null || falla "Falta podman."
+  if ! podman image exists $IMG; then
+    echo "La primera vez se arma la imagen: baja cerca de 1 GB."
+    construir || falla "No se pudo armar la imagen. Prueba: $AQUI/dj-auto construir"
+  fi
+  mkdir -p "$DATOS"
+  if [ ! -e "$DATOS/biblioteca/biblioteca.sqlite" ] && podman volume exists "$VOLUMEN"; then
+    # El volumen se monta de solo lectura, y nunca se pisa lo que ya haya aquí
+    echo "Copio lo ya preparado en el laboratorio (canciones, modelos y votos)..."
+    # shellcheck disable=SC2016
+    podman run --rm --network=none --cap-drop=all --security-opt=no-new-privileges --userns=keep-id --user "$(id -u):$(id -g)" \
+      -v "$VOLUMEN:/de:ro" -v "$DATOS:/datos" $IMG sh -c '
+        cd /de/djauto 2>/dev/null || exit 0
+        for x in evaluacion modelos ajustes.json biblioteca; do [ ! -e $x ] || cp -r --update=none $x /datos/ || exit 1; done' \
+      || echo "No se pudo copiar todo; el programa abre igual." >&2
+  fi
+  mkdir -p "$DATOS"/{casa,registros,musica,mezclas_dj}
+}
+
+red() {
+  if [ "${DJ_AUTO_RED:-}" != si ] && [ -s "$DATOS/modelos/beat_this-final0.ckpt" ] \
+     && compgen -G "$DATOS/modelos/hf/*/snapshots/*/*.safetensors" >/dev/null; then
+    echo --network=none
+  else
+    echo --network=pasta
+  fi
+}
+
+# Lo común: el código y la música, de solo lectura; se escribe solo en la carpeta de datos
+comun() {
+  C=(--rm --init --label "dj-auto=$NOMBRE" --userns=keep-id --user "$(id -u):$(id -g)" --cap-drop=all --security-opt=no-new-privileges --shm-size=256m
+     "$(red)" -e HOME="$HOME" -v "$REPO:/dj-auto:ro" -v "$DATOS:/datos" -v "$DATOS/casa:$HOME")
+  if [ -d "$MUSICA" ]; then C+=(-v "$MUSICA:/datos/musica:ro"); fi
+  if [ -d "$MEZCLAS" ]; then C+=(-v "$MEZCLAS:/datos/mezclas_dj:ro"); fi
+  local d
+  for d in "$HOME/Music" "$HOME/Música" "$HOME/Downloads" "$HOME/Descargas"; do     # para "Agregar música"
+    if [ -d "$d" ]; then C+=(-v "$d:$d:ro"); fi
+  done
+  if [ -d "$HOME/Music" ]; then C+=(-w "$HOME/Music"); else C+=(-w "$HOME"); fi
+}
+
+sonido() {
+  # Directo al sonido de la laptop. Con un pulseaudio propio en medio se oía entrecortado
+  [ -S "$CORRE/pulse/native" ] || falla "No encuentro el sonido ($CORRE/pulse/native). ¿Está PipeWire o PulseAudio en marcha?"
+  C+=(-v "$CORRE/pulse/native:/run/sonido" -e PULSE_SERVER=unix:/run/sonido)
+}
+
+pantalla() {
+  local w="${WAYLAND_DISPLAY:-wayland-0}"
+  [[ $w == /* ]] || w="$CORRE/$w"
+  if [ -S "$w" ]; then
+    C+=(-v "$w:/run/pantalla" -e WAYLAND_DISPLAY=/run/pantalla -e XDG_RUNTIME_DIR=/tmp -e QT_QPA_PLATFORM=wayland)
+  elif [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
+    C+=(-v /tmp/.X11-unix:/tmp/.X11-unix:ro -e DISPLAY="$DISPLAY" -e QT_QPA_PLATFORM=xcb -e XDG_RUNTIME_DIR=/tmp)
+    if [ -f "${XAUTHORITY:-$HOME/.Xauthority}" ]; then C+=(-v "${XAUTHORITY:-$HOME/.Xauthority}:/run/xauth:ro" -e XAUTHORITY=/run/xauth); fi
+  else
+    falla "No encuentro la pantalla (ni Wayland ni X11)."
+  fi
+}
+
+despierta() {   # mientras el contenedor viva, la laptop no se suspende
+  if command -v systemd-inhibit >/dev/null; then
+    setsid -f systemd-inhibit --what=idle:sleep --who="DJ AUTO" --why="$2" podman wait "$1" >/dev/null 2>&1 || true
+  fi
+}
+
+abrir() {
+  if corre "$NOMBRE"; then
+    echo "DJ AUTO ya está abierto."
+    if [ ! -t 1 ] && command -v notify-send >/dev/null; then notify-send "DJ AUTO" "Ya está abierto." || true; fi
+    return
+  fi
+  preparar
+  rm -f "$DATOS/registros/ventana.lock"      # quedó de un cierre de golpe: ya se vio que no está abierto
+  comun; sonido; pantalla
+  podman rm -f "$NOMBRE" >/dev/null 2>&1 || true
+  podman run -d --name "$NOMBRE" "${C[@]}" $IMG \
+    sh -c 'exec python -c "import sys; sys.argv = [\"dj-auto\", \"app\"]; from dj_auto.cli import main; main()" >/datos/registros/ventana.log 2>&1' >/dev/null \
+    || falla "No se pudo abrir DJ AUTO."
+  despierta "$NOMBRE" "La música está abierta"
+  sleep 2
+  corre "$NOMBRE" || falla "DJ AUTO se cerró al empezar: $(tail -n 1 "$DATOS/registros/ventana.log" 2>/dev/null)"
+  echo "DJ AUTO está abierto. Al cerrar su ventana termina todo."
+}
+
+tarea() {       # un trabajo largo en la terminal
+  local por="$1"; shift
+  preparar; comun
+  ! corre "$NOMBRE-tarea" || falla "Ya hay otro trabajo en marcha. Para cortarlo: dj-auto parar"
+  local t=(); if [ -t 0 ] && [ -t 1 ]; then t=(-t); fi
+  local con=(); if command -v systemd-inhibit >/dev/null; then con=(systemd-inhibit --what=idle:sleep --who="DJ AUTO" --why="$por"); fi
+  "${con[@]}" podman run -i "${t[@]}" --name "$NOMBRE-tarea" "${C[@]}" $IMG "$@"
+}
+
+menu() {
+  local d="${XDG_DATA_HOME:-$HOME/.local/share}"
+  local f="$d/applications/dj-auto.desktop" i="$d/icons/hicolor/scalable/apps/dj-auto.svg"
+  if [ "${1:-}" = --quitar ]; then
+    rm -f "$f" "$i"; echo "DJ AUTO ya no está en el menú. Tus canciones y votos siguen en $DATOS"
+    return
+  fi
+  mkdir -p "$(dirname "$f")" "$(dirname "$i")"
+  cp "$AQUI/dj-auto.svg" "$i"
+  cat > "$f" <<T
+[Desktop Entry]
+Type=Application
+Name=DJ AUTO
+Comment=Mezcla tu música sola, como un DJ
+Exec="$AQUI/dj-auto" abrir
+Icon=$i
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=dj;musica;mezclar;
+T
+  if command -v update-desktop-database >/dev/null; then update-desktop-database "$(dirname "$f")" >/dev/null 2>&1 || true; fi
+  echo "Listo: busca DJ AUTO en el menú de aplicaciones."
+}
+
+orden="${1:-abrir}"; if [ $# -gt 0 ]; then shift; fi
+case "$orden" in
+  abrir)     abrir ;;
+  analizar)  tarea "Preparando música" python /dj-auto/linux/analizar.py "$@" ;;
+  aprender)  tarea "Aprendiendo de mezclas" python -m dj_auto.cli aprender "$@" ;;
+  consola)
+    preparar; comun; sonido
+    t=(); if [ -t 0 ] && [ -t 1 ]; then t=(-t); fi
+    if [ $# -gt 0 ]; then set -- python -m dj_auto.cli "$@"; else set -- bash; fi
+    podman run -i "${t[@]}" "${C[@]}" $IMG "$@" ;;
+  parar)
+    # también las consolas y trabajos que hayan quedado sin su terminal
+    mapfile -t van < <(podman ps -q --filter "label=dj-auto=$NOMBRE")
+    if [ ${#van[@]} -gt 0 ]; then podman stop -t 8 "${van[@]}" >/dev/null; fi
+    echo "DJ AUTO está cerrado." ;;
+  menu)      menu "$@" ;;
+  construir) construir ;;
+  ayuda|-h|--help) ayuda ;;
+  *) ayuda >&2; exit 2 ;;
+esac
