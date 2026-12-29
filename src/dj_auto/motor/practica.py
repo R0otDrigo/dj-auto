@@ -14,6 +14,7 @@ from collections import deque
 
 import numpy as np
 
+from dj_auto.motor import ondas
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.vivo import Calificable
 
@@ -88,12 +89,13 @@ class Practica(Calificable):
         self._sonadas()
         n, pos = self._oyendo()
         listas = self.cola.qsize()
-        r = {"cancion": {}, "posicion": 0.0, "duracion": 0.0, "proxima": None, "mezcla": None, "pedidos": [], "ruta": [], "votar": None, "calculando": not self.agotada,
+        r = {"cancion": {}, "posicion": 0.0, "duracion": 0.0, "proxima": None, "mezcla": None, "platos": [], "pedidos": [], "ruta": [], "votar": None, "calculando": not self.agotada,
              "apurado": False, "transiciones": len(self.pasos), "practica": {"numero": n, "listas": listas, "espera": False, "agotada": self.agotada and not listas and self.actual is None}}
         # Al votar, la pantalla no espera a que se vacíe el sonido: enseguida muestra lo que viene
-        if not n or self.actual is None or n < len(self.pasos):
+        u = self.actual
+        if not n or u is None or n < len(self.pasos):
             return r
-        p, s, total = self.pasos[n - 1], pos / FS, len(self.actual.audio) / FS
+        p, s, total = self.pasos[n - 1], pos / FS, len(u.audio) / FS
         m = p["medidas"]
         dato = lambda k: {"id": p["ids"][k], "nombre": p["ab"[k]], "genero": p["generos"][k]}
         r |= {"cancion": dato(int(s >= m["entrada_s"])), "posicion": round(min(s, total), 2), "duracion": round(total, 2)}
@@ -101,6 +103,10 @@ class Practica(Calificable):
             r["proxima"] = dato(1) | {"tecnica": p["tecnica"], "faltan": round(m["inicio_s"] - s, 1), "pedido": False}
         elif s < m["fin_s"]:
             r["mezcla"] = {"a": dato(1), "de": dato(0), "tecnica": p["tecnica"], "avance": round((s - m["inicio_s"]) / max(0.1, m["fin_s"] - m["inicio_s"]), 3)}
+        if hasattr(u.a, "huella"):
+            dura = lambda c: float(c.huella["duracion"])
+            r["platos"] = ondas.platos(dato(0), dato(1), *ondas.mapas(u.a, u.paso, self.cfg["motor"]), u.desde + min(pos, len(u.audio)),
+                                       u.desde + round(m["inicio_s"] * FS), u.desde + round(m["fin_s"] * FS), dura(u.a), dura(u.b))
         r["practica"]["espera"] = s >= total
         if p.get("oida") and "voto" not in p:
             r["votar"] = {"numero": n, "a": p["a"], "b": p["b"], "tecnica": p["tecnica"]}

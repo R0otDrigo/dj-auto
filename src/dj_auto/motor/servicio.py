@@ -1,7 +1,7 @@
 """El motor en su propio proceso. La ventana le manda órdenes por stdin y recibe sucesos por stdout, una línea JSON cada uno.
 
 Órdenes: {"orden": "empezar", "inicio": "Cumbia"}. Están en `Servicio`, un método `al_...` por cada una.
-Sucesos: {"evento": "estado", ...} cada `estado_ms`, y aviso, advertencia, error, biblioteca, aprendido, aparatos, voto y adios.
+Sucesos: {"evento": "estado", ...} cada `estado_ms`, y aviso, advertencia, error, biblioteca, aprendido, aparatos, voto, onda y adios.
 Si la ventana se traba, la música sigue; si desaparece, este proceso baja el volumen y termina.
 """
 
@@ -18,7 +18,9 @@ import time
 import numpy as np
 
 from dj_auto import ajustes, canal, config
+from dj_auto.analisis import correccion
 from dj_auto.ficha import Biblioteca, artista_titulo, genero, muy_corta, plano, sirve, utiles
+from dj_auto.motor.ondas import Ondas
 
 
 SUENA = "sonando", "entrenando"
@@ -52,6 +54,7 @@ class Servicio:
         self.candado = threading.Lock()
         self.fin, self.cierre = threading.Event(), threading.Lock()
         self.canciones: list[dict] = []
+        self.ondas = Ondas(emitir, self._carpeta, self._unos)
         self.latido = threading.Thread(target=self._latir, name="estado", daemon=True)
         self.latido.start()
 
@@ -364,6 +367,19 @@ class Servicio:
                     generos=estilos.malas(self.cfg), recetas_buenas=len(buenas), recetas_malas=len(malas), influencia=examen.get("confianza", 0.0),
                     acierto=examen.get("acierto_modelo"), acierto_simple=examen.get("acierto_promedio"), probados=examen.get("probados", 0), maestros=maestros.contar(self.cfg))
 
+    def al_onda(self, id: str) -> None:
+        """La onda de una canción, para dibujarla. Llega después: se calcula en su propio hilo."""
+        self.ondas.pedir(str(id))
+
+    def _carpeta(self, id: str):
+        """Solo canciones de la lista: el identificador viene de afuera."""
+        return config.carpeta(self.cfg, "biblioteca") / id if any(c["id"] == id for c in self.canciones) else None
+
+    def _unos(self, id: str) -> list[float]:
+        f = Biblioteca(config.carpeta(self.cfg, "biblioteca")).leer(id)
+        t, u = correccion.aplicar(f["tiempos"], f["unos"], f["correcciones"], self.cfg["beats"]["tiempos_por_compas"], f["duracion"])
+        return t[u].tolist()
+
     def al_estado(self) -> None:
         self.emitir("estado", **self._estado())
 
@@ -383,6 +399,7 @@ class Servicio:
             if self.fin.is_set():
                 return
             self.fin.set()
+            self.ondas.cerrar()
             self.al_parar(self.app["cierre_suave_s"])
             if self.vivo:
                 self.vivo.toca.join(self.app["cierre_max_s"])

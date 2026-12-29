@@ -20,7 +20,7 @@ import numpy as np
 
 from dj_auto.config import carpeta, elegir_perfil, limitar_equipo
 from dj_auto.ficha import genero
-from dj_auto.motor import aprender, estilos, guardadas, parejas
+from dj_auto.motor import aprender, estilos, guardadas, ondas, parejas
 from dj_auto.motor.dj import DJ, Paso, Pedido, en_fase, salto_tempo
 from dj_auto.motor.estirar import FS
 from dj_auto.motor.salida import AJUSTES as DE_SALIDA
@@ -420,6 +420,7 @@ class Vivo(Calificable):
         p = self.linea.plan
         if not proxima and p:
             proxima = self._proxima(p, self.linea.falta_plan() + self._atraso() + p.paso.candidata.medidas["inicio"] / FS)
+        platos = self._platos(ahora, cancion, segundo, plan, p)
         listo = p.atendido if p else None
         pedidos = [{"n": x.n, "nombre": x.nombre, "intentos": x.intentos, "igual": x.igual,
                     "estado": "listo" if x is listo else "buscando" if x is self.atendiendo else "espera"} for x in self._pedidos()]
@@ -429,9 +430,29 @@ class Vivo(Calificable):
             q = self.pasos[n - 1]
             voto = {"numero": n, "a": q["a"], "b": q["b"], "tecnica": q["tecnica"]}
         return {"cancion": self._datos(cancion), "posicion": round(max(0.0, segundo), 2),
-                "duracion": round(float(cancion.huella["duracion"]), 2) if cancion else 0.0, "proxima": proxima, "mezcla": mezcla,
+                "duracion": round(float(cancion.huella["duracion"]), 2) if cancion else 0.0, "proxima": proxima, "mezcla": mezcla, "platos": platos,
                 "pedidos": pedidos, "ruta": [x for x in self.ruta if x["id"] not in fuera], "votar": voto, "calculando": self.calculando, "apurado": self.saltar,
                 "tocado_s": round(ahora / FS, 1), "transiciones": len(self.pasos)}
+
+    def _platos(self, ahora: int, cancion, segundo: float, plan: Plan | None, viene: Plan | None) -> list[dict]:
+        """Por dónde va cada canción que se oye, y por dónde entrará la que sigue."""
+        if cancion is None:
+            return []
+        dura = lambda c: float(c.huella["duracion"])
+        r, motor = [], self.dj.cfg["motor"]
+        for p in dict.fromkeys(p for p in (plan, self.linea.sonando) if p):
+            en, m = ahora - p.inicio, p.paso.candidata.medidas
+            if 0 <= en < len(p.trozo):
+                r = ondas.platos(self._datos(p.de), self._datos(p.paso.b), *ondas.mapas(p.de, p.paso, motor), en, m["inicio"], m["fin"], dura(p.de), dura(p.paso.b))
+                break
+            if en < 0:                                  # ya se entregó, pero lo que se oye va atrás
+                viene = p
+                break
+        r = r or [ondas.plato(self._datos(cancion), "suena", segundo, 1.0, dura(cancion))]
+        if len(r) == 1 and viene:
+            entra = ondas.mapas(viene.de, viene.paso, motor)[1].en(viene.paso.candidata.medidas["inicio"])
+            r.append(ondas.plato(self._datos(viene.paso.b), "sigue", entra / FS, 0.0, dura(viene.paso.b)))
+        return r
 
     def _pedidos(self) -> list[PedidoVivo]:
         """Los que faltan, con los recién llegados que el cálculo todavía no recoge."""

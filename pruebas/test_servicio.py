@@ -251,6 +251,35 @@ def test_estado_pedidos_y_advertencias(servicio):
     assert esperar(lambda: servicio.ultimo()["cancion"]["id"] == "c", 20)
 
 
+def test_los_platos_siguen_a_las_dos_canciones(servicio):
+    """La mezcla empieza en el segundo 1 del cambio y termina en el 5; B sigue sola desde el 6, en su segundo 10."""
+    empezar(servicio)
+    assert esperar(lambda: servicio.ultimo()["proxima"], 10)
+    p = servicio.ultimo()["platos"]
+    assert [x["papel"] for x in p] == ["suena", "sigue"] and p[0]["id"] == servicio.ultimo()["cancion"]["id"] and p[1]["velocidad"] == 0
+    assert p[0]["posicion"] == pytest.approx(servicio.ultimo()["posicion"], abs=0.1) and p[0]["duracion"] == 200
+    servicio.orden("siguiente")
+    assert esperar(lambda: servicio.ultimo()["votar"], 20)
+    mezclas = [x for x in list(servicio.sucesos) if x["evento"] == "estado" and x.get("mezcla")]
+    assert mezclas
+    for x in mezclas:
+        sale, entra = x["platos"]
+        assert (sale["papel"], entra["papel"], sale["id"], entra["id"]) == ("sale", "entra", x["mezcla"]["de"]["id"], x["mezcla"]["a"]["id"])
+    for lado in (0, 1):
+        va = [x["platos"][lado]["posicion"] for x in mezclas if x["platos"][0]["id"] == mezclas[0]["platos"][0]["id"]]
+        assert (np.diff(va) >= 0).all() and va[-1] > va[0]
+    e = servicio.ultimo()
+    assert e["platos"][0]["papel"] == "suena" and e["platos"][0]["id"] == e["cancion"]["id"]
+
+
+def test_la_onda_de_algo_que_no_esta_en_la_lista(servicio):
+    for id in ("../fuera", "nadie"):
+        servicio.orden("onda", id=id)
+        assert esperar(lambda: servicio.busca(evento="onda", id=id, n=0), 5)
+    servicio.orden("estado")
+    assert servicio.ultimo()["fase"] == "listo"
+
+
 def test_opciones_para_un_pedido_que_no_combina(servicio):
     empezar(servicio)
     dj, llamadas = servicio.vivo.dj, []
