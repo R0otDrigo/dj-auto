@@ -5,6 +5,7 @@ set -euo pipefail
 AQUI="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 REPO="$(dirname "$AQUI")"
 IMG=localhost/dj-auto:latest
+IMG_GPU=localhost/dj-auto:cuda
 NOMBRE="${DJ_AUTO_NOMBRE:-dj-auto}"
 DATOS="${DJ_AUTO_DATOS:-${XDG_DATA_HOME:-$HOME/.local/share}/dj-auto}"
 MUSICA="${DJ_AUTO_MUSICA:-$HOME/Music/DJ}"
@@ -22,6 +23,7 @@ Uso: dj-auto [orden]
   parar                 cierra todo
   menu [--quitar]       pone o quita DJ AUTO en el menú de aplicaciones
   construir             rehace la imagen
+  gpu                   añade el uso de la tarjeta NVIDIA (baja unos 3 GB); para no usarla: DJ_AUTO_GPU=no
 Carpetas: DJ_AUTO_DATOS=$DATOS  DJ_AUTO_MUSICA=$MUSICA  DJ_AUTO_MEZCLAS=$MEZCLAS
 Internet solo se usa si falta bajar los modelos. Para permitirlo siempre: DJ_AUTO_RED=si
 T
@@ -36,6 +38,8 @@ falla() {
 corre() { [ "$(podman inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
 
 construir() { podman build -t $IMG -f "$AQUI/Containerfile" "$AQUI"; }
+
+construir_gpu() { podman image exists $IMG || construir; podman build -t $IMG_GPU -f "$AQUI/Containerfile.gpu" "$AQUI"; }
 
 preparar() {
   command -v podman >/dev/null || falla "Falta podman."
@@ -79,6 +83,21 @@ comun() {
   if [ -d "$HOME/Music" ]; then C+=(-w "$HOME/Music"); else C+=(-w "$HOME"); fi
 }
 
+# La tarjeta NVIDIA, sin instalar nada en el sistema: se prestan sus dispositivos y las librerías del controlador, de solo lectura
+gpu() {
+  [ "${DJ_AUTO_GPU:-si}" = si ] && [ -e /dev/nvidia0 ] && [ -e /dev/nvidia-uvm ] && podman image exists $IMG_GPU || return 0
+  local n l d g=()
+  for n in libcuda.so.1 libnvidia-ml.so.1 libnvidia-ptxjitcompiler.so.1 libnvidia-nvvm.so.4 libnvidia-gpucomp.so; do
+    l="$(ldconfig -p | awk -v n="$n" '$1 == n && /x86-64/ && !v {print $NF; v=1}')"
+    if [ -z "$l" ]; then [ "$n" != libcuda.so.1 ] || return 0; continue; fi
+    l="$(readlink -f "$l")"
+    if [ "$n" = libnvidia-gpucomp.so ]; then n="$(basename "$l")"; fi      # las demás la buscan con su versión
+    g+=(-v "$l:/usr/lib/x86_64-linux-gnu/$n:ro")
+  done
+  for d in /dev/nvidia0 /dev/nvidiactl /dev/nvidia-uvm; do g+=(--device "$d"); done
+  C+=("${g[@]}"); IMG=$IMG_GPU
+}
+
 sonido() {
   # Directo al sonido de la laptop. Con un pulseaudio propio en medio se oía entrecortado
   [ -S "$CORRE/pulse/native" ] || falla "No encuentro el sonido ($CORRE/pulse/native). ¿Está PipeWire o PulseAudio en marcha?"
@@ -112,7 +131,7 @@ abrir() {
   fi
   preparar
   rm -f "$DATOS/registros/ventana.lock"      # quedó de un cierre de golpe: ya se vio que no está abierto
-  comun; sonido; pantalla
+  comun; gpu; sonido; pantalla
   podman rm -f "$NOMBRE" >/dev/null 2>&1 || true
   podman run -d --name "$NOMBRE" "${C[@]}" $IMG \
     sh -c 'exec python -c "import sys; sys.argv = [\"dj-auto\", \"app\"]; from dj_auto.cli import main; main()" >/datos/registros/ventana.log 2>&1' >/dev/null \
@@ -125,7 +144,7 @@ abrir() {
 
 tarea() {       # un trabajo largo en la terminal
   local por="$1"; shift
-  preparar; comun
+  preparar; comun; gpu
   ! corre "$NOMBRE-tarea" || falla "Ya hay otro trabajo en marcha. Para cortarlo: dj-auto parar"
   local t=(); if [ -t 0 ] && [ -t 1 ]; then t=(-t); fi
   local con=(); if command -v systemd-inhibit >/dev/null; then con=(systemd-inhibit --what=idle:sleep --who="DJ AUTO" --why="$por"); fi
@@ -174,6 +193,7 @@ case "$orden" in
     if [ ${#van[@]} -gt 0 ]; then podman stop -t 8 "${van[@]}" >/dev/null; fi
     echo "DJ AUTO está cerrado." ;;
   menu)      menu "$@" ;;
+  gpu) construir_gpu ;;
   construir) construir ;;
   ayuda|-h|--help) ayuda ;;
   *) ayuda >&2; exit 2 ;;

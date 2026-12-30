@@ -66,11 +66,12 @@ linux/dj-auto            # abre la ventana (la primera vez arma la imagen, unos 
 linux/dj-auto menu       # la agrega al menú de aplicaciones
 linux/dj-auto analizar   # prepara la música nueva de ~/Music/DJ
 linux/dj-auto aprender   # aprende de las mezclas de ~/Music/Mezclas-DJ
+linux/dj-auto gpu        # opcional: usa tu tarjeta NVIDIA (baja unos 3 GB)
 linux/dj-auto parar      # cierra todo
 ```
 
 Pon tu música en `~/Music/DJ`, con una carpeta por género. El programa solo la lee: canciones preparadas, votos y ajustes quedan en `~/.local/share/dj-auto`.
-Usa internet solo para bajar los modelos la primera vez. Por ahora usa el procesador, no la tarjeta de video. Lo probé en Arch con Hyprland.
+Usa internet solo para bajar los modelos la primera vez. Con una tarjeta NVIDIA y `linux/dj-auto gpu`, preparar cada canción pasó de unos 2 minutos a unos 20 segundos (RTX 5070 de laptop); sin ella usa el procesador. Con 73 canciones, el motor en vivo llegó a ocupar unos 8 GB de memoria. Lo probé en Arch con Hyprland.
 
 ![La pantalla normal: lista de canciones, géneros y pedidos](docs/ventana.png)
 
